@@ -5,6 +5,8 @@ extends CanvasLayer
 var buttons := {}   # име -> TouchScreenButton
 var labels := {}    # име -> Label
 var tex_cache := {}
+var left_y := 396.0             # чат и играчи: под миникартата (задава се от играта)
+const Icons := preload("res://scripts/icons.gd")
 
 
 func _ready() -> void:
@@ -15,11 +17,9 @@ func _ready() -> void:
 	_make("gas", "accelerate", "", _pedal_tex(112, 190, Color(0.2, 0.75, 0.35)), 24)
 	_make("brake", "brake", "", _pedal_tex(150, 120, Color(0.85, 0.25, 0.22)), 24)
 	_make("hand", "handbrake", "P", _round_tex(36, glass, Color(1, 0.45, 0.4, 0.8)), 20)
-	_make("camera", "camera", "КАМЕРА", _round_tex(36, glass, Color(1, 1, 1, 0.45)), 13)
-	_make("lights", "lights", "ФАРОВЕ", _round_tex(36, glass, Color(1, 1, 1, 0.45)), 13)
-	_make("reset", "reset_truck", "ИЗПРАВИ", _round_tex(36, glass, Color(1, 1, 1, 0.45)), 13)
-	_make("chat", "chat", "ЧАТ", _round_tex(36, glass, Color(1, 1, 1, 0.45)), 14)
-	_make("players", "players", "ИГРАЧИ", _round_tex(36, glass, Color(1, 1, 1, 0.45)), 13)
+	_make("camera", "camera", "", Icons.button("camera", 68), 13)
+	_make("chat", "chat", "", Icons.button("chat", 60), 13)
+	_make("players", "players", "", Icons.button("players", 60), 13)
 	_make("interact", "interact", "ТОВАР", _round_tex(58, Color(0.95, 0.66, 0.23, 0.85), Color(1, 1, 1, 0.9)), 20)
 	buttons["interact"].visible = false
 	labels["interact"].add_theme_color_override("font_color", Color(0.08, 0.08, 0.1))
@@ -108,10 +108,9 @@ func _layout() -> void:
 	buttons["gas"].position = Vector2(s.x - 112 - m, s.y - 190 - m)
 	buttons["brake"].position = Vector2(s.x - 112 - m - 170, s.y - 120 - m)
 	buttons["hand"].position = Vector2(s.x - 112 - m - 100, s.y - 120 - m - 92)
-	var y := 108.0
-	for id in ["camera", "lights", "reset", "chat", "players"]:
-		buttons[id].position = Vector2(s.x - 72 - m, y)
-		y += 80.0
+	buttons["camera"].position = Vector2(s.x - 68 - 18, 18)
+	buttons["chat"].position = Vector2(26, left_y)
+	buttons["players"].position = Vector2(96, left_y)
 	buttons["interact"].position = Vector2(s.x / 2 - 58, s.y - 116 - m - 250)
 
 
@@ -133,6 +132,8 @@ func set_interact(text: String) -> void:
 		labels["interact"].text = text
 
 
-## Оцветява надписа на бутон, който е включен (фарове)
-func set_active(id: String, on: bool) -> void:
-	labels[id].add_theme_color_override("font_color", Color(0.45, 0.88, 1.0) if on else Color.WHITE)
+## Чатът и играчите следват миникартата
+func set_left_y(y: float) -> void:
+	if absf(y - left_y) > 0.5:
+		left_y = y
+		_layout()

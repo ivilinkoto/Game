@@ -2,6 +2,8 @@ extends CanvasLayer
 ## Интерфейс: профил (пари, ранг), поръчка с напредък, скоростомер, съобщения и чат.
 
 signal chat_submitted(text: String)
+signal lights_pressed
+const Icons := preload("res://scripts/icons.gd")
 
 const ACCENT := Color(0.95, 0.66, 0.23)
 const PANEL := Color(0.05, 0.07, 0.1, 0.78)
@@ -33,6 +35,9 @@ var chat_log: VBoxContainer
 var chat_input: LineEdit
 var chat_lines: Array = []       # [Control, време на изчезване]
 var minimap_slot := Vector2(20, 132)
+var speedo_menu: PanelContainer
+var lights_btn: TextureButton
+var menu_time := 0.0
 var players_panel: PanelContainer
 var players_box: VBoxContainer
 var players_title: Label
@@ -270,13 +275,56 @@ func _build_speedo() -> void:
 	speedo.offset_top = -228
 	speedo.offset_bottom = -8
 	root.add_child(speedo)
+	speedo.mouse_filter = Control.MOUSE_FILTER_STOP
+	speedo.gui_input.connect(func(ev: InputEvent):
+		if (ev is InputEventMouseButton and ev.pressed) or (ev is InputEventScreenTouch and ev.pressed):
+			_toggle_speedo_menu())
+	# малко меню над скоростомера (натисни скоростомера)
+	speedo_menu = PanelContainer.new()
+	speedo_menu.add_theme_stylebox_override("panel", _style(Color(0.05, 0.07, 0.1, 0.9), 16, ACCENT, 8))
+	speedo_menu.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	speedo_menu.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	speedo_menu.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	speedo_menu.offset_bottom = -238
+	speedo_menu.visible = false
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	speedo_menu.add_child(row)
+	lights_btn = TextureButton.new()
+	lights_btn.texture_normal = Icons.button("lights", 64)
+	lights_btn.pressed.connect(func():
+		lights_pressed.emit()
+		menu_time = 3.0)
+	row.add_child(lights_btn)
+	var lbl := _label(16, Color(0.85, 0.88, 0.92))
+	lbl.text = "Фарове"
+	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(lbl)
+	root.add_child(speedo_menu)
 
 
 func set_speed(kmh: float) -> void:
 	speedo.kmh = kmh
 
 
+func _toggle_speedo_menu() -> void:
+	speedo_menu.visible = not speedo_menu.visible
+	menu_time = 4.0
+
+
+## Дали точката е върху интерактивна част от интерфейса (за да не върти камерата)
+func is_on_ui(pos: Vector2) -> bool:
+	if speedo.get_global_rect().grow(6).has_point(pos):
+		return true
+	if speedo_menu.visible and speedo_menu.get_global_rect().grow(6).has_point(pos):
+		return true
+	if players_panel.visible and players_panel.get_global_rect().has_point(pos):
+		return true
+	return false
+
+
 func set_indicators(lights: bool, handbrake: bool, trailer: bool, reverse: bool) -> void:
+	lights_btn.modulate = Color(0.55, 0.9, 1.0) if lights else Color(1, 1, 1, 0.85)
 	speedo.lights = lights
 	speedo.handbrake = handbrake
 	speedo.trailer = trailer
@@ -314,7 +362,7 @@ func toast(text: String, color := Color(0.55, 1.0, 0.6)) -> void:
 
 func _build_chat() -> void:
 	chat_log = _ignore(VBoxContainer.new())
-	chat_log.position = Vector2(20, 420)
+	chat_log.position = Vector2(20, 470)
 	chat_log.add_theme_constant_override("separation", 4)
 	root.add_child(chat_log)
 	chat_input = LineEdit.new()
@@ -379,6 +427,10 @@ func _process(delta: float) -> void:
 	while chat_lines.size() > 0 and chat_lines[0][1] < now:
 		chat_lines[0][0].queue_free()
 		chat_lines.remove_at(0)
+	if speedo_menu.visible:
+		menu_time -= delta
+		if menu_time <= 0.0:
+			speedo_menu.visible = false
 	if toast_time > 0.0:
 		toast_time -= delta
 		if toast_time <= 0.0:

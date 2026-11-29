@@ -1,0 +1,88 @@
+extends RefCounted
+## Иконки за бутоните, нарисувани в кода (без външни картинки).
+## Рисува се в 3 пъти по-голямо изображение и после се намалява – така ръбовете са гладки.
+
+const SS := 3
+
+
+static func _new(size: int) -> Image:
+	return Image.create(size * SS, size * SS, false, Image.FORMAT_RGBA8)
+
+
+static func _finish(img: Image, size: int) -> ImageTexture:
+	img.resize(size, size, Image.INTERPOLATE_LANCZOS)
+	return ImageTexture.create_from_image(img)
+
+
+static func _circle(img: Image, c: Vector2, r: float, col: Color) -> void:
+	c *= SS
+	r *= SS
+	for y in range(maxi(0, int(c.y - r)), mini(img.get_height(), int(c.y + r) + 1)):
+		for x in range(maxi(0, int(c.x - r)), mini(img.get_width(), int(c.x + r) + 1)):
+			if Vector2(x + 0.5, y + 0.5).distance_to(c) <= r:
+				img.set_pixel(x, y, col)
+
+
+static func _rect(img: Image, r: Rect2, col: Color, radius := 0.0) -> void:
+	r = Rect2(r.position * SS, r.size * SS)
+	radius *= SS
+	for y in range(maxi(0, int(r.position.y)), mini(img.get_height(), int(r.end.y))):
+		for x in range(maxi(0, int(r.position.x)), mini(img.get_width(), int(r.end.x))):
+			var p := Vector2(x + 0.5, y + 0.5)
+			var q := Vector2(clampf(p.x, r.position.x + radius, r.end.x - radius), clampf(p.y, r.position.y + radius, r.end.y - radius))
+			if p.distance_to(q) <= radius + 0.01:
+				img.set_pixel(x, y, col)
+
+
+static func _poly(img: Image, pts: PackedVector2Array, col: Color) -> void:
+	var scaled := PackedVector2Array()
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for p in pts:
+		var q := p * SS
+		scaled.append(q)
+		lo = Vector2(minf(lo.x, q.x), minf(lo.y, q.y))
+		hi = Vector2(maxf(hi.x, q.x), maxf(hi.y, q.y))
+	for y in range(maxi(0, int(lo.y)), mini(img.get_height(), int(hi.y) + 1)):
+		for x in range(maxi(0, int(lo.x)), mini(img.get_width(), int(hi.x) + 1)):
+			if Geometry2D.is_point_in_polygon(Vector2(x + 0.5, y + 0.5), scaled):
+				img.set_pixel(x, y, col)
+
+
+## Стъклен кръг с кант (фон на бутона) + иконка отгоре
+static func button(kind: String, size := 72, ring := Color(1, 1, 1, 0.5)) -> ImageTexture:
+	var img := _new(size)
+	var c := Vector2(size, size) / 2.0
+	_circle(img, c, size / 2.0, ring)
+	_circle(img, c, size / 2.0 - 2.5, Color(0.06, 0.08, 0.11, 0.72))
+	var w := Color(1, 1, 1, 0.95)
+	var s := size / 72.0
+	var o := c - Vector2(36, 36) * s
+	var P := func(x: float, y: float) -> Vector2: return o + Vector2(x, y) * s
+	match kind:
+		"camera":
+			_rect(img, Rect2(P.call(18, 26), Vector2(36, 24) * s), w, 4 * s)
+			_rect(img, Rect2(P.call(28, 21), Vector2(14, 7) * s), w, 2 * s)
+			_circle(img, P.call(36, 38), 8.5 * s, Color(0.06, 0.08, 0.11, 1))
+			_circle(img, P.call(36, 38), 5.5 * s, w)
+			_circle(img, P.call(48, 31), 1.8 * s, Color(0.06, 0.08, 0.11, 1))
+		"chat":
+			_rect(img, Rect2(P.call(17, 21), Vector2(38, 25) * s), w, 7 * s)
+			_poly(img, PackedVector2Array([P.call(24, 44), P.call(34, 44), P.call(22, 54)]), w)
+			for dx in [27, 36, 45]:
+				_circle(img, P.call(dx, 33.5), 2.8 * s, Color(0.06, 0.08, 0.11, 1))
+		"players":
+			_circle(img, P.call(29, 28), 6.5 * s, w)
+			_rect(img, Rect2(P.call(18, 37), Vector2(22, 15) * s), w, 7 * s)
+			_circle(img, P.call(45, 30), 5.5 * s, Color(1, 1, 1, 0.75))
+			_rect(img, Rect2(P.call(38, 38), Vector2(17, 13) * s), Color(1, 1, 1, 0.75), 6 * s)
+		"lights":
+			# фар: форма на „D“ с плоска страна вдясно и три лъча
+			var pts := PackedVector2Array()
+			for k in 21:
+				var t := -PI / 2.0 + PI * k / 20.0
+				pts.append(P.call(36.0 - 13.0 * cos(t), 36.0 + 12.0 * sin(t)))
+			_poly(img, pts, w)
+			for k in 3:
+				_rect(img, Rect2(P.call(41, 26 + k * 8), Vector2(14, 3.2) * s), w, 1.5 * s)
+	return _finish(img, size)

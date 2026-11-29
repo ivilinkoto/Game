@@ -75,7 +75,7 @@ func _ready() -> void:
 	touch = preload("res://scripts/touch_controls.gd").new()
 	touch.visible = DisplayServer.is_touchscreen_available()
 	add_child(touch)
-	cam.is_blocked = func(pos: Vector2) -> bool: return not playing or touch.is_on_button(pos)
+	cam.is_blocked = func(pos: Vector2) -> bool: return not playing or touch.is_on_button(pos) or hud.is_on_ui(pos)
 	cam.far = 3000.0
 
 	minimap = preload("res://scripts/minimap.gd").new()
@@ -105,6 +105,7 @@ func _ready() -> void:
 	net.time_changed.connect(func(off): daynight.time_offset = off)
 	net.chat_received.connect(func(n, t): hud.add_chat(n, t))
 	hud.chat_submitted.connect(_on_chat)
+	hud.lights_pressed.connect(_toggle_lights)
 
 	menu = preload("res://scripts/menu.gd").new()
 	add_child(menu)
@@ -207,9 +208,24 @@ func _set_mode(online: bool) -> void:
 
 
 ## Слага камиона точно пред ремаркето с поръчка на дадена база (само дай назад)
+var flipped_time := 0.0
+
+## Ако камионът се е обърнал (и стои), след 3 секунди се изправя сам
+func _auto_upright(delta: float) -> void:
+	if truck.global_transform.basis.y.y < 0.35 and truck.linear_velocity.length() < 2.0:
+		flipped_time += delta
+		if flipped_time > 3.0:
+			flipped_time = 0.0
+			if attached != null:
+				_release_joint()
+			truck.reset_upright()
+			hud.toast("Камионът е изправен", Color(0.7, 0.85, 1.0))
+	else:
+		flipped_time = 0.0
+
+
 func _toggle_lights() -> void:
 	truck.set_lights(not truck.lights_on)
-	touch.set_active("lights", truck.lights_on)
 	hud.toast("Фаровете са включени" if truck.lights_on else "Фаровете са изключени", Color(0.5, 0.85, 1.0))
 
 
@@ -597,6 +613,9 @@ func _process(delta: float) -> void:
 	hud.set_speed(truck.speed_kmh())
 	truck.controlled = playing and not hud.is_chat_open()
 	minimap.position = hud.minimap_slot
+	touch.set_left_y(hud.minimap_slot.y + 248)
+	hud.chat_log.position.y = hud.minimap_slot.y + 330
+	_auto_upright(delta)
 	truck.set_mirror_views(cam.mode == cam.CAB_MODE)
 	hud.set_indicators(truck.lights_on, Input.is_action_pressed("handbrake"), attached != null, truck.forward_speed() < -0.5)
 	if attached != null:
