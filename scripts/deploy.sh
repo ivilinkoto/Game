@@ -72,6 +72,23 @@ else:
     print("    без промени")
 PY
 
+    # Собствената игра (Godot): отделна услуга. Грешка тук не спира SA-MP сървъра.
+    if [ -d "$REPO_DIR/godot" ]; then
+        echo "==> Сървър на играта (Godot)"
+        if REPO_DIR="$REPO_DIR" bash "$REPO_DIR/scripts/install-game-server.sh"; then
+            systemctl restart cargogame || true
+            sleep 2
+            if systemctl is-active --quiet cargogame; then
+                echo "    работи на UDP порт 7780"
+            else
+                echo "    ВНИМАНИЕ: сървърът на играта не тръгна. Последни редове:"
+                journalctl -u cargogame -n 15 --no-pager || true
+            fi
+        else
+            echo "    ВНИМАНИЕ: сървърът на играта не се инсталира."
+        fi
+    fi
+
     echo "==> Рестартиране"
     systemctl restart omp
     sleep 3

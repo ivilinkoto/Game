@@ -15,9 +15,12 @@ const STEER_HIGH := 0.14         # максимален волан при вис
 var steer_value := 0.0
 var has_trailer := false
 var brake_light_mat: StandardMaterial3D
+var paint_mat: StandardMaterial3D
+var controlled := true            # false: камионът не слуша клавиатурата/бутоните (меню, чат)
+var remote := false               # чужд камион в мултиплейъра: само се показва
 
 
-func _ready() -> void:
+func _init() -> void:
 	mass = 2600.0
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0, -0.2, 0.2)
@@ -66,6 +69,7 @@ func _box(size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
 
 func _build_body() -> void:
 	var paint := _mat(Color(0.85, 0.18, 0.12), 0.4, 0.35)
+	paint_mat = paint
 	var dark := _mat(Color(0.12, 0.12, 0.13), 0.2, 0.8)
 	var chrome := _mat(Color(0.8, 0.82, 0.85), 1.0, 0.2)
 	var glass := _mat(Color(0.15, 0.22, 0.3), 0.6, 0.1)
@@ -156,10 +160,20 @@ func reset_upright() -> void:
 	angular_velocity = Vector3.ZERO
 
 
+func set_paint(c: Color) -> void:
+	paint_mat.albedo_color = c
+
+
 func _physics_process(delta: float) -> void:
-	var gas := Input.get_action_strength("accelerate")
-	var brk := Input.get_action_strength("brake")
-	var steer_in := Input.get_action_strength("steer_left") - Input.get_action_strength("steer_right")
+	if remote:
+		return
+	var gas := 0.0
+	var brk := 0.0
+	var steer_in := 0.0
+	if controlled:
+		gas = Input.get_action_strength("accelerate")
+		brk = Input.get_action_strength("brake")
+		steer_in = Input.get_action_strength("steer_left") - Input.get_action_strength("steer_right")
 	var v := forward_speed()
 	var kmh := absf(v) * 3.6
 
@@ -177,7 +191,7 @@ func _physics_process(delta: float) -> void:
 			force = -(ENGINE_POWER_LOADED if has_trailer else ENGINE_POWER) * 0.6 * brk         # заден ход
 	if gas == 0.0 and brk == 0.0:
 		brake_force = 4.0                             # двигателна спирачка
-	if Input.is_action_pressed("handbrake"):
+	if not controlled or Input.is_action_pressed("handbrake"):
 		brake_force = BRAKE_POWER * 1.5
 		force = 0.0
 

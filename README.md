@@ -64,3 +64,23 @@ GPS точките (индустрии, бензиностанции, депа) 
 
 - Streamer плъгин – samp-incognito ([GitHub](https://github.com/samp-incognito/samp-streamer-plugin))
 - samp-bcrypt – Sreyas-Sreelal ([GitHub](https://github.com/Sreyas-Sreelal/samp-bcrypt), MIT)
+
+## Собствена игра (Godot 4) — папка `godot/`
+
+| Файл | Какво прави |
+|---|---|
+| `godot/scripts/main.gd` | Светът, поръчките с ремаркета, меню, запис |
+| `godot/scripts/truck.gd`, `trailer.gd` | Влекач и полуремарке (физика) |
+| `godot/scripts/net.gd` | Мултиплейър (ENet, UDP порт 7780): играчи, позиции, чат |
+| `godot/scripts/remote_player.gd` | Чуждите камиони в мултиплейъра |
+| `godot/branding/` | Иконка, лого, екран при пускане (`build_branding.py` ги генерира) |
+| `scripts/install-game-server.sh` | Сървърът на играта на VPS-а като услуга `cargogame` |
+
+APK-то за Android се прави автоматично в GitHub Actions (Artifacts → `cargostate-apk`).
+`deploy` обновява и сървъра на играта; ако има защитна стена извън `ufw` (напр. в панела на хостинга),
+трябва да се отвори **UDP порт 7780**.
+
+| Какво | Команда |
+|---|---|
+| Състояние | `systemctl status cargogame --no-pager` |
+| Лог | `journalctl -u cargogame -f` |

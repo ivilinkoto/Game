@@ -39,8 +39,21 @@ var attached: TrailerScript = null
 var joint: Generic6DOFJoint3D = null
 var respawn_timer := 0.0
 
+var net: Node
+var menu: CanvasLayer
+var nick := ""
+var server_address := ""
+var playing := false
+
 
 func _ready() -> void:
+	net = preload("res://scripts/net.gd").new()
+	net.name = "Net"
+	add_child(net)
+	if "--server" in OS.get_cmdline_user_args():
+		_run_server()
+		return
+
 	_setup_input()
 	_build_environment()
 	_build_ground()
@@ -77,6 +90,94 @@ func _ready() -> void:
 	hud.set_money(money, deliveries)
 	_update_job_text()
 
+	net.game = self
+	net.status_changed.connect(_on_net_status)
+	net.connected_ok.connect(_on_online)
+	net.players_changed.connect(func(n): hud.set_online(n))
+	net.chat_received.connect(func(n, t): hud.add_chat(n, t))
+	hud.chat_submitted.connect(func(t): net.send_chat_text(t))
+
+	menu = preload("res://scripts/menu.gd").new()
+	add_child(menu)
+	menu.set_fields(nick, server_address)
+	menu.play_online.connect(_on_menu_online)
+	menu.play_solo.connect(_on_menu_solo)
+	_show_menu(true)
+
+
+# ---------------------------------------------------------------- меню и мрежа
+
+func _run_server() -> void:
+	# Сървърът е без графика и без свят: само пази играчите и препраща данните
+	OS.low_processor_usage_mode = true
+	Engine.max_fps = 30
+	var port: int = net.PORT
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--port="):
+			port = int(a.get_slice("=", 1))
+	if not net.start_server(port):
+		get_tree().quit(1)
+
+
+func _show_menu(on: bool) -> void:
+	menu.visible = on
+	playing = not on
+	truck.controlled = not on
+	touch.visible = not on and DisplayServer.is_touchscreen_available()
+	hud.visible = not on
+
+
+func _on_menu_online(n: String, address: String) -> void:
+	nick = n
+	server_address = address
+	_save()
+	net.connect_to(address, n)
+
+
+func _on_net_status(text: String) -> void:
+	menu.set_status(text)
+	if playing:
+		hud.toast(text, Color(0.7, 0.85, 1.0))
+
+
+func _on_online() -> void:
+	_show_menu(false)
+	if attached == null:
+		_spawn_at_depot(randi() % DEPOTS.size())
+	hud.toast("Онлайн!", Color(0.6, 1.0, 0.6))
+
+
+func _on_menu_solo(n: String) -> void:
+	nick = n
+	_save()
+	net.leave()
+	_show_menu(false)
+
+
+## Слага камиона точно пред ремаркето с поръчка на дадена база (само дай назад)
+func _spawn_at_depot(d: int) -> void:
+	var p: Vector3 = DEPOTS[d]["pos"]
+	var out := Vector3(p.x, 0, p.z).normalized()
+	truck.global_transform = Transform3D(Basis.looking_at(out, Vector3.UP), p - out * 2.2 + Vector3(0, 1.5, 0))
+	truck.linear_velocity = Vector3.ZERO
+	truck.angular_velocity = Vector3.ZERO
+
+
+## Състоянието на моя камион за останалите играчи
+func pack_state() -> PackedFloat32Array:
+	var q := truck.global_transform.basis.get_rotation_quaternion()
+	var p := truck.global_position
+	var d := PackedFloat32Array([p.x, p.y, p.z, q.x, q.y, q.z, q.w, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0])
+	if attached != null:
+		var tq := attached.global_transform.basis.get_rotation_quaternion()
+		var tp := attached.global_position
+		var c: Color = CARGO[attached.cargo]["color"]
+		d[7] = 1.0
+		d[8] = tp.x; d[9] = tp.y; d[10] = tp.z
+		d[11] = tq.x; d[12] = tq.y; d[13] = tq.z; d[14] = tq.w
+		d[15] = c.r; d[16] = c.g; d[17] = c.b
+	return d
+
 
 # ---------------------------------------------------------------- управление
 
@@ -98,10 +199,21 @@ func _setup_input() -> void:
 	_add_key("interact", [KEY_E, KEY_ENTER])
 	_add_key("camera", [KEY_C])
 	_add_key("reset_truck", [KEY_R])
+	_add_key("chat", [KEY_T])
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("camera"):
+	if not playing:
+		return
+	if hud.is_chat_open():
+		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+			hud.close_chat()
+		return
+	if event.is_action_pressed("chat"):
+		if net.online:
+			hud.open_chat()
+			get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("camera"):
 		cam.next_mode()
 	elif event.is_action_pressed("reset_truck"):
 		truck.reset_upright()
@@ -468,7 +580,11 @@ func _update_job_text() -> void:
 
 
 func _process(delta: float) -> void:
+	if truck == null:
+		return     # сървър
 	hud.set_speed(truck.speed_kmh())
+	truck.controlled = playing and not hud.is_chat_open()
+	touch.buttons["chat"].visible = net.online
 	if attached != null:
 		attached.brake = truck.brake
 	cam.with_trailer = attached != null
@@ -514,6 +630,8 @@ func _save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("player", "money", money)
 	cfg.set_value("player", "deliveries", deliveries)
+	cfg.set_value("settings", "name", nick)
+	cfg.set_value("settings", "server", server_address)
 	cfg.save(SAVE_PATH)
 
 
@@ -522,8 +640,12 @@ func _load() -> void:
 	if cfg.load(SAVE_PATH) == OK:
 		money = cfg.get_value("player", "money", money)
 		deliveries = cfg.get_value("player", "deliveries", deliveries)
+		nick = cfg.get_value("settings", "name", "")
+		server_address = cfg.get_value("settings", "server", "")
 
 
 func _notification(what: int) -> void:
+	if truck == null:
+		return
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
 		_save()

@@ -1,0 +1,130 @@
+extends Node3D
+## Чужд играч в мултиплейъра: камион (и ремарке, ако кара такова) + името над кабината.
+## Получава позиции от сървъра около 15 пъти в секунда и плавно ги следва.
+## Не е симулирано превозно средство, а подвижно тяло (AnimatableBody3D) със същия вид.
+
+const TruckScript := preload("res://scripts/truck.gd")
+const TrailerScript := preload("res://scripts/trailer.gd")
+
+var truck: AnimatableBody3D
+var trailer: AnimatableBody3D
+var trailer_mat: StandardMaterial3D
+var name_label: Label3D
+var color := Color.WHITE
+var player_name := ""
+
+var t_pos := Vector3.ZERO
+var t_rot := Quaternion.IDENTITY
+var r_pos := Vector3.ZERO
+var r_rot := Quaternion.IDENTITY
+var has_trailer := false
+var got_state := false
+var local_truck: Node3D        # моят камион: докато сме един в друг, чуждият е „призрак“
+var solid := false
+
+
+func setup(nick: String, paint: Color) -> void:
+	player_name = nick
+	color = paint
+
+
+## Взима вида и колизиите от истинския камион/ремарке и ги слага в подвижно тяло
+func _copy_body(src: Node) -> AnimatableBody3D:
+	var body := AnimatableBody3D.new()
+	body.sync_to_physics = false
+	for child in src.get_children():
+		if child is Label3D:
+			continue
+		if child is VehicleWheel3D:
+			var holder := Node3D.new()
+			holder.position = child.position
+			for m in child.get_children():
+				child.remove_child(m)
+				holder.add_child(m)
+			body.add_child(holder)
+		elif child is Node3D:
+			src.remove_child(child)
+			body.add_child(child)
+	return body
+
+
+func _ready() -> void:
+	var src: TruckScript = TruckScript.new()
+	src.set_paint(color)
+	truck = _copy_body(src)
+	src.free()
+	add_child(truck)
+	_set_solid(truck, false)
+	truck.visible = false
+
+	name_label = Label3D.new()
+	name_label.text = player_name
+	name_label.font_size = 64
+	name_label.pixel_size = 0.02
+	name_label.outline_size = 14
+	name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	name_label.modulate = color.lightened(0.3)
+	name_label.visibility_range_end = 250.0
+	name_label.no_depth_test = true
+	add_child(name_label)
+
+
+func _make_trailer(cargo_color: Color) -> void:
+	var src: TrailerScript = TrailerScript.new()
+	src.set_attached(true)
+	trailer_mat = src.box_mat
+	trailer = _copy_body(src)
+	src.free()
+	trailer_mat.albedo_color = cargo_color
+	add_child(trailer)
+	_set_solid(trailer, solid)
+
+
+## data: [x,y,z, qx,qy,qz,qw, has_trailer, x,y,z, qx,qy,qz,qw, r,g,b]
+func apply_state(data: PackedFloat32Array) -> void:
+	if data.size() < 18:
+		return
+	t_pos = Vector3(data[0], data[1], data[2])
+	t_rot = Quaternion(data[3], data[4], data[5], data[6]).normalized()
+	has_trailer = data[7] > 0.5
+	r_pos = Vector3(data[8], data[9], data[10])
+	r_rot = Quaternion(data[11], data[12], data[13], data[14]).normalized()
+	var cargo_color := Color(data[15], data[16], data[17])
+	var new_trailer := false
+	if has_trailer and trailer == null:
+		_make_trailer(cargo_color)
+		new_trailer = true
+	elif not has_trailer and trailer != null:
+		trailer.queue_free()
+		trailer = null
+	elif trailer != null:
+		trailer_mat.albedo_color = cargo_color
+	if new_trailer:
+		trailer.global_transform = Transform3D(Basis(r_rot), r_pos)
+	if not got_state:
+		# Първата позиция: директно, без плъзгане през цялата карта
+		got_state = true
+		truck.global_transform = Transform3D(Basis(t_rot), t_pos)
+		truck.visible = true
+
+
+func _set_solid(body: CollisionObject3D, on: bool) -> void:
+	body.collision_layer = 1 if on else 0
+	body.collision_mask = 1 if on else 0
+
+
+func _physics_process(delta: float) -> void:
+	if not got_state:
+		return
+	if not solid and local_truck != null and local_truck.global_position.distance_to(t_pos) > 12.0:
+		solid = true
+		_set_solid(truck, true)
+		if trailer != null:
+			_set_solid(trailer, true)
+	var k := clampf(delta * 12.0, 0.0, 1.0)
+	var tq := truck.global_transform.basis.get_rotation_quaternion().slerp(t_rot, k)
+	truck.global_transform = Transform3D(Basis(tq), truck.global_position.lerp(t_pos, k))
+	if trailer != null:
+		var rq := trailer.global_transform.basis.get_rotation_quaternion().slerp(r_rot, k)
+		trailer.global_transform = Transform3D(Basis(rq), trailer.global_position.lerp(r_pos, k))
+	name_label.global_position = truck.global_position + Vector3(0, 5.2, 0)

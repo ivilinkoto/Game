@@ -13,6 +13,7 @@ func _ready() -> void:
 	_make("hand", "handbrake", "Р", 38, Color(1, 1, 1, 0.18))
 	_make("camera", "camera", "КАМЕРА", 38, Color(1, 1, 1, 0.18))
 	_make("reset", "reset_truck", "ИЗПРАВИ", 38, Color(1, 1, 1, 0.18))
+	_make("chat", "chat", "ЧАТ", 38, Color(1, 1, 1, 0.18))
 	_make("interact", "interact", "ТОВАР", 56, Color(1.0, 0.75, 0.2, 0.55))
 	buttons["interact"].visible = false
 	get_viewport().size_changed.connect(_layout)
@@ -64,6 +65,7 @@ func _layout() -> void:
 	buttons["hand"].position = Vector2(s.x - 76 - m - 20, s.y - 76 - m + 10)
 	buttons["camera"].position = Vector2(s.x - 76 - m, 150)
 	buttons["reset"].position = Vector2(s.x - 76 - m, 240)
+	buttons["chat"].position = Vector2(s.x - 76 - m, 330)
 	buttons["interact"].position = Vector2(s.x / 2 - 56, s.y - 112 - m - 110)
 
 
