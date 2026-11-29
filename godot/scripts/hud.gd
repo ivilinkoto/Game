@@ -307,7 +307,16 @@ func set_speed(kmh: float) -> void:
 	speedo.kmh = kmh
 
 
+var last_toggle := 0
+
+
+## На таблета едно докосване идва и като докосване, и като емулиран клик –
+## приемаме само първото в рамките на 0.3 секунди, иначе менюто се отваря и веднага затваря.
 func _toggle_speedo_menu() -> void:
+	var now := Time.get_ticks_msec()
+	if now - last_toggle < 300:
+		return
+	last_toggle = now
 	speedo_menu.visible = not speedo_menu.visible
 	menu_time = 4.0
 
