@@ -681,7 +681,24 @@ def build_cab():
         cab_section(lambda z: -1.22, 1.2, 1.14, 1.32, 3.94, 0.22),
     ]
     cab = loft(secs, P, subdiv=2, inset=0.05, name="cab")
-    # отвори за стъклата (иначе отвътре се вижда задната страна на боята)
+    # дебелина на ламарината: вътрешната повърхност е облицовка – отвътре няма дупки
+    cab.data.materials.append(MATS["Liner"])
+    sol = cab.modifiers.new("shell", "SOLIDIFY")
+    sol.thickness = 0.04
+    sol.offset = -1.0
+    sol.use_even_offset = True
+    sol.material_offset = 1
+    sol.material_offset_rim = 1
+    bpy.context.view_layer.objects.active = cab
+    bpy.ops.object.modifier_apply(modifier=sol.name)
+    # отпред (около стъклото и под него) облицовката е тъмна като таблото
+    cab.data.materials.append(MATS["Interior"])
+    dark = len(cab.data.materials) - 1
+    for f in cab.data.polygons:
+        c = f.center
+        if f.material_index == 1 and c.y < -3.15 and c.z < 3.15:
+            f.material_index = dark
+    # отвори за стъклата (минават през двете стени; ръбовете стават рамки)
     cutters = []
     zc = (2.28 + 3.06) / 2
     yc = front_y(zc)
@@ -700,14 +717,6 @@ def build_cab():
         bpy.ops.object.modifier_apply(modifier=mod.name)
     for c in cutters:
         bpy.data.objects.remove(c, do_unlink=True)
-    # дъната на „джобовете“ (успоредни на стъклата) се махат – остават само ръбовете на отворите
-    bm = bmesh.new()
-    bm.from_mesh(cab.data)
-    dead = [f for f in bm.faces if f.material_index == 1 and (abs(f.normal.y) > 0.85 or abs(f.normal.x) > 0.85)
-            and (f.calc_center_median().z > 2.2)]
-    bmesh.ops.delete(bm, geom=dead, context="FACES")
-    bm.to_mesh(cab.data)
-    bm.free()
     return cab
 
 
@@ -869,9 +878,25 @@ def build_tractor():
         hood.append([(x, y, z) for (y, z) in prof])
     loft(hood, IN, subdiv=2, inset=0.01, name="hood")
     box(0.22, 0.88, -3.22, -3.08, 1.98, 2.3, IN)                                          # фон зад уредите
-    tex_quad("ClusterTex", (0.55, -3.06, 2.13), 0.52, 0.2, yaw=0, pitch=math.radians(-12))
+    tex_quad("ClusterTex", (0.55, -3.06, 2.13), 0.6, 0.234, yaw=0, pitch=math.radians(-12))
+    # гланцова рамка около уредите и алуминиева лайсна по цялото табло
+    for (x0, x1, z0, z1) in ((0.23, 0.87, 2.0, 2.015), (0.23, 0.87, 2.247, 2.262), (0.23, 0.245, 2.0, 2.262), (0.855, 0.87, 2.0, 2.262)):
+        b = box(x0, x1, -3.07, -3.055, z0, z1, MATS["Plastic"])
+    secs = []
+    for (x, yf) in ((-1.1, -3.13), (-0.6, -3.07), (-0.1, -3.0), (0.2, -3.02), (0.55, -3.04), (0.9, -3.02), (1.1, -3.06)):
+        secs.append([(x, yf + dy, z) for (dy, z) in ((0.0, 1.9), (0.012, 1.9), (0.012, 1.925), (0.0, 1.925))])
+    loft(secs, MATS["Alu"], subdiv=1, inset=0.0, name="dash_trim")
     # дюзи и декоративна лайсна по таблото
-    for vx in (-0.95, -0.62, 0.12, 1.0):
+    # кръгли дюзи с хромиран пръстен в краищата на таблото
+    for vx in (-1.0, 1.02):
+        cyl(0.07, 0.03, (vx, -3.06 if vx < 0 else -3.02, 1.96), "Y", MATS["Plastic"], verts=28)
+        lathe([(0.064, -0.006), (0.075, 0.0), (0.064, 0.008)], MATS["Chrome"], segs=28, name="vent_ring")
+        rot_apply(PARTS[-1], rz=-math.pi / 2)
+        PARTS[-1].location = (vx, (-3.06 if vx < 0 else -3.02) - 0.016, 1.96)
+        bpy.ops.object.transform_apply(location=True)
+        for k in range(4):
+            box(vx - 0.055, vx + 0.055, (-3.075 if vx < 0 else -3.035), (-3.07 if vx < 0 else -3.03), 1.925 + k * 0.022, 1.93 + k * 0.022, MATS["Alu"])
+    for vx in (-0.62, 0.12):
         box(vx - 0.09, vx + 0.09, -3.04 if vx < 0 else -2.96, -3.0 if vx < 0 else -2.92, 1.93, 2.0, MATS["Plastic"], bevel=0.008)
         for k in range(4):
             box(vx - 0.08, vx + 0.08, -3.005 if vx < 0 else -2.925, -2.995 if vx < 0 else -2.915, 1.94 + k * 0.016, 1.946 + k * 0.016, MATS["Alu"])
@@ -882,7 +907,7 @@ def build_tractor():
     # централна конзола: наклонена към шофьора, с екран и бутони
     cons = box(-0.36, 0.2, -3.08, -2.98, 1.45, 2.1, TR, bevel=0.03, segs=3)
     rot_apply(cons, rz=0.22, pivot=(-0.08, -3.03, 1.75))
-    tex_quad("NavScreen", (-0.08, -2.965, 1.94), 0.36, 0.2, yaw=0.22, pitch=math.radians(-6))
+    tex_quad("NavScreen", (-0.08, -2.965, 1.94), 0.42, 0.235, yaw=0.22, pitch=math.radians(-6))
     tex_quad("SwitchTex", (-0.08, -2.962, 1.66), 0.34, 0.2, yaw=0.22, pitch=math.radians(-4))
     # долна конзола между седалките, скоростен лост с маншон, поставки за чаши
     box(-0.28, 0.12, -3.0, -2.3, 1.35, 1.62, IN, bevel=0.04, segs=3)
@@ -945,28 +970,49 @@ def build_tractor():
     loft(cur, MATS["Curtain"], subdiv=0, inset=0.0, name="curtain")
     box(-1.12, 1.12, -1.6, -1.55, 3.78, 3.82, MATS["Chrome"])
 
-    # волан – отделен възел, върти се с кормилото (оста е Z на обекта)
+    # волан – отделен възел, върти се с кормилото (оста е Z на обекта, горе е +Y)
     n0 = len(PARTS)
-    ring = [(0.25 + 0.03 * math.cos(a), 0.03 * math.sin(a)) for a in [i * math.pi * 2 / 14 for i in range(15)]]
-    lathe([(r, x) for (r, x) in ring], LE, segs=48, name="w_ring")
+    RW = 0.28                                                  # радиус до средата на гривната (Ø ~62 см)
+    ring = [(RW + 0.026 * math.cos(a), 0.034 * math.sin(a)) for a in [i * math.pi * 2 / 16 for i in range(17)]]
+    lathe([(r, x) for (r, x) in ring], LE, segs=64, name="w_ring")
     rot_apply(PARTS[-1], ry=math.pi / 2)
-    b = box(-0.075, 0.075, -0.06, 0.06, -0.035, 0.03, IN, bevel=0.03, segs=3)            # централна възглавница
-    cyl(0.03, 0.01, (0, 0, 0.032), "Z", MATS["Chrome"], verts=16)                          # емблема
-    for (ang, w) in ((0.0, 0.05), (math.pi / 2 + 0.25, 0.045), (-math.pi / 2 - 0.25, 0.045)):
-        b = box(-w, w, -0.25, -0.06, -0.022, 0.018, IN, bevel=0.012)
-        rot_apply(b, rz=ang + math.pi)
+    # хромирана вътрешна лайсна на гривната
+    lathe([(RW - 0.028, -0.006), (RW - 0.031, 0.0), (RW - 0.028, 0.006)], MATS["Chrome"], segs=64, name="w_trim")
+    rot_apply(PARTS[-1], ry=math.pi / 2)
+    # спици: широки при главината, стесняват се към гривната, леко вдлъбнати
+    for ang in (0.28, math.pi - 0.28, math.pi / 2):          # две странични (леко надолу) и долна
+        ca, sa = math.cos(ang), math.sin(ang)
+        secs = []
+        for (t, w, h) in ((0.07, 0.075, 0.03), (0.15, 0.06, 0.026), (0.23, 0.045, 0.022), (RW - 0.015, 0.038, 0.02)):
+            cx, cy = ca * t, sa * t
+            px, py = -sa, ca
+            secs.append([(cx + px * w / 2 * u, cy + py * w / 2 * u, h / 2 * v - 0.01)
+                         for (u, v) in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+        loft(secs, TR, subdiv=1, inset=0.0, name="spoke")
+        tube([(ca * 0.08, sa * 0.08, 0.008), (ca * (RW - 0.03), sa * (RW - 0.03), 0.006)], 0.005, MATS["Alu"])
+    # централна възглавница (въздушна): заоблен купол
+    pad = [rrect(0, 0, 0.17, 0.14, 0.05, 0.0), rrect(0, 0, 0.175, 0.145, 0.05, 0.02),
+           rrect(0, 0, 0.16, 0.13, 0.045, 0.04), rrect(0, 0, 0.12, 0.09, 0.035, 0.05)]
+    pad = [[(x, z, y - 0.015) for (x, y, z) in sec] for sec in pad]
+    loft(pad, LE, subdiv=2, inset=0.0, name="pad")
+    lathe([(0.03, -0.003), (0.034, 0.0), (0.03, 0.003)], MATS["Chrome"], segs=24, name="logo")
+    rot_apply(PARTS[-1], ry=math.pi / 2)
+    PARTS[-1].location = (0, 0, 0.038)
+    bpy.ops.object.transform_apply(location=True)
+    cyl(0.028, 0.004, (0, 0, 0.037), "Z", MATS["Screen"], verts=24)
+    # бутони на лявата и дясната спица
     for s in (-1, 1):
-        tex_quad("WheelBtnTex", (s * 0.12, 0.015, 0.02), 0.07, 0.035, yaw=0, pitch=0, face="z", angle=0.0)
+        tex_quad("WheelBtnTex", (s * 0.15, 0.03, 0.012), 0.08, 0.04, yaw=0, pitch=0, face="z", angle=0.0)
     wparts = PARTS[n0:]
     del PARTS[n0:]
     sw = join("SteeringWheel", wparts)
-    sw.location = (0.55, -2.72, 1.95)
-    sw.rotation_euler = (math.radians(-55), 0, 0)
+    sw.location = (0.55, -2.7, 1.93)
+    sw.rotation_euler = (math.radians(-50), 0, 0)
 
     # стрелки на уредите (отделни възли)
-    for (nname, nx) in (("NeedleSpeed", 0.55 + 0.125), ("NeedleRPM", 0.55 - 0.125)):
+    for (nname, nx) in (("NeedleSpeed", 0.55 + 0.145), ("NeedleRPM", 0.55 - 0.145)):
         n0 = len(PARTS)
-        box(-0.004, 0.004, -0.004, 0.0, -0.012, 0.07, MATS["Needle"])
+        box(-0.004, 0.004, -0.004, 0.0, -0.014, 0.08, MATS["Needle"])
         cyl(0.012, 0.008, (0, -0.004, 0), "Y", MATS["Plastic"], verts=12)
         nparts = PARTS[n0:]
         del PARTS[n0:]

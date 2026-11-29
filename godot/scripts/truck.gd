@@ -245,9 +245,9 @@ func _interior_materials(body: MeshInstance3D) -> void:
 	pbr.call("Fabric", "fabric", 0.25, Color(0.42, 0.44, 0.5), 1.0)
 	pbr.call("Leather", "leather", 0.2, Color(0.25, 0.24, 0.24), 1.0)
 	var lm := own_material(body, "Leather")
-	lm.metallic_specular = 0.3
+	lm.metallic_specular = 0.12
 	lm.roughness_texture = null
-	lm.roughness = 0.62
+	lm.roughness = 0.82
 	pbr.call("Liner", "carpet", 0.5, Color(0.95, 0.93, 0.9), 0.5)
 	pbr.call("Floor", "carpet", 0.4, Color(0.25, 0.25, 0.26), 1.0)
 	var screen := func(name: String, mat_name: String, glow: float) -> StandardMaterial3D:
