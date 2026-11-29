@@ -9,6 +9,8 @@ const ENGINE_POWER_LOADED := 4200.0
 const MAX_SPEED_LOADED_KMH := 85.0
 const FIFTH_WHEEL := Vector3(0, 0.45, -2.2)  # седло (локално)
 const MODEL := preload("res://models/tractor.glb")
+const Pbr := preload("res://scripts/pbr.gd")
+static var wheels_done := false
 const BODY_Y := -0.785        # моделът е със земята на y=0, а тялото стои на ~0.785 м над нея
 const DUAL_INSET := 0.14      # двойните задни колела са малко по-навътре от точката на окачването
 const BRAKE_POWER := 90.0
@@ -85,6 +87,21 @@ func _build_body() -> void:
 	add_child(body)
 	paint_mat = own_material(body, "Paint")
 	paint_mat.cull_mode = BaseMaterial3D.CULL_BACK     # отвътре кабината не закрива стъклата
+	# метален лак с лаков слой (clearcoat) – отразява небето
+	paint_mat.metallic = 0.5
+	paint_mat.roughness = 0.22
+	paint_mat.clearcoat_enabled = true
+	paint_mat.clearcoat = 1.0
+	paint_mat.clearcoat_roughness = 0.05
+	var chrome := own_material(body, "Chrome")
+	chrome.metallic = 1.0
+	chrome.roughness = 0.06
+	chrome.albedo_color = Color(0.95, 0.95, 0.97)
+	Pbr.apply(own_material(body, "Alu"), "metal", 0.6, Color(1.2, 1.2, 1.22))
+	Pbr.apply(own_material(body, "DarkMetal"), "metal", 0.8, Color(0.28, 0.28, 0.3))
+	Pbr.apply(own_material(body, "Checker"), "diamond_plate", 0.5, Color(1.4, 1.4, 1.4))
+	Pbr.apply(own_material(body, "Rubber"), "rubber", 0.4, Color(0.7, 0.7, 0.72))
+	Pbr.apply(own_material(body, "Plastic"), "plastic", 0.6, Color(1.5, 1.5, 1.55), "object", 0.5)
 	brake_light_mat = own_material(body, "TailLight")
 	brake_light_mat.emission_energy_multiplier = 0.3
 	head_mat = own_material(body, "HeadLight")
@@ -139,6 +156,10 @@ func _build_body() -> void:
 		var center := mm.transform * aabb.get_center()
 		mirrors.append([mm, center, signf(center.x)])
 		mirror_plain.append(mm.get_surface_override_material(0))
+	if not wheels_done:
+		wheels_done = true
+		upgrade_wheel(model.get_node("WheelFront").mesh)
+		upgrade_wheel(model.get_node("WheelRear").mesh)
 	set_meta("wheel_front", model.get_node("WheelFront").mesh)
 	set_meta("wheel_rear", model.get_node("WheelRear").mesh)
 	model.free()
@@ -179,22 +200,45 @@ func speed_kmh() -> float:
 	return absf(forward_speed()) * 3.6
 
 
+## Гумите и джантите: PBR гума, огледален хром (общо за всички камиони – веднъж)
+static func upgrade_wheel(mesh: Mesh) -> void:
+	for i in mesh.get_surface_count():
+		var m := mesh.surface_get_material(i) as StandardMaterial3D
+		if m == null:
+			continue
+		match m.resource_name:
+			"Rubber":
+				Pbr.apply(m, "rubber", 0.35, Color(0.62, 0.62, 0.64))
+			"Chrome":
+				m.metallic = 1.0
+				m.roughness = 0.06
+			"Alu":
+				Pbr.apply(m, "metal", 0.4, Color(1.25, 1.25, 1.27))
+			"DarkMetal":
+				Pbr.apply(m, "metal", 0.5, Color(0.3, 0.3, 0.32))
+
+
 ## Материалите на кабината: текстури (кожа, пластмаса, плат) и светещите уреди
 func _interior_materials(body: MeshInstance3D) -> void:
-	var tex := func(name: String, scale: float, mat_name: String, rough := 0.7, tint := Color(1.7, 1.7, 1.75)) -> void:
+	# истински PBR материали (ambientCG / Poly Haven): кожа, пластмаса, плат, мокет, метал
+	var pbr := func(mat_name: String, folder: String, scale: float, tint: Color, nrm := 1.0) -> void:
 		var m := own_material(body, mat_name)
-		m.albedo_texture = load("res://models/tex/%s.png" % name)
-		m.albedo_color = tint
-		m.uv1_triplanar = true
-		m.uv1_world_triplanar = false
-		m.uv1_scale = Vector3.ONE / scale
+		Pbr.apply(m, folder, scale, tint, "object", nrm)
+	# пластмасата: фина кожена шагрен (без драскотини), матова
+	var soft := func(mat_name: String, col: Color, rough: float) -> void:
+		var m := own_material(body, mat_name)
+		Pbr.apply(m, "leather", 0.12, col, "object", 0.35)
+		m.roughness_texture = null
 		m.roughness = rough
-	tex.call("plastic", 0.35, "Interior", 0.75, Color(1.6, 1.6, 1.68))
-	tex.call("plastic", 0.35, "Trim", 0.6, Color(2.6, 2.55, 2.45))          # по-светла двуцветна облицовка
-	tex.call("fabric", 0.12, "Fabric", 0.95, Color(1.9, 1.95, 2.1))
-	tex.call("leather", 0.3, "Leather", 0.45, Color(2.0, 1.95, 1.9))
-	tex.call("liner", 0.5, "Liner", 0.95, Color(1.05, 1.05, 1.05))
-	tex.call("floor", 0.4, "Floor", 0.9, Color(1.4, 1.4, 1.4))
+		m.metallic_specular = 0.25
+		m.albedo_texture = null
+	soft.call("Interior", Color(0.07, 0.072, 0.078), 0.78)
+	soft.call("Trim", Color(0.36, 0.35, 0.33), 0.8)                   # светла двуцветна облицовка
+	pbr.call("Fabric", "fabric", 0.25, Color(0.42, 0.44, 0.5), 1.0)
+	pbr.call("Leather", "leather", 0.2, Color(0.25, 0.24, 0.24), 1.0)
+	own_material(body, "Leather").metallic_specular = 0.3
+	pbr.call("Liner", "carpet", 0.5, Color(0.95, 0.93, 0.9), 0.5)
+	pbr.call("Floor", "carpet", 0.4, Color(0.25, 0.25, 0.26), 1.0)
 	var screen := func(name: String, mat_name: String, glow: float) -> StandardMaterial3D:
 		var m := own_material(body, mat_name)
 		var t: Texture2D = load("res://models/tex/%s.png" % name) if name != "" else null

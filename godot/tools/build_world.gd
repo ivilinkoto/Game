@@ -7,6 +7,7 @@ extends SceneTree
 ## Светът се прави предварително, за да се зарежда бързо на таблета.
 
 const GD := preload("res://scripts/game_data.gd")
+const Pbr := preload("res://scripts/pbr.gd")
 const CELL := 16.0
 const R_FLAT := 34.0          # до толкова метра от път/двор теренът е равен (височина 0)
 const R_BLEND := 170.0        # оттам до тук плавно преминава в хълмове
@@ -112,47 +113,57 @@ func _materials() -> void:
 	var sh := Shader.new()
 	sh.code = """
 shader_type spatial;
+// Терен: трева, скали и пясък (PBR текстури от Poly Haven), смесени по наклон и височина.
 uniform sampler2D grass_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D grass_nrm : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D rock_nrm : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D sand_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D sand_nrm : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec3 wpos;
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
-	vec2 uv = wpos.xz / 12.0;
-	vec3 g = texture(grass_tex, uv).rgb;
-	vec3 macro = texture(grass_tex, uv * 0.07).rgb;
-	g = mix(g, g * macro * 1.7, 0.45);
-	vec3 r = mix(texture(rock_tex, uv * 0.31).rgb, texture(rock_tex, uv.yx * 0.13 + 0.37).rgb, 0.5);
-	r = mix(r, g * 0.8, 0.25);
+	vec2 uv = wpos.xz / 9.0;
+	vec3 g = texture(grass_tex, uv).rgb * vec3(0.55, 0.78, 0.38);
+	vec3 macro = texture(grass_tex, uv * 0.061 + 0.3).rgb;
+	g = mix(g, g * (0.55 + macro * 0.9), 0.5);
+	vec3 r = texture(rock_tex, uv * 0.35).rgb;
+	vec3 sd = texture(sand_tex, uv * 0.8).rgb;
 	vec3 c = mix(g, r, COLOR.r);
-	c = mix(c, vec3(0.93, 0.95, 0.98), COLOR.g);
-	c = mix(c, vec3(0.84, 0.76, 0.58), COLOR.b);
+	c = mix(c, vec3(0.92, 0.94, 0.97), COLOR.g);
+	c = mix(c, sd, COLOR.b);
 	ALBEDO = c;
-	ROUGHNESS = 0.95;
+	vec3 n = mix(texture(grass_nrm, uv).rgb, texture(rock_nrm, uv * 0.35).rgb, COLOR.r);
+	n = mix(n, texture(sand_nrm, uv * 0.8).rgb, COLOR.b);
+	NORMAL_MAP = mix(n, vec3(0.5, 0.5, 1.0), COLOR.g);
+	NORMAL_MAP_DEPTH = 1.2;
+	ROUGHNESS = mix(0.95, 0.6, COLOR.g);
 }
 """
 	ResourceSaver.save(sh, "res://world/terrain.gdshader")
 	sh.take_over_path("res://world/terrain.gdshader")
 	var tm := ShaderMaterial.new()
 	tm.shader = sh
-	tm.set_shader_parameter("grass_tex", _tex("grass"))
-	tm.set_shader_parameter("rock_tex", _tex("rock"))
+	for k in ["grass", "rock", "sand"]:
+		tm.set_shader_parameter(k + "_tex", load("res://assets/pbr/%s/albedo.jpg" % k))
+		tm.set_shader_parameter(k + "_nrm", load("res://assets/pbr/%s/normal.jpg" % k))
 	_save_mat("terrain", tm)
 
-	_std("asphalt", "asphalt", Color.WHITE, 0.92, 0.0, 6.0)
-	_std("asphalt_dark", "asphalt", Color(0.8, 0.8, 0.8), 0.92, 0.0, 6.0)
+	_save_mat("asphalt", Pbr.make("asphalt", 0.75, Color(0.92, 0.92, 0.95), "uv"))
+	_save_mat("asphalt_dark", Pbr.make("asphalt", 0.75, Color(0.72, 0.72, 0.75), "uv"))
 	_std("marking", "", Color(0.92, 0.92, 0.88), 0.6)
 	_std("marking_y", "", Color(0.95, 0.75, 0.15), 0.6)
-	_std("concrete", "concrete", Color(0.72, 0.72, 0.7), 0.9, 0.0, 8.0)
-	_std("barrier", "concrete", Color(0.9, 0.9, 0.88), 0.85, 0.0, 3.0)
-	_std("guardrail", "", Color(0.75, 0.77, 0.8), 0.35, 0.85)
-	_std("post", "", Color(0.45, 0.47, 0.5), 0.5, 0.7)
+	_save_mat("concrete", Pbr.make("concrete", 4.0, Color(1.15, 1.15, 1.12), "world"))
+	_save_mat("barrier", Pbr.make("concrete", 2.5, Color(1.4, 1.4, 1.38), "world"))
+	_save_mat("guardrail", Pbr.make("metal", 2.0, Color(1.1, 1.1, 1.12), "world"))
+	_save_mat("post", Pbr.make("metal", 1.0, Color(0.6, 0.6, 0.62), "world"))
 	_facade("panel", "panel", 6.0)
 	_facade("office", "office", 9.0)
 	_facade("house", "house", 6.0)
 	_facade("house2", "house2", 6.0)
-	_std("warehouse", "warehouse", Color.WHITE, 0.5, 0.6, 4.0)
-	_std("roof", "roof", Color.WHITE, 0.95, 0.0, 8.0)
-	_std("roof_tiles", "roof_tiles", Color.WHITE, 0.8, 0.0, 4.0)
+	_save_mat("warehouse", Pbr.make("corrugated", 2.5, Color(1.0, 1.0, 1.02), "world"))
+	_save_mat("roof", Pbr.make("concrete", 5.0, Color(0.75, 0.75, 0.74), "world"))
+	_save_mat("roof_tiles", Pbr.make("roof_tiles", 2.5, Color.WHITE, "world"))
 	_std("plaster", "", Color(0.93, 0.9, 0.82), 0.8)
 	var gold := _std("gold", "", Color(1.0, 0.78, 0.3), 0.3, 0.55)
 	gold.emission_enabled = true

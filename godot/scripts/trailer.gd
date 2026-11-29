@@ -56,12 +56,21 @@ func _init() -> void:
 	model.remove_child(mesh)
 	mesh.position = Vector3(0, BODY_Y, 0)
 	add_child(mesh)
-	box_mat = preload("res://scripts/truck.gd").own_material(mesh, "Cargo")
+	var TruckScript = preload("res://scripts/truck.gd")
+	box_mat = TruckScript.own_material(mesh, "Cargo")
+	box_mat.roughness = 0.45
+	box_mat.metallic = 0.25
+	var Pbr = preload("res://scripts/pbr.gd")
+	Pbr.apply(TruckScript.own_material(mesh, "Alu"), "metal", 0.8, Color(1.25, 1.25, 1.27))
+	Pbr.apply(TruckScript.own_material(mesh, "DarkMetal"), "metal", 0.8, Color(0.3, 0.3, 0.32))
+	Pbr.apply(TruckScript.own_material(mesh, "Rubber"), "rubber", 0.4, Color(0.65, 0.65, 0.67))
+	Pbr.apply(TruckScript.own_material(mesh, "Roof"), "metal", 1.5, Color(1.3, 1.3, 1.3))
 	legs_mesh = model.get_node("Legs")
 	model.remove_child(legs_mesh)
 	legs_mesh.position = Vector3(0, BODY_Y, 0)
 	add_child(legs_mesh)
 	var wheel_mesh: Mesh = model.get_node("WheelTrailer").mesh
+	TruckScript.upgrade_wheel(wheel_mesh)
 	model.free()
 
 	for z in [-2.1, -3.4, -4.7]:

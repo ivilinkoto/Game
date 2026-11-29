@@ -1,16 +1,16 @@
 [gd_resource type="StandardMaterial3D" load_steps=3 format=3]
 
-[ext_resource type="Texture2D" path="res://world/tex/house.png" id="1_eg0xk"]
-[ext_resource type="Texture2D" path="res://world/tex/house_lit.png" id="2_cmmf0"]
+[ext_resource type="Texture2D" path="res://world/tex/house.png" id="1_02ict"]
+[ext_resource type="Texture2D" path="res://world/tex/house_lit.png" id="2_xd8lt"]
 
 [resource]
-albedo_texture = ExtResource("1_eg0xk")
+albedo_texture = ExtResource("1_02ict")
 roughness = 0.85
 emission_enabled = true
 emission = Color(1, 1, 1, 1)
 emission_energy_multiplier = 0.0
 emission_operator = 1
-emission_texture = ExtResource("2_cmmf0")
+emission_texture = ExtResource("2_xd8lt")
 uv1_scale = Vector3(0.166667, 0.166667, 0.166667)
 uv1_triplanar = true
 uv1_world_triplanar = true

@@ -1,12 +1,18 @@
-[gd_resource type="StandardMaterial3D" load_steps=2 format=3]
+[gd_resource type="StandardMaterial3D" load_steps=5 format=3]
 
-[ext_resource type="Texture2D" path="res://world/tex/asphalt.png" id="1_1su3v"]
+[ext_resource type="Texture2D" path="res://assets/pbr/asphalt/albedo.jpg" id="1_ef5yl"]
+[ext_resource type="Texture2D" path="res://assets/pbr/asphalt/ao.jpg" id="2_hqmcn"]
+[ext_resource type="Texture2D" path="res://assets/pbr/asphalt/normal.jpg" id="3_lutwr"]
+[ext_resource type="Texture2D" path="res://assets/pbr/asphalt/rough.jpg" id="4_4eikf"]
 
 [resource]
-albedo_color = Color(0.8, 0.8, 0.8, 1)
-albedo_texture = ExtResource("1_1su3v")
-roughness = 0.92
-uv1_scale = Vector3(0.166667, 0.166667, 0.166667)
-uv1_triplanar = true
-uv1_world_triplanar = true
+albedo_color = Color(0.72, 0.72, 0.75, 1)
+albedo_texture = ExtResource("1_ef5yl")
+roughness_texture = ExtResource("4_4eikf")
+normal_enabled = true
+normal_texture = ExtResource("3_lutwr")
+ao_enabled = true
+ao_light_affect = 0.4
+ao_texture = ExtResource("2_hqmcn")
+uv1_scale = Vector3(1.33333, 1.33333, 1)
 texture_filter = 5

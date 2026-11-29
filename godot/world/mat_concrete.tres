@@ -1,12 +1,21 @@
-[gd_resource type="StandardMaterial3D" load_steps=2 format=3]
+[gd_resource type="StandardMaterial3D" load_steps=5 format=3]
 
-[ext_resource type="Texture2D" path="res://world/tex/concrete.png" id="1_7b5qg"]
+[ext_resource type="Texture2D" path="res://assets/pbr/concrete/albedo.jpg" id="1_27r3j"]
+[ext_resource type="Texture2D" path="res://assets/pbr/concrete/ao.jpg" id="2_tngoc"]
+[ext_resource type="Texture2D" path="res://assets/pbr/concrete/normal.jpg" id="3_f0bd3"]
+[ext_resource type="Texture2D" path="res://assets/pbr/concrete/rough.jpg" id="4_limmm"]
 
 [resource]
-albedo_color = Color(0.72, 0.72, 0.7, 1)
-albedo_texture = ExtResource("1_7b5qg")
-roughness = 0.9
-uv1_scale = Vector3(0.125, 0.125, 0.125)
+albedo_color = Color(1.15, 1.15, 1.12, 1)
+albedo_texture = ExtResource("1_27r3j")
+roughness_texture = ExtResource("4_limmm")
+normal_enabled = true
+normal_texture = ExtResource("3_f0bd3")
+ao_enabled = true
+ao_light_affect = 0.4
+ao_texture = ExtResource("2_tngoc")
+uv1_scale = Vector3(0.25, 0.25, 0.25)
 uv1_triplanar = true
+uv1_triplanar_sharpness = 4.0
 uv1_world_triplanar = true
 texture_filter = 5

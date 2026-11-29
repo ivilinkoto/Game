@@ -7,7 +7,7 @@ const DAY_SECONDS := 1800.0          # 30 минути
 
 var sun: DirectionalLight3D
 var env: Environment
-var sky_mat: ProceduralSkyMaterial
+var sky_mat: PanoramaSkyMaterial
 var lit_mats := []
 var hours := 12.0
 var night := 0.0                     # 0 = ден, 1 = пълна нощ
@@ -20,20 +20,31 @@ func setup(parent: Node3D) -> void:
 	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
-	sky_mat = ProceduralSkyMaterial.new()
+	sky_mat = PanoramaSkyMaterial.new()
+	sky_mat.panorama = load("res://assets/hdri/sky.hdr")     # истинско заснето небе (Poly Haven, CC0)
 	sky.sky_material = sky_mat
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY   # небето осветява сцената
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY   # и се отразява в хрома и стъклата
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 0.95
+	env.tonemap_white = 6.0
+	env.glow_enabled = true
+	env.glow_intensity = 0.55
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 1.1
 	env.fog_enabled = true
-	env.fog_density = 0.00035
-	env.fog_sky_affect = 0.4
+	env.fog_density = 0.00022
+	env.fog_sky_affect = 0.25
 	var we := WorldEnvironment.new()
 	we.environment = env
 	parent.add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 140.0
+	sun.directional_shadow_max_distance = 160.0
+	sun.directional_shadow_blend_splits = true
+	sun.shadow_blur = 1.5
 	parent.add_child(sun)
 	for n in ["panel", "office", "house", "house2"]:
 		lit_mats.append(load("res://world/mat_%s.tres" % n))
@@ -54,23 +65,16 @@ func _update() -> void:
 	var dusk := clampf(1.0 - absf(elev) * 3.0, 0.0, 1.0)            # изгрев/залез
 	var az := lerpf(-100.0, 100.0, clampf(day_frac, 0.0, 1.0))
 	sun.rotation_degrees = Vector3(-maxf(elev, 0.02) * 70.0 - 4.0, az, 0)
-	sun.light_energy = lerpf(1.0, 0.0, night) * lerpf(1.0, 0.7, dusk)
-	sun.light_color = Color(1, 0.97, 0.92).lerp(Color(1.0, 0.6, 0.35), dusk * (1.0 - night))
+	sun.light_energy = lerpf(1.25, 0.0, night) * lerpf(1.0, 0.75, dusk)
+	sun.light_color = Color(1, 0.96, 0.9).lerp(Color(1.0, 0.58, 0.32), dusk * (1.0 - night))
 	sun.shadow_enabled = night < 0.6
-	var day_top := Color(0.3, 0.52, 0.85)
-	var day_hor := Color(0.72, 0.8, 0.9)
-	var dusk_hor := Color(0.95, 0.55, 0.3)
-	var night_top := Color(0.01, 0.02, 0.06)
-	var night_hor := Color(0.04, 0.06, 0.12)
-	var hor := day_hor.lerp(dusk_hor, dusk * (1.0 - night)).lerp(night_hor, night)
-	sky_mat.sky_top_color = day_top.lerp(night_top, night)
-	sky_mat.sky_horizon_color = hor
-	sky_mat.ground_horizon_color = hor.darkened(0.15)
-	sky_mat.ground_bottom_color = Color(0.2, 0.22, 0.2).lerp(Color(0.01, 0.01, 0.02), night)
-	sky_mat.sun_angle_max = 30.0
-	env.ambient_light_color = Color(0.62, 0.66, 0.72).lerp(Color(0.12, 0.14, 0.22), night)
-	env.ambient_light_energy = lerpf(0.45, 0.35, night)
-	env.fog_light_color = hor
+	# небето по-тъмно нощем и по-топло по залез
+	var sky_e := lerpf(1.0, 0.025, night) * lerpf(1.0, 0.7, dusk * (1.0 - night))
+	sky_mat.energy_multiplier = sky_e
+	env.ambient_light_energy = lerpf(0.8, 0.35, night)
+	var haze := Color(0.66, 0.74, 0.84).lerp(Color(0.95, 0.6, 0.38), dusk * (1.0 - night)).lerp(Color(0.02, 0.03, 0.06), night)
+	env.fog_light_color = haze
+	env.tonemap_exposure = lerpf(0.95, 1.6, night)
 	for m in lit_mats:
 		m.emission_energy_multiplier = night * 0.9
 	var want := night > 0.35

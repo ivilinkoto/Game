@@ -1,0 +1,19 @@
+# Външни материали
+
+Всички са с лиценз CC0 (обществено достояние) – свободни и за търговски игри.
+
+- Poly Haven – asphalt_02 (https://polyhaven.com/a/asphalt_02)
+- Poly Haven – aerial_grass_rock (https://polyhaven.com/a/aerial_grass_rock)
+- Poly Haven – aerial_rocks_02 (https://polyhaven.com/a/aerial_rocks_02)
+- Poly Haven – coast_sand_01 (https://polyhaven.com/a/coast_sand_01)
+- Poly Haven – brushed_concrete (https://polyhaven.com/a/brushed_concrete)
+- Poly Haven – clay_roof_tiles (https://polyhaven.com/a/clay_roof_tiles)
+- Poly Haven – corrugated_iron (https://polyhaven.com/a/corrugated_iron)
+- ambientCG – Plastic006 (https://ambientcg.com/view?id=Plastic006)
+- ambientCG – Fabric061 (https://ambientcg.com/view?id=Fabric061)
+- ambientCG – Leather037 (https://ambientcg.com/view?id=Leather037)
+- ambientCG – Rubber004 (https://ambientcg.com/view?id=Rubber004)
+- ambientCG – Metal032 (https://ambientcg.com/view?id=Metal032)
+- ambientCG – DiamondPlate009 (https://ambientcg.com/view?id=DiamondPlate009)
+- ambientCG – Carpet016 (https://ambientcg.com/view?id=Carpet016)
+- Poly Haven – HDRI kloofendal_48d_partly_cloudy_puresky (https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky)
