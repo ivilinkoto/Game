@@ -10,6 +10,7 @@ REPO_DIR="${REPO_DIR:-/home/omp/cargo}"
 GODOT_VERSION="${GODOT_VERSION:-4.3}"
 GAME_PORT="${GAME_PORT:-7780}"
 GAME_USER="${GAME_USER:-omp}"
+DATA_DIR="${DATA_DIR:-/home/omp/cargogame-data}"     # профили на играчите и ключът за входа
 BIN="/opt/godot/godot-$GODOT_VERSION"
 
 if [ ! -x "$BIN" ]; then
@@ -25,6 +26,10 @@ if [ ! -x "$BIN" ]; then
     chmod +x "$BIN"
 fi
 
+mkdir -p "$DATA_DIR"
+chown "$GAME_USER": "$DATA_DIR"
+chmod 700 "$DATA_DIR"
+
 UNIT=/etc/systemd/system/cargogame.service
 NEW_UNIT="$(cat <<UNIT
 [Unit]
@@ -34,7 +39,7 @@ After=network.target
 [Service]
 User=$GAME_USER
 WorkingDirectory=$REPO_DIR/godot
-ExecStart=$BIN --headless --path $REPO_DIR/godot -- --server --port=$GAME_PORT
+ExecStart=$BIN --headless --path $REPO_DIR/godot -- --server --port=$GAME_PORT --data=$DATA_DIR
 Restart=always
 RestartSec=5
 

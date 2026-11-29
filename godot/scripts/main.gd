@@ -3,26 +3,13 @@ extends Node3D
 ## Малка карта с пътища и 5 бази. Закачаш ремарке с товар на една база и го караш до друга.
 
 const SAVE_PATH := "user://save.cfg"
-const ZONE_RADIUS := 18.0
 const ATTACH_DIST := 1.4
 const TrailerScript := preload("res://scripts/trailer.gd")
 const ROAD_W := 12.0
 
-const DEPOTS := [
-	{"name": "Склад „Север“", "pos": Vector3(0, 0, -275)},
-	{"name": "Завод „Изток“", "pos": Vector3(275, 0, 0)},
-	{"name": "Пристанище „Юг“", "pos": Vector3(0, 0, 275)},
-	{"name": "Ферма „Запад“", "pos": Vector3(-275, 0, 0)},
-	{"name": "Логистичен център", "pos": Vector3(-222, 0, -222)},
-]
-
-const CARGO := [
-	{"name": "Дървен материал", "rate": 1.0, "color": Color(0.62, 0.45, 0.25)},
-	{"name": "Храни", "rate": 1.15, "color": Color(0.9, 0.9, 0.85)},
-	{"name": "Стомана", "rate": 1.3, "color": Color(0.55, 0.58, 0.62)},
-	{"name": "Електроника", "rate": 1.5, "color": Color(0.2, 0.35, 0.7)},
-	{"name": "Строителни материали", "rate": 1.1, "color": Color(0.75, 0.7, 0.6)},
-]
+const GameData := preload("res://scripts/game_data.gd")
+const DEPOTS := GameData.DEPOTS
+const CARGO := GameData.CARGO
 
 var truck: VehicleBody3D
 var cam: Camera3D
@@ -31,10 +18,15 @@ var touch: CanvasLayer
 var arrow: Node3D
 var beacon: MeshInstance3D
 
-var money := 500
+var money := 500                     # показаните пари (онлайн – от сървъра)
 var deliveries := 0
+var solo_money := 500                # парите в режим „сам“ (пазят се на устройството)
+var solo_deliveries := 0
+var online_mode := false
+var pending_job: TrailerScript = null      # чакаме сървъра да потвърди поръчката
+var pending_delivery := false              # чакаме сървъра да плати
 var trailers: Array[TrailerScript] = []
-var offers := {}                     # база -> ремарке с поръчка (или null)
+var offers := {}                     # база -> ремарке с поръчка (или null), само в режим „сам“
 var attached: TrailerScript = null
 var joint: Generic6DOFJoint3D = null
 var respawn_timer := 0.0
@@ -84,16 +76,16 @@ func _ready() -> void:
 	add_child(touch)
 	cam.is_blocked = func(pos: Vector2) -> bool: return not playing or touch.is_on_button(pos)
 
-	for d in DEPOTS.size():
-		_make_offer(d)
-
 	_load()
-	hud.set_money(money, deliveries)
-	_update_job_text()
+	_set_mode(false)
 
 	net.game = self
 	net.status_changed.connect(_on_net_status)
-	net.connected_ok.connect(_on_online)
+	net.logged_in.connect(_on_logged_in)
+	net.profile_changed.connect(_apply_profile)
+	net.offers_changed.connect(_sync_offers)
+	net.job_answer.connect(_on_job_answer)
+	net.delivery_answer.connect(_on_delivery_answer)
 	net.players_changed.connect(func(n): hud.set_online(n))
 	net.chat_received.connect(func(n, t): hud.add_chat(n, t))
 	hud.chat_submitted.connect(func(t): net.send_chat_text(t))
@@ -116,7 +108,11 @@ func _run_server() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--port="):
 			port = int(a.get_slice("=", 1))
-	if not net.start_server(port):
+	var data_dir := "user://server"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--data="):
+			data_dir = a.get_slice("=", 1)
+	if not net.start_server(port, data_dir):
 		get_tree().quit(1)
 
 
@@ -128,31 +124,67 @@ func _show_menu(on: bool) -> void:
 	hud.visible = not on
 
 
-func _on_menu_online(n: String, address: String) -> void:
+func _on_menu_online(n: String, password: String, address: String, register_new: bool) -> void:
 	nick = n
 	server_address = address
 	_save()
-	net.connect_to(address, n)
+	net.connect_to(address, n, password, register_new)
 
 
 func _on_net_status(text: String) -> void:
 	menu.set_status(text)
 	if playing:
 		hud.toast(text, Color(0.7, 0.85, 1.0))
+	# Връзката падна, докато играем онлайн: продължаваме сам
+	if online_mode and not net.online:
+		_set_mode(false)
 
 
-func _on_online() -> void:
+func _on_logged_in(profile: Dictionary) -> void:
+	menu.clear_password()
 	_show_menu(false)
-	if attached == null:
-		_spawn_at_depot(randi() % DEPOTS.size())
-	hud.toast("Онлайн!", Color(0.6, 1.0, 0.6))
+	_set_mode(true)
+	_apply_profile(profile)
+	_spawn_at_depot(randi() % DEPOTS.size())
+	hud.toast("Здравей, %s!" % profile["name"], Color(0.6, 1.0, 0.6))
+
+
+func _apply_profile(profile: Dictionary) -> void:
+	if not online_mode:
+		return
+	money = int(profile["money"])
+	deliveries = int(profile["deliveries"])
+	hud.set_money(money, deliveries)
 
 
 func _on_menu_solo(n: String) -> void:
 	nick = n
 	_save()
 	net.leave()
+	_set_mode(false)
 	_show_menu(false)
+
+
+## Смяна между „онлайн“ (поръчки и пари от сървъра) и „сам“ (всичко на устройството)
+func _set_mode(online: bool) -> void:
+	online_mode = online
+	if attached != null:
+		_release_joint()
+	for tr in trailers:
+		tr.queue_free()
+	trailers.clear()
+	offers.clear()
+	pending_job = null
+	pending_delivery = false
+	if online:
+		money = 0
+		deliveries = 0
+	else:
+		money = solo_money
+		deliveries = solo_deliveries
+		for d in DEPOTS.size():
+			_make_offer(d)
+	hud.set_money(money, deliveries)
 
 
 ## Слага камиона точно пред ремаркето с поръчка на дадена база (само дай назад)
@@ -422,37 +454,51 @@ func _make_beacon() -> MeshInstance3D:
 # ---------------------------------------------------------------- ремаркета и поръчки
 
 func _depot_at(pos: Vector3) -> int:
-	for i in DEPOTS.size():
-		var p: Vector3 = DEPOTS[i]["pos"]
-		if Vector2(pos.x - p.x, pos.z - p.z).length() < ZONE_RADIUS:
-			return i
-	return -1
+	return GameData.depot_at(pos)
 
 
-func _offer_spot(depot: int) -> Vector3:
-	var p: Vector3 = DEPOTS[depot]["pos"]
-	return p + Vector3(p.x, 0, p.z).normalized() * 8.0
-
-
-func _make_offer(depot: int) -> void:
-	var options := []
-	for i in DEPOTS.size():
-		if i != depot:
-			options.append(i)
-	var to: int = options[randi() % options.size()]
-	var c := randi() % CARGO.size()
-	var dist: float = (DEPOTS[depot]["pos"] as Vector3).distance_to(DEPOTS[to]["pos"])
-	var pay := int(round((200.0 + dist * 2.2) * CARGO[c]["rate"] / 10.0)) * 10
+func _spawn_trailer(o: Dictionary) -> TrailerScript:
+	var depot := int(o["depot"])
+	var to := int(o["to"])
+	var c := int(o["cargo"])
+	var pay := int(o["pay"])
 	var tr: TrailerScript = TrailerScript.new()
 	var p: Vector3 = DEPOTS[depot]["pos"]
 	var out := Vector3(p.x, 0, p.z).normalized()
 	# Предницата (+Z) гледа към центъра на картата, за да може влекачът да даде назад до нея
-	tr.transform = Transform3D(Basis.looking_at(out, Vector3.UP), _offer_spot(depot) + Vector3(0, 1.0, 0))
+	tr.transform = Transform3D(Basis.looking_at(out, Vector3.UP), GameData.offer_spot(depot) + Vector3(0, 1.0, 0))
 	add_child(tr)
 	tr.setup(c, CARGO[c]["color"], depot, to, pay,
 		"%s\n→ %s\n$%d" % [CARGO[c]["name"], DEPOTS[to]["name"], pay])
 	trailers.append(tr)
-	offers[depot] = tr
+	return tr
+
+
+## Режим „сам“: нова поръчка на базата
+func _make_offer(depot: int) -> void:
+	offers[depot] = _spawn_trailer(GameData.random_offer(depot))
+
+
+## Онлайн: ремаркетата по базите следват списъка с поръчки от сървъра
+func _sync_offers(list: Array) -> void:
+	if not online_mode:
+		return
+	var by_id := {}
+	for o in list:
+		by_id[int(o["id"])] = o
+	var shown := {}
+	for tr: TrailerScript in trailers.duplicate():
+		if tr.offer_id < 0 or tr.confirmed or tr == attached or tr == pending_job:
+			continue
+		if by_id.has(tr.offer_id):
+			shown[tr.offer_id] = true
+		else:
+			trailers.erase(tr)          # някой друг я взе
+			tr.queue_free()
+	for id in by_id:
+		if not shown.has(id):
+			var tr := _spawn_trailer(by_id[id])
+			tr.offer_id = id
 
 
 func _attach_candidate() -> TrailerScript:
@@ -493,22 +539,58 @@ func _attach(tr: TrailerScript) -> void:
 	for d in offers.keys():
 		if offers[d] == tr:
 			offers[d] = null
-	hud.toast("Закачено: %s" % CARGO[tr.cargo]["name"], Color(1, 0.85, 0.4))
+	if online_mode and not tr.confirmed and not tr.delivered:
+		pending_job = tr
+		net.request_job(tr.offer_id)
+		hud.toast("Проверка на поръчката…", Color(0.7, 0.85, 1.0))
+	else:
+		hud.toast("Закачено: %s" % CARGO[tr.cargo]["name"], Color(1, 0.85, 0.4))
+
+
+func _on_job_answer(ok: bool, text: String) -> void:
+	var tr := pending_job
+	pending_job = null
+	if tr == null or not is_instance_valid(tr):
+		return
+	if ok:
+		tr.confirmed = true
+		hud.toast("Закачено: %s" % CARGO[tr.cargo]["name"], Color(1, 0.85, 0.4))
+		return
+	hud.toast(text, Color(1, 0.5, 0.4))
+	if attached == tr:
+		_release_joint()
+	trailers.erase(tr)
+	tr.queue_free()
+
+
+func _release_joint() -> void:
+	if joint != null:
+		joint.queue_free()
+	joint = null
+	if attached != null and is_instance_valid(attached):
+		attached.set_attached(false)
+	attached = null
+	truck.has_trailer = false
 
 
 func _detach() -> void:
 	var tr := attached
-	joint.queue_free()
-	joint = null
-	attached = null
-	truck.has_trailer = false
+	var at_target := not tr.delivered and _depot_at(tr.global_position) == tr.to_depot
+	if online_mode and at_target and tr.confirmed:
+		# Сървърът проверява и плаща; откачаме чак след отговора
+		if not pending_delivery:
+			pending_delivery = true
+			net.request_delivery()
+			hud.toast("Предаване на товара…", Color(0.7, 0.85, 1.0))
+		return
+	_release_joint()
 	tr.brake = 30.0
-	tr.set_attached(false)
-	if not tr.delivered and _depot_at(tr.global_position) == tr.to_depot:
-		tr.delivered = true
-		tr.set_attached(false)
-		money += tr.pay
-		deliveries += 1
+	if not online_mode and at_target:
+		_mark_delivered(tr)
+		solo_money += tr.pay
+		solo_deliveries += 1
+		money = solo_money
+		deliveries = solo_deliveries
 		hud.toast("Доставено!  + $%d" % tr.pay)
 		hud.set_money(money, deliveries)
 		_save()
@@ -516,9 +598,28 @@ func _detach() -> void:
 		hud.toast("Ремаркето е откачено", Color(1, 0.85, 0.4))
 
 
+func _mark_delivered(tr: TrailerScript) -> void:
+	tr.delivered = true
+	tr.confirmed = false
+	tr.set_attached(false)
+
+
+func _on_delivery_answer(ok: bool, text: String, pay: int) -> void:
+	pending_delivery = false
+	if not ok:
+		hud.toast(text, Color(1, 0.5, 0.4))
+		return
+	var tr := attached
+	if tr != null:
+		_release_joint()
+		tr.brake = 30.0
+		_mark_delivered(tr)
+	hud.toast("Доставено!  + $%d" % pay)
+
+
 func _interact() -> void:
 	if attached != null:
-		if truck.speed_kmh() < 3.0:
+		if truck.speed_kmh() < 3.0 and pending_job == null:
 			_detach()
 		return
 	var tr := _attach_candidate()
@@ -545,11 +646,13 @@ func _maintain_trailers() -> void:
 		if tr.delivered and tr != attached and truck.global_position.distance_to(tr.global_position) > 70.0:
 			trailers.erase(tr)
 			tr.queue_free()
+	if online_mode:
+		return          # онлайн поръчките идват от сървъра
 	# Нова поръчка на всяка база без ремарке (когато не гледаш)
 	for d in DEPOTS.size():
 		if offers.get(d) != null:
 			continue
-		var spot := _offer_spot(d)
+		var spot := GameData.offer_spot(d)
 		if truck.global_position.distance_to(spot) < 90.0:
 			continue
 		var free := true
@@ -601,7 +704,7 @@ func _process(delta: float) -> void:
 		_maintain_trailers()
 
 	var btn := ""
-	if attached != null and truck.speed_kmh() < 3.0:
+	if attached != null and truck.speed_kmh() < 3.0 and pending_job == null and not pending_delivery:
 		btn = "ОТКАЧИ"
 	elif _attach_candidate() != null:
 		btn = "ЗАКАЧИ"
@@ -629,8 +732,8 @@ func _process(delta: float) -> void:
 
 func _save() -> void:
 	var cfg := ConfigFile.new()
-	cfg.set_value("player", "money", money)
-	cfg.set_value("player", "deliveries", deliveries)
+	cfg.set_value("player", "money", solo_money)
+	cfg.set_value("player", "deliveries", solo_deliveries)
 	cfg.set_value("settings", "name", nick)
 	cfg.set_value("settings", "server", server_address)
 	cfg.save(SAVE_PATH)
@@ -639,8 +742,8 @@ func _save() -> void:
 func _load() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) == OK:
-		money = cfg.get_value("player", "money", money)
-		deliveries = cfg.get_value("player", "deliveries", deliveries)
+		solo_money = cfg.get_value("player", "money", solo_money)
+		solo_deliveries = cfg.get_value("player", "deliveries", solo_deliveries)
 		nick = cfg.get_value("settings", "name", "")
 		server_address = cfg.get_value("settings", "server", "")
 

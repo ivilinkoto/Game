@@ -71,7 +71,9 @@ GPS точките (индустрии, бензиностанции, депа) 
 |---|---|
 | `godot/scripts/main.gd` | Светът, поръчките с ремаркета, меню, запис |
 | `godot/scripts/truck.gd`, `trailer.gd` | Влекач и полуремарке (физика) |
-| `godot/scripts/net.gd` | Мултиплейър (ENet, UDP порт 7780): играчи, позиции, чат |
+| `godot/scripts/net.gd` | Мултиплейър (ENet, UDP порт 7780): вход, играчи, позиции, чат, поръчки и плащане |
+| `godot/scripts/accounts.gd` | Профили на сървъра (пароли с PBKDF2-SHA256), `accounts.json` |
+| `godot/scripts/game_data.gd` | Бази, товари и заплащане – общи за играта и сървъра |
 | `godot/scripts/remote_player.gd` | Чуждите камиони в мултиплейъра |
 | `godot/branding/` | Иконка, лого, фон и екран при пускане (оригиналите от Scenario са в `source/`, `build_branding.py` ги подготвя) |
 | `scripts/install-game-server.sh` | Сървърът на играта на VPS-а като услуга `cargogame` |
@@ -84,3 +86,4 @@ APK-то за Android се прави автоматично в GitHub Actions (
 |---|---|
 | Състояние | `systemctl status cargogame --no-pager` |
 | Лог | `journalctl -u cargogame -f` |
+| Профили (резервно копие!) | `/home/omp/cargogame-data/accounts.json` |

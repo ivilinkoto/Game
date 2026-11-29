@@ -1,39 +1,89 @@
 extends Node
 ## Мултиплейър (ENet, UDP). Един и същи скрипт работи и на сървъра, и в играта.
-##   Сървър:  godot --headless --path godot -- --server
-## Сървърът пази списъка с играчи, препраща позициите и чата.
-## Всеки играч сам смята физиката на своя камион и праща позицията си.
+##   Сървър:  godot --headless --path godot -- --server [--port=7780] [--data=/път/до/данни]
+##
+## Сървърът пази профилите (пари, курсове), раздава поръчките и плаща за доставките.
+## Всеки играч сам смята физиката на своя камион и праща позицията си; сървърът
+## проверява позициите при закачане и предаване на ремаркето.
+##
+## Вход: при свързване сървърът праща публичния си RSA ключ и еднократен код.
+## Играта шифрира „код|парола“ с ключа, така че паролата не минава в чист вид
+## и прихванат вход не може да се изпрати повторно.
 
 signal status_changed(text: String)
-signal connected_ok
+signal logged_in(profile: Dictionary)
+signal profile_changed(profile: Dictionary)
 signal players_changed(count: int)
 signal chat_received(nick: String, text: String)
+signal offers_changed(offers: Array)
+signal job_answer(ok: bool, text: String)
+signal delivery_answer(ok: bool, text: String, pay: int)
 
 const PORT := 7780
 const MAX_PLAYERS := 64
 const SEND_INTERVAL := 1.0 / 15.0
-const PROTOCOL := "cs-0.2"
+const PROTOCOL := "cs-0.3"
+const OFFER_RESPAWN := 20.0        # секунди до нова поръчка на базата
+const MAX_SPEED := 32.0            # м/с (~115 км/ч) – по-бърза доставка е невъзможна
 const RemotePlayer := preload("res://scripts/remote_player.gd")
+const GameData := preload("res://scripts/game_data.gd")
+const Accounts := preload("res://scripts/accounts.gd")
 
 var is_server := false
-var online := false
-var my_name := ""
-var players := {}       # id -> {"name": String, "color": Color}
-var remotes := {}       # id -> RemotePlayer (само в играта)
-var game: Node          # main.gd (в играта)
+var online := false                # влязъл в профила си
+var players := {}                  # id -> {"name": String, "color": Color}
+var remotes := {}                  # id -> RemotePlayer (само в играта)
+var game: Node                     # main.gd (в играта)
 var send_timer := 0.0
+
+# Вход (клиент)
+var pending_nick := ""
+var pending_pass := ""
+var pending_register := false
+
+# Сървър
+var accounts: Accounts
+var rsa_key: CryptoKey
+var rsa_public := ""
+var crypto := Crypto.new()
+var nonces := {}                   # id -> еднократен код за входа
+var failures := {}                 # IP -> времена на неуспешните опити (последните 10 мин)
+var sessions := {}                 # id -> ключ на профила
+var last_state := {}               # id -> {"truck": Vector3, "trailer": Vector3, "has": bool}
+var offers := {}                   # номер -> {"id", "depot", "to", "cargo", "pay"}
+var next_offer_id := 1
+var depot_timer := {}              # база -> кога да се появи нова поръчка (сек)
+var jobs := {}                     # id -> поръчка + "started"
 
 
 func _ready() -> void:
 	multiplayer.connected_to_server.connect(_on_connected)
 	multiplayer.connection_failed.connect(_on_failed)
 	multiplayer.server_disconnected.connect(_on_server_lost)
+	multiplayer.peer_connected.connect(_on_peer_joined)
 	multiplayer.peer_disconnected.connect(_on_peer_left)
 
 
-# ---------------------------------------------------------------- сървър
+func _log(text: String) -> void:
+	print("[%s] %s" % [Time.get_datetime_string_from_system(false, true), text])
 
-func start_server(port := PORT) -> bool:
+
+func _now() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+
+# ================================================================ сървър
+
+func start_server(port: int, data_dir: String) -> bool:
+	accounts = Accounts.new(data_dir)
+	# RSA ключ за шифриране на паролите при вход (пази се, за да не се сменя при рестарт)
+	var key_path := data_dir.path_join("login_key.key")
+	rsa_key = CryptoKey.new()
+	if not FileAccess.file_exists(key_path) or rsa_key.load(key_path) != OK:
+		rsa_key = crypto.generate_rsa(2048)
+		rsa_key.save(key_path)
+	rsa_public = rsa_key.save_to_string(true)
+
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_server(port, MAX_PLAYERS)
 	if err != OK:
@@ -41,17 +91,92 @@ func start_server(port := PORT) -> bool:
 		return false
 	multiplayer.multiplayer_peer = peer
 	is_server = true
-	print("CARGO STATE сървър: слуша на UDP порт %d" % port)
+	for d in GameData.DEPOTS.size():
+		_new_offer(d)
+	_log("CARGO STATE сървър: UDP порт %d, данни в %s" % [port, data_dir])
 	return true
 
 
-func _log(text: String) -> void:
-	print("[%s] %s" % [Time.get_time_string_from_system(), text])
+func _process(_delta: float) -> void:
+	if not is_server:
+		return
+	var now := _now()
+	var changed := false
+	for d in depot_timer.keys():
+		if now >= depot_timer[d]:
+			depot_timer.erase(d)
+			_new_offer(d, false)
+			changed = true
+	if changed:
+		_broadcast_offers()
 
 
-# ---------------------------------------------------------------- клиент
+func _new_offer(depot: int, broadcast := true) -> void:
+	var o := GameData.random_offer(depot)
+	o["id"] = next_offer_id
+	next_offer_id += 1
+	offers[o["id"]] = o
+	if broadcast:
+		_broadcast_offers()
 
-func connect_to(address: String, nick: String) -> void:
+
+func _offer_list() -> Array:
+	return offers.values()
+
+
+func _broadcast_offers() -> void:
+	var list := _offer_list()
+	for id in sessions:
+		offers_update.rpc_id(id, list)
+
+
+func _on_peer_joined(id: int) -> void:
+	if not is_server:
+		return
+	var nonce := crypto.generate_random_bytes(16).hex_encode()
+	nonces[id] = nonce
+	hello.rpc_id(id, rsa_public, nonce, PROTOCOL)
+
+
+func _on_peer_left(id: int) -> void:
+	if not is_server:
+		return
+	nonces.erase(id)
+	last_state.erase(id)
+	if jobs.has(id):
+		jobs.erase(id)       # поръчката се губи; базата вече чака нова
+	if not sessions.has(id):
+		return
+	var nick: String = players[id]["name"]
+	sessions.erase(id)
+	players.erase(id)
+	player_left.rpc(id)
+	_chat_all("", "%s излезе" % nick)
+	_log("%s (%d) излезе, онлайн: %d" % [nick, id, players.size()])
+
+
+func _chat_all(nick: String, text: String) -> void:
+	for id in sessions:
+		chat.rpc_id(id, nick, text)
+
+
+func _profile(id: int) -> Dictionary:
+	var acc: Dictionary = accounts.accounts[sessions[id]]
+	return {"name": acc["name"], "money": int(acc["money"]), "deliveries": int(acc["deliveries"])}
+
+
+func _kick(id: int, text: String) -> void:
+	auth_failed.rpc_id(id, text)
+	# Малко време, за да стигне съобщението, после прекъсване
+	get_tree().create_timer(0.5).timeout.connect(func():
+		var mp := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+		if mp != null and multiplayer.get_peers().has(id):
+			mp.disconnect_peer(id))
+
+
+# ================================================================ клиент
+
+func connect_to(address: String, nick: String, password: String, register_new: bool) -> void:
 	leave()
 	var host := address.strip_edges()
 	var port := PORT
@@ -61,18 +186,23 @@ func connect_to(address: String, nick: String) -> void:
 	if host == "":
 		status_changed.emit("Въведи адрес на сървъра")
 		return
+	if nick.strip_edges() == "" or password == "":
+		status_changed.emit("Въведи име и парола")
+		return
 	var peer := ENetMultiplayerPeer.new()
-	var err := peer.create_client(host, port)
-	if err != OK:
+	if peer.create_client(host, port) != OK:
 		status_changed.emit("Грешен адрес")
 		return
-	my_name = nick
+	pending_nick = nick
+	pending_pass = password
+	pending_register = register_new
 	multiplayer.multiplayer_peer = peer
 	status_changed.emit("Свързване с %s…" % host)
 
 
 func leave() -> void:
 	online = false
+	pending_pass = ""
 	for id in remotes:
 		remotes[id].queue_free()
 	remotes.clear()
@@ -84,10 +214,7 @@ func leave() -> void:
 
 
 func _on_connected() -> void:
-	online = true
-	register.rpc_id(1, my_name, PROTOCOL)
-	status_changed.emit("Свързан")
-	connected_ok.emit()
+	status_changed.emit("Проверка на профила…")
 
 
 func _on_failed() -> void:
@@ -96,19 +223,11 @@ func _on_failed() -> void:
 
 
 func _on_server_lost() -> void:
+	var was_online := online
 	leave()
 	status_changed.emit("Връзката със сървъра прекъсна")
-	chat_received.emit("", "Връзката със сървъра прекъсна. Продължаваш сам.")
-
-
-func _on_peer_left(id: int) -> void:
-	if not is_server or not players.has(id):
-		return
-	var nick: String = players[id]["name"]
-	players.erase(id)
-	player_left.rpc(id)
-	chat.rpc("", "%s излезе" % nick)
-	_log("%s (%d) излезе, онлайн: %d" % [nick, id, players.size()])
+	if was_online:
+		chat_received.emit("", "Връзката със сървъра прекъсна. Продължаваш сам.")
 
 
 func _physics_process(delta: float) -> void:
@@ -128,28 +247,114 @@ func send_chat_text(text: String) -> void:
 	send_chat.rpc_id(1, text)
 
 
-# ---------------------------------------------------------------- RPC
+func request_job(offer_id: int) -> void:
+	take_offer.rpc_id(1, offer_id)
+
+
+func request_delivery() -> void:
+	complete_job.rpc_id(1)
+
+
+# ================================================================ RPC: вход
+
+@rpc("authority", "reliable")
+func hello(public_pem: String, nonce: String, protocol: String) -> void:
+	if protocol != PROTOCOL:
+		status_changed.emit("Версията на играта е различна от сървъра. Изтегли новия APK.")
+		leave()
+		return
+	var key := CryptoKey.new()
+	if key.load_from_string(public_pem, true) != OK:
+		status_changed.emit("Сървърът изпрати грешен ключ")
+		leave()
+		return
+	var secret := crypto.encrypt(key, ("%s|%s" % [nonce, pending_pass]).to_utf8_buffer())
+	pending_pass = ""
+	auth.rpc_id(1, "register" if pending_register else "login", pending_nick, secret)
+
 
 @rpc("any_peer", "reliable")
-func register(nick: String, protocol: String) -> void:
+func auth(mode: String, nick: String, secret: PackedByteArray) -> void:
 	if not is_server:
 		return
 	var id := multiplayer.get_remote_sender_id()
-	if protocol != PROTOCOL:
-		chat.rpc_id(id, "", "Версията на играта е стара. Изтегли новия APK.")
-		multiplayer.multiplayer_peer.disconnect_peer(id)
+	if sessions.has(id) or not nonces.has(id):
 		return
-	nick = nick.strip_edges().left(20)
-	if nick == "":
-		nick = "Шофьор %d" % (randi() % 900 + 100)
+	if _recent_failures(id) >= 8:
+		nonces.erase(id)
+		_kick(id, "Твърде много грешни опити. Опитай след 10 минути.")
+		return
+	var plain := crypto.decrypt(rsa_key, secret).get_string_from_utf8()
+	var nonce: String = nonces[id]
+	nonces.erase(id)               # кодът е еднократен
+	if not plain.begins_with(nonce + "|"):
+		_kick(id, "Грешка при входа")
+		return
+	var password := plain.substr(nonce.length() + 1)
+	var err := accounts.register(nick, password) if mode == "register" else accounts.login(nick, password)
+	if err == "":
+		var key := nick.strip_edges().to_lower()
+		for other in sessions:
+			if sessions[other] == key:
+				err = "Този профил вече е в играта"
+		if err == "":
+			_start_session(id, key)
+			if mode == "register":
+				_log("нов профил: %s" % nick)
+			return
+	_add_failure(id)
+	_log("неуспешен вход (%s) от %s: %s" % [nick, _ip(id), err])
+	_kick(id, err)
+
+
+func _ip(id: int) -> String:
+	if not multiplayer.get_peers().has(id):
+		return "?"
+	return (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(id).get_remote_address()
+
+
+func _recent_failures(id: int) -> int:
+	var now := _now()
+	var list: Array = failures.get(_ip(id), [])
+	list = list.filter(func(t): return now - t < 600.0)
+	failures[_ip(id)] = list
+	return list.size()
+
+
+func _add_failure(id: int) -> void:
+	_recent_failures(id)
+	(failures[_ip(id)] as Array).append(_now())
+
+
+func _start_session(id: int, key: String) -> void:
+	sessions[id] = key
+	var acc: Dictionary = accounts.accounts[key]
 	var color := Color.from_hsv(randf(), 0.75, 0.85)
 	for pid in players:
 		player_joined.rpc_id(id, pid, players[pid]["name"], players[pid]["color"])
-	players[id] = {"name": nick, "color": color}
-	player_joined.rpc(id, nick, color)
-	chat.rpc("", "%s влезе в играта" % nick)
-	_log("%s (%d) влезе, онлайн: %d" % [nick, id, players.size()])
+	players[id] = {"name": acc["name"], "color": color}
+	auth_ok.rpc_id(id, _profile(id))
+	offers_update.rpc_id(id, _offer_list())
+	for pid in sessions:
+		player_joined.rpc_id(pid, id, acc["name"], color)
+	_chat_all("", "%s влезе в играта" % acc["name"])
+	_log("%s (%d) влезе, онлайн: %d" % [acc["name"], id, players.size()])
 
+
+@rpc("authority", "reliable")
+func auth_ok(profile: Dictionary) -> void:
+	online = true
+	status_changed.emit("Влезе като %s" % profile["name"])
+	logged_in.emit(profile)
+
+
+@rpc("authority", "reliable")
+func auth_failed(text: String) -> void:
+	status_changed.emit(text)
+	leave()
+
+
+# ================================================================ RPC: играчи и чат
 
 @rpc("authority", "reliable")
 func player_joined(id: int, nick: String, color: Color) -> void:
@@ -180,9 +385,14 @@ func push_state(data: PackedFloat32Array) -> void:
 	if not is_server:
 		return
 	var id := multiplayer.get_remote_sender_id()
-	if not players.has(id) or data.size() != 18:
+	if not sessions.has(id) or data.size() != 18:
 		return
-	for pid in players:
+	last_state[id] = {
+		"truck": Vector3(data[0], data[1], data[2]),
+		"has": data[7] > 0.5,
+		"trailer": Vector3(data[8], data[9], data[10]),
+	}
+	for pid in sessions:
 		if pid != id:
 			remote_state.rpc_id(pid, id, data)
 
@@ -198,15 +408,96 @@ func send_chat(text: String) -> void:
 	if not is_server:
 		return
 	var id := multiplayer.get_remote_sender_id()
-	if not players.has(id):
+	if not sessions.has(id):
 		return
 	text = text.strip_edges().left(120)
 	if text == "":
 		return
-	chat.rpc(players[id]["name"], text)
+	_chat_all(players[id]["name"], text)
 	_log("чат %s: %s" % [players[id]["name"], text])
 
 
 @rpc("authority", "reliable")
 func chat(nick: String, text: String) -> void:
 	chat_received.emit(nick, text)
+
+
+# ================================================================ RPC: поръчки и пари
+
+@rpc("authority", "reliable")
+func offers_update(list: Array) -> void:
+	offers_changed.emit(list)
+
+
+@rpc("any_peer", "reliable")
+func take_offer(offer_id: int) -> void:
+	if not is_server:
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not sessions.has(id):
+		return
+	var err := ""
+	if jobs.has(id):
+		err = "Вече имаш поръчка"
+	elif not offers.has(offer_id):
+		err = "Някой друг взе тази поръчка"
+	else:
+		var o: Dictionary = offers[offer_id]
+		var st: Dictionary = last_state.get(id, {})
+		if st.is_empty() or (st["truck"] as Vector3).distance_to(GameData.offer_spot(o["depot"])) > 30.0:
+			err = "Не си при това ремарке"
+	if err != "":
+		job_result.rpc_id(id, false, err)
+		return
+	var job: Dictionary = offers[offer_id].duplicate()
+	job["started"] = _now()
+	jobs[id] = job
+	offers.erase(offer_id)
+	depot_timer[job["depot"]] = _now() + OFFER_RESPAWN
+	_broadcast_offers()
+	job_result.rpc_id(id, true, "")
+	_log("%s взе поръчка %d: %s -> %s ($%d)" % [players[id]["name"], offer_id,
+		GameData.DEPOTS[job["depot"]]["name"], GameData.DEPOTS[job["to"]]["name"], job["pay"]])
+
+
+@rpc("authority", "reliable")
+func job_result(ok: bool, text: String) -> void:
+	job_answer.emit(ok, text)
+
+
+@rpc("any_peer", "reliable")
+func complete_job() -> void:
+	if not is_server:
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not sessions.has(id):
+		return
+	if not jobs.has(id):
+		delivery_result.rpc_id(id, false, "Нямаш поръчка", 0, _profile(id))
+		return
+	var job: Dictionary = jobs[id]
+	var st: Dictionary = last_state.get(id, {})
+	var dist := GameData.depot_pos(job["depot"]).distance_to(GameData.depot_pos(job["to"]))
+	var min_time := dist / MAX_SPEED
+	var err := ""
+	if st.is_empty() or not st["has"] or GameData.depot_at(st["trailer"], 4.0) != int(job["to"]):
+		err = "Ремаркето не е в зоната на %s" % GameData.DEPOTS[job["to"]]["name"]
+	elif _now() - float(job["started"]) < min_time:
+		err = "Твърде бърза доставка"
+		_log("ПОДОЗРИТЕЛНО: %s достави за %.0f с (минимум %.0f)" % [players[id]["name"], _now() - float(job["started"]), min_time])
+	if err != "":
+		delivery_result.rpc_id(id, false, err, 0, _profile(id))
+		return
+	jobs.erase(id)
+	var acc: Dictionary = accounts.accounts[sessions[id]]
+	acc["money"] = int(acc["money"]) + int(job["pay"])
+	acc["deliveries"] = int(acc["deliveries"]) + 1
+	accounts.save()
+	delivery_result.rpc_id(id, true, "", int(job["pay"]), _profile(id))
+	_log("%s достави поръчка ($%d), пари: %d" % [players[id]["name"], job["pay"], acc["money"]])
+
+
+@rpc("authority", "reliable")
+func delivery_result(ok: bool, text: String, pay: int, profile: Dictionary) -> void:
+	profile_changed.emit(profile)
+	delivery_answer.emit(ok, text, pay)

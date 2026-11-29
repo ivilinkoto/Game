@@ -10,6 +10,8 @@ var from_depot := -1
 var to_depot := -1
 var pay := 0
 var delivered := false
+var offer_id := -1           # онлайн: номерът на поръчката на сървъра
+var confirmed := false       # онлайн: сървърът потвърди, че поръчката е моя
 
 var legs_shape: CollisionShape3D
 var legs_mesh: Node3D

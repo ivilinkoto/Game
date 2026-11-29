@@ -1,10 +1,11 @@
 extends CanvasLayer
-## Главно меню: лого, име, адрес на сървъра, „Играй онлайн“ / „Играй сам“.
+## Главно меню: лого, профил (име, парола), адрес на сървъра; вход, регистрация или игра сам.
 
-signal play_online(nick: String, address: String)
+signal play_online(nick: String, password: String, address: String, register_new: bool)
 signal play_solo(nick: String)
 
 var name_edit: LineEdit
+var pass_edit: LineEdit
 var addr_edit: LineEdit
 var status_label: Label
 var online_btn: Button
@@ -24,7 +25,7 @@ func _style(color: Color, radius := 12) -> StyleBoxFlat:
 func _edit(placeholder: String) -> LineEdit:
 	var e := LineEdit.new()
 	e.placeholder_text = placeholder
-	e.custom_minimum_size = Vector2(500, 64)
+	e.custom_minimum_size = Vector2(500, 58)
 	e.add_theme_font_size_override("font_size", 28)
 	e.add_theme_stylebox_override("normal", _style(Color(1, 1, 1, 0.08)))
 	e.add_theme_stylebox_override("focus", _style(Color(1, 1, 1, 0.14)))
@@ -35,7 +36,7 @@ func _edit(placeholder: String) -> LineEdit:
 func _button(text: String, color: Color) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(240, 72)
+	b.custom_minimum_size = Vector2(240, 64)
 	b.add_theme_font_size_override("font_size", 26)
 	b.add_theme_stylebox_override("normal", _style(color))
 	b.add_theme_stylebox_override("hover", _style(color.lightened(0.15)))
@@ -85,20 +86,28 @@ func _ready() -> void:
 	box.add_theme_constant_override("separation", 16)
 	panel.add_child(box)
 
-	name_edit = _edit("Твоето име")
+	name_edit = _edit("Име на профила")
 	name_edit.max_length = 20
 	box.add_child(name_edit)
+	pass_edit = _edit("Парола")
+	pass_edit.secret = true
+	pass_edit.max_length = 64
+	box.add_child(pass_edit)
 	addr_edit = _edit("Адрес на сървъра (IP)")
 	box.add_child(addr_edit)
 
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 20)
-	online_btn = _button("ИГРАЙ ОНЛАЙН", Color(0.95, 0.66, 0.23))
-	var solo_btn := _button("ИГРАЙ САМ", Color(0.2, 0.27, 0.36))
+	online_btn = _button("ВХОД", Color(0.95, 0.66, 0.23))
+	var reg_btn := _button("РЕГИСТРАЦИЯ", Color(0.27, 0.45, 0.62))
 	row.add_child(online_btn)
-	row.add_child(solo_btn)
+	row.add_child(reg_btn)
 	box.add_child(row)
+	var solo_btn := _button("ИГРАЙ САМ (без интернет)", Color(0.2, 0.27, 0.36))
+	solo_btn.custom_minimum_size = Vector2(500, 56)
+	solo_btn.add_theme_font_size_override("font_size", 22)
+	box.add_child(solo_btn)
 
 	status_label = Label.new()
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -106,8 +115,18 @@ func _ready() -> void:
 	status_label.add_theme_color_override("font_color", Color(0.75, 0.8, 0.88))
 	box.add_child(status_label)
 
-	online_btn.pressed.connect(func(): play_online.emit(name_edit.text.strip_edges(), addr_edit.text.strip_edges()))
+	online_btn.pressed.connect(func(): _online(false))
+	reg_btn.pressed.connect(func(): _online(true))
+	pass_edit.text_submitted.connect(func(_t): _online(false))
 	solo_btn.pressed.connect(func(): play_solo.emit(name_edit.text.strip_edges()))
+
+
+func _online(register_new: bool) -> void:
+	play_online.emit(name_edit.text.strip_edges(), pass_edit.text, addr_edit.text.strip_edges(), register_new)
+
+
+func clear_password() -> void:
+	pass_edit.text = ""
 
 
 func set_fields(nick: String, address: String) -> void:
