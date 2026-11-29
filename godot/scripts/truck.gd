@@ -22,6 +22,12 @@ var paint_mat: StandardMaterial3D
 var head_mat: StandardMaterial3D
 var lamps := []
 var lights_on := false
+var steering_wheel: Node3D
+var steering_base := Basis()
+var mirrors := []                 # [MeshInstance3D, локален център, страна (+1 ляво / -1 дясно)]
+var mirror_views := false
+var mirror_cams := []
+var mirror_plain := []            # оригиналните материали на огледалата
 var controlled := true            # false: камионът не слуша клавиатурата/бутоните (меню, чат)
 var remote := false               # чужд камион в мултиплейъра: само се показва
 
@@ -94,6 +100,24 @@ func _build_body() -> void:
 		l.visible = false
 		add_child(l)
 		lamps.append(l)
+	# волан: отделен възел, върти се с кормилото
+	steering_wheel = model.get_node("SteeringWheel")
+	model.remove_child(steering_wheel)
+	steering_wheel.position.y += BODY_Y
+	steering_base = steering_wheel.basis
+	add_child(steering_wheel)
+	# огледала: отделни повърхности, на които при изглед от кабината се показва картина отзад
+	for mname in ["MirrorL", "MirrorR"]:
+		if not model.has_node(mname):
+			continue
+		var mm: MeshInstance3D = model.get_node(mname)
+		model.remove_child(mm)
+		mm.position.y += BODY_Y
+		add_child(mm)
+		var aabb := mm.get_aabb()
+		var center := mm.transform * aabb.get_center()
+		mirrors.append([mm, center, signf(center.x)])
+		mirror_plain.append(mm.get_surface_override_material(0))
 	set_meta("wheel_front", model.get_node("WheelFront").mesh)
 	set_meta("wheel_rear", model.get_node("WheelRear").mesh)
 	model.free()
@@ -195,5 +219,52 @@ func _physics_process(delta: float) -> void:
 	var max_steer := lerpf(STEER_LOW, STEER_HIGH, clampf(kmh / 80.0, 0.0, 1.0))
 	steer_value = move_toward(steer_value, steer_in * max_steer, delta * 1.8)
 	steering = steer_value
+	if steering_wheel != null:
+		steering_wheel.basis = steering_base * Basis(Vector3.UP, steer_value * 7.0)
 
 	brake_light_mat.emission_energy_multiplier = 3.0 if brake_force > 10.0 else 0.3
+
+
+## Огледалата показват картина отзад (само при изглед от кабината – пести мощност)
+func set_mirror_views(on: bool) -> void:
+	if on == mirror_views or mirrors.is_empty():
+		return
+	mirror_views = on
+	if on and mirror_cams.is_empty():
+		for m in mirrors:
+			var vp := SubViewport.new()
+			vp.size = Vector2i(120, 384)
+			vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			var cam := Camera3D.new()
+			cam.fov = 30.0
+			cam.far = 700.0
+			vp.add_child(cam)
+			add_child(vp)
+			var mat := StandardMaterial3D.new()
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.albedo_texture = vp.get_texture()
+			mat.uv1_scale = Vector3(-1, 1, 1)         # огледален образ
+			mat.uv1_offset = Vector3(1, 0, 0)
+			mirror_cams.append([vp, cam, mat])
+	for i in mirrors.size():
+		var mi: MeshInstance3D = mirrors[i][0]
+		var vp: SubViewport = mirror_cams[i][0] if mirror_cams.size() > i else null
+		if on:
+			vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+			mi.set_surface_override_material(0, mirror_cams[i][2])
+		else:
+			if vp != null:
+				vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			mi.set_surface_override_material(0, mirror_plain[i])
+
+
+func _process(_delta: float) -> void:
+	if not mirror_views:
+		return
+	for i in mirrors.size():
+		var center: Vector3 = mirrors[i][1]
+		var side: float = mirrors[i][2]
+		var cam: Camera3D = mirror_cams[i][1]
+		var from := global_transform * (center + Vector3(0, 0, -0.05))
+		var to := global_transform * (center + Vector3(side * 1.1, -0.45, -14.0))
+		cam.global_transform = Transform3D(Basis.looking_at(to - from, global_transform.basis.y), from)

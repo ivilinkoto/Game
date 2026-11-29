@@ -57,6 +57,11 @@ def materials():
     except Exception:
         pass
     mat("Interior", (0.09, 0.09, 0.1), 0.0, 0.8)
+    mat("Trim", (0.2, 0.2, 0.22), 0.0, 0.7)
+    mat("Liner", (0.55, 0.55, 0.53), 0.0, 0.95)
+    mat("Fabric", (0.11, 0.12, 0.15), 0.0, 0.95)
+    mat("Gauge", (0.92, 0.92, 0.9), 0.0, 0.3, emission=(0.9, 0.95, 1.0), strength=0.4)
+    mat("Screen", (0.05, 0.15, 0.3), 0.0, 0.1, emission=(0.2, 0.55, 1.0), strength=1.2)
     mat("Seat", (0.16, 0.15, 0.14), 0.0, 0.9)
     mat("Curtain", (0.22, 0.12, 0.08), 0.0, 0.95)
     mat("Reflex", (0.9, 0.08, 0.05), 0.2, 0.25)
@@ -76,6 +81,7 @@ def materials():
 
 # ------------------------------------------------------------------ помощни
 PARTS = []          # обектите на текущия модел
+MIRRORS = []        # (име, x, y, z, ширина, височина) – огледала с картина отзад
 
 def _finish(obj, m, bevel=0.0, segs=2, smooth=True):
     if m:
@@ -422,6 +428,7 @@ def build_tractor():
     global PARTS
     reset_scene()
     PARTS = []
+    MIRRORS.clear()
     P, W = MATS["Paint"], MATS["PaintWhite"]
     PL, CH, DM = MATS["Plastic"], MATS["Chrome"], MATS["DarkMetal"]
     cab = build_cab()
@@ -497,7 +504,7 @@ def build_tractor():
         box(ax0, ax1, -3.47, -3.43, 2.3, 2.34, PL, bevel=0.008)
         mx0, mx1 = sorted((s * 1.45, s * 1.64))
         box(mx0, mx1, -3.52, -3.38, 2.42, 2.98, P, bevel=0.05, segs=3)
-        box(*sorted((s * 1.47, s * 1.62)), -3.38, -3.37, 2.46, 2.94, MATS["Mirror"])
+        MIRRORS.append(("MirrorL" if s > 0 else "MirrorR", s * 1.545, -3.372, 2.7, 0.15, 0.48))
         box(mx0, mx1, -3.52, -3.38, 2.1, 2.38, P, bevel=0.04, segs=3)
         box(*sorted((s * 1.47, s * 1.62)), -3.38, -3.37, 2.13, 2.35, MATS["Mirror"])
         # предни калници, калобран и стъпала
@@ -521,18 +528,84 @@ def build_tractor():
         rz = roof_z(cab, -1.6, s * 0.9)
         cyl(0.012, 0.55, (s * 0.9, -1.6, rz + 0.26), "Z", PL, verts=6)
         cyl(0.045, 0.35, (s * 0.35, -1.7, roof_z(cab, -1.7, s * 0.35) + 0.03), "Y", CH, verts=12, r2=0.07)
-    # --- интериор (вижда се през стъклата)
-    box(-1.12, 1.12, -3.45, -3.05, 1.35, 2.25, MATS["Interior"], bevel=0.05)           # табло
-    tube([(x, -3.05, 2.18 + 0.0) for x in (-0.95, 0.95)], 0.02, MATS["Interior"])
-    lathe([(0.17, -0.02), (0.2, 0.0), (0.17, 0.02)], MATS["Interior"], segs=24, loc=(0, 0, 0), name="wheel_ring")
-    rot_apply(PARTS[-1], rz=math.pi / 2, rx=-0.9)
-    PARTS[-1].location = (0.55, -2.9, 2.2)          # лявото място (кормилото е отляво)
-    bpy.ops.object.transform_apply(location=True)
+    # --- интериор
+    IN, TR, LI, FA = MATS["Interior"], MATS["Trim"], MATS["Liner"], MATS["Fabric"]
+    # облицовка: под, таван, задна стена, страни (без прозорците)
+    box(-1.16, 1.16, -3.5, -1.3, 1.31, 1.35, IN)
+    box(-1.12, 1.12, -3.35, -1.3, 3.8, 3.84, LI)
+    box(-1.14, 1.14, -1.34, -1.3, 1.35, 3.84, TR)
     for s in (-1, 1):
-        box(s * 0.55 - 0.27, s * 0.55 + 0.27, -2.55, -2.05, 1.35, 1.85, MATS["Seat"], bevel=0.06)
-        box(s * 0.55 - 0.26, s * 0.55 + 0.26, -2.05, -1.9, 1.75, 2.75, MATS["Seat"], bevel=0.06)
-    box(-1.15, 1.15, -1.5, -1.45, 1.35, 3.85, MATS["Curtain"])
-    box(-1.18, 1.18, -3.5, -1.3, 1.31, 1.35, MATS["Interior"])
+        x0, x1 = sorted((s * 1.12, s * 1.165))
+        box(x0, x1, -3.45, -1.3, 1.35, 2.24, TR)                  # под прозореца (вратата)
+        box(x0, x1, -3.45, -1.3, 3.1, 3.84, LI)                   # над прозореца
+        box(x0, x1, -2.46, -1.3, 2.2, 3.15, TR)                   # зад прозореца (спалнята)
+        box(x0, x1, -3.5, -3.4, 2.2, 3.15, IN)                    # предна колона
+        ax0, ax1 = sorted((s * 1.0, s * 1.12))
+        box(ax0, ax1, -3.15, -2.6, 1.95, 2.02, IN, bevel=0.015)   # подлакътник на вратата
+        box(*sorted((s * 1.1, s * 1.12)), -2.95, -2.85, 2.05, 2.1, MATS["Chrome"])
+        cyl(0.07, 0.01, (s * 1.115, -3.2, 1.62), "X", IN, verts=16)   # говорител
+    # таван над стъклото, таванна конзола, сенници
+    box(-1.12, 1.12, -3.52, -3.3, 3.1, 3.82, LI)
+    box(-1.0, 1.0, -3.3, -2.92, 3.56, 3.8, IN, bevel=0.03)
+    for i, x in enumerate((-0.6, -0.2, 0.2, 0.6)):
+        box(x - 0.14, x + 0.14, -2.93, -2.91, 3.6, 3.74, MATS["Screen"] if i == 1 else TR)
+    for s in (-1, 1):
+        b = box(s * 0.55 - 0.32, s * 0.55 + 0.32, -3.36, -3.33, 2.96, 3.18, FA, bevel=0.01)
+        rot_apply(b, rx=0.5, pivot=(0, -3.35, 3.1))
+    # табло: основа, наклонен горен капак, бинокъл с часовници, конзола, екран
+    box(-1.12, 1.12, -3.48, -3.0, 1.35, 2.05, IN, bevel=0.04)
+    b = box(-1.12, 1.12, -3.48, -3.1, 2.03, 2.12, TR, bevel=0.02)
+    rot_apply(b, rx=-0.18, pivot=(0, -3.1, 2.08))
+    box(0.25, 0.85, -3.22, -3.02, 2.06, 2.28, IN, bevel=0.03)
+    for gx in (0.4, 0.7):
+        cyl(0.085, 0.02, (gx, -3.02, 2.15), "Y", MATS["Gauge"], verts=24)
+        cyl(0.095, 0.015, (gx, -3.015, 2.15), "Y", MATS["Chrome"], verts=24)
+    box(0.5, 0.6, -3.03, -3.02, 2.1, 2.2, MATS["Screen"])
+    box(-0.3, 0.12, -3.1, -3.0, 1.85, 2.1, MATS["Screen"], bevel=0.01)
+    box(-0.32, 0.14, -3.05, -2.75, 1.36, 1.85, IN, bevel=0.03)
+    for k in range(3):
+        for j in range(4):
+            box(-0.26 + j * 0.1, -0.2 + j * 0.1, -2.76, -2.74, 1.7 - k * 0.09, 1.76 - k * 0.09, TR)
+    for vx in (-0.95, -0.55, 0.95):
+        box(vx - 0.1, vx + 0.1, -3.02, -2.99, 1.92, 1.98, MATS["Plastic"])
+    # кормилна колона и скоростен лост
+    tube([(0.55, -3.0, 1.95), (0.55, -2.8, 2.07)], 0.05, IN)
+    tube([(0.14, -2.65, 1.36), (0.16, -2.6, 1.62)], 0.015, MATS["Chrome"])
+    cyl(0.04, 0.07, (0.16, -2.6, 1.65), "Z", IN, verts=12)
+    # педали
+    for px in (0.38, 0.55, 0.72):
+        b = box(px - 0.05, px + 0.05, -3.32, -3.3, 1.4, 1.6, MATS["Alu"])
+        rot_apply(b, rx=0.4, pivot=(px, -3.31, 1.5))
+    # седалки
+    for s in (-1, 1):
+        cx = s * 0.55
+        box(cx - 0.18, cx + 0.18, -2.45, -2.15, 1.35, 1.55, DM)
+        box(cx - 0.27, cx + 0.27, -2.6, -2.05, 1.55, 1.72, FA, bevel=0.06, segs=3)
+        b = box(cx - 0.26, cx + 0.26, -2.08, -1.93, 1.7, 2.55, FA, bevel=0.06, segs=3)
+        rot_apply(b, rx=-0.15, pivot=(cx, -2.0, 1.7))
+        box(cx - 0.15, cx + 0.15, -1.96, -1.86, 2.6, 2.82, FA, bevel=0.04, segs=3)
+        for a in (-1, 1):
+            box(cx + a * 0.3 - 0.03, cx + a * 0.3 + 0.03, -2.45, -2.1, 1.88, 1.93, IN, bevel=0.01)
+    # спалня зад завесата
+    box(-1.1, 1.1, -1.95, -1.36, 1.35, 1.9, IN)
+    box(-1.08, 1.08, -1.93, -1.38, 1.9, 2.0, FA, bevel=0.03)
+    box(-1.15, 1.15, -1.6, -1.56, 2.05, 3.8, MATS["Curtain"])
+
+    # волан – отделен възел, върти се с кормилото (оста е Z на обекта)
+    n0 = len(PARTS)
+    lathe([(0.17, -0.022), (0.2, 0.0), (0.17, 0.022)], IN, segs=28, name="w_ring")
+    rot_apply(PARTS[-1], ry=math.pi / 2)
+    cyl(0.06, 0.06, (0, 0, 0), "Z", IN, verts=16, bevel=0.01)
+    box(-0.03, 0.03, -0.19, 0.0, -0.02, 0.02, IN)                 # долна спица (в равнината XY)
+    for ang in (2.1, -2.1):
+        b = box(-0.025, 0.025, -0.19, 0.0, -0.015, 0.015, IN)
+        rot_apply(b, rz=ang)
+    cyl(0.035, 0.065, (0, 0, 0.005), "Z", MATS["Chrome"], verts=12)
+    wparts = PARTS[n0:]
+    del PARTS[n0:]
+    sw = join("SteeringWheel", wparts)
+    sw.location = (0.55, -2.76, 2.12)
+    sw.rotation_euler = (math.radians(-55), 0, 0)
     # --- шаси: греди, траверси, мостове, окачване
     for s in (-1, 1):
         box(*sorted((s * 0.36, s * 0.48)), -3.4, 3.55, 0.78, 1.08, DM, bevel=0.01)
@@ -604,9 +677,26 @@ def build_tractor():
     box(-0.27, 0.27, 3.6, 3.63, 0.53, 0.68, MATS["Plate"])
     join("Body", PARTS)
 
+    names = ["Body", "WheelFront", "WheelRear", "SteeringWheel"]
+    for (mname, mx, my, mz, mw, mh) in MIRRORS:
+        bm = bmesh.new()
+        uv = bm.loops.layers.uv.new("UVMap")
+        v = [bm.verts.new((mx - mw / 2, my, mz - mh / 2)), bm.verts.new((mx + mw / 2, my, mz - mh / 2)),
+             bm.verts.new((mx + mw / 2, my, mz + mh / 2)), bm.verts.new((mx - mw / 2, my, mz + mh / 2))]
+        f = bm.faces.new(v)
+        f.normal_update()
+        if f.normal.y < 0:                      # огледалото гледа назад (+Y в Blender)
+            f.normal_flip()
+        for loop in f.loops:
+            co = loop.vert.co
+            loop[uv].uv = ((co.x - (mx - mw / 2)) / mw, (co.z - (mz - mh / 2)) / mh)
+        ob = _obj(mname, bm)
+        ob.data.materials.append(MATS["Mirror"])
+        names.append(mname)
+
     wheel("WheelFront", 0.32, dish=0.1)
     wheel("WheelRear", 0.28, dual=True, dish=0.06)
-    export(os.path.join(OUT, "tractor.glb"), ["Body", "WheelFront", "WheelRear"])
+    export(os.path.join(OUT, "tractor.glb"), names)
 
 # ------------------------------------------------------------------ полуремарке
 # Физиката в trailer.gd: шворц на y=-5.0 (напред) и z=1.235, дъно на рамата z=1.24,

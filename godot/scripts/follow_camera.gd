@@ -123,5 +123,5 @@ func _cab_view() -> void:
 	yaw = clampf(yaw, -2.1, 2.1)
 	pitch = clampf(pitch, -0.5, 0.6)
 	var b := target.global_transform.basis
-	var look := b * Basis(Vector3.UP, PI - yaw) * Basis(Vector3.RIGHT, -pitch * 0.8)
+	var look := b * Basis(Vector3.UP, PI - yaw) * Basis(Vector3.RIGHT, -pitch * 0.8 - 0.14)   # леко надолу към таблото
 	global_transform = Transform3D(look.orthonormalized(), target.global_transform * CAB_EYE)

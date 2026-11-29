@@ -597,6 +597,7 @@ func _process(delta: float) -> void:
 	hud.set_speed(truck.speed_kmh())
 	truck.controlled = playing and not hud.is_chat_open()
 	minimap.position = hud.minimap_slot
+	truck.set_mirror_views(cam.mode == cam.CAB_MODE)
 	hud.set_indicators(truck.lights_on, Input.is_action_pressed("handbrake"), attached != null, truck.forward_speed() < -0.5)
 	if attached != null:
 		attached.brake = truck.brake
