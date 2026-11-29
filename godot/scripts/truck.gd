@@ -7,7 +7,10 @@ const REVERSE_KMH := 20.0
 const ENGINE_POWER := 2600.0     # на всяко задвижващо колело (без ремарке)
 const ENGINE_POWER_LOADED := 4200.0
 const MAX_SPEED_LOADED_KMH := 85.0
-const FIFTH_WHEEL := Vector3(0, 1.0, -2.2)   # седло (локално)
+const FIFTH_WHEEL := Vector3(0, 0.45, -2.2)  # седло (локално)
+const MODEL := preload("res://models/tractor.glb")
+const BODY_Y := -0.785        # моделът е със земята на y=0, а тялото стои на ~0.785 м над нея
+const DUAL_INSET := 0.14      # двойните задни колела са малко по-навътре от точката на окачването
 const BRAKE_POWER := 90.0
 const STEER_LOW := 0.55          # максимален волан на място
 const STEER_HIGH := 0.14         # максимален волан при висока скорост
@@ -26,9 +29,10 @@ func _init() -> void:
 	center_of_mass = Vector3(0, -0.2, 0.2)
 	can_sleep = false
 
-	# Кабина (висока) + ниска рама отзад, за да може седлото да мине под ремаркето
-	_shape(Vector3(2.45, 2.6, 2.4), Vector3(0, 1.85, 2.4))
-	_shape(Vector3(2.2, 0.6, 4.8), Vector3(0, 0.45, -1.2))
+	# Кабина (висока), броня и ниска рама отзад, за да може седлото да мине под ремаркето
+	_shape(Vector3(2.45, 2.65, 2.55), Vector3(0, 1.84, 2.475))
+	_shape(Vector3(2.48, 0.72, 0.3), Vector3(0, 0.17, 3.62))
+	_shape(Vector3(2.2, 0.6, 4.8), Vector3(0, 0.05, -1.2))
 
 	_build_body()
 	_add_wheel(Vector3(-1.1, 0.0, 2.5), true, false)
@@ -48,59 +52,29 @@ func _shape(size: Vector3, pos: Vector3) -> void:
 	add_child(cs)
 
 
-func _mat(color: Color, metallic := 0.0, rough := 0.6) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	m.metallic = metallic
-	m.roughness = rough
-	return m
-
-
-func _box(size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	mi.position = pos
-	mi.material_override = mat
-	add_child(mi)
-	return mi
+## Материал от модела с дадено име → собствено копие за този камион (за да сменяме цвета)
+static func own_material(mi: MeshInstance3D, mat_name: String) -> StandardMaterial3D:
+	for i in mi.mesh.get_surface_count():
+		var m := mi.mesh.surface_get_material(i)
+		if m != null and m.resource_name == mat_name:
+			var copy: StandardMaterial3D = m.duplicate()
+			mi.set_surface_override_material(i, copy)
+			return copy
+	return StandardMaterial3D.new()
 
 
 func _build_body() -> void:
-	var paint := _mat(Color(0.85, 0.18, 0.12), 0.4, 0.35)
-	paint_mat = paint
-	var dark := _mat(Color(0.12, 0.12, 0.13), 0.2, 0.8)
-	var chrome := _mat(Color(0.8, 0.82, 0.85), 1.0, 0.2)
-	var glass := _mat(Color(0.15, 0.22, 0.3), 0.6, 0.1)
-
-	# Рама
-	_box(Vector3(1.6, 0.35, 7.4), Vector3(0, 0.55, -0.1), dark)
-	# Кабина
-	_box(Vector3(2.45, 2.0, 2.0), Vector3(0, 1.85, 2.45), paint)
-	_box(Vector3(2.45, 0.5, 1.4), Vector3(0, 3.05, 2.15), paint)          # спойлер/покрив
-	_box(Vector3(2.2, 0.9, 0.05), Vector3(0, 2.25, 3.46), glass)          # предно стъкло
-	_box(Vector3(0.05, 0.7, 1.1), Vector3(-1.24, 2.25, 2.6), glass)
-	_box(Vector3(0.05, 0.7, 1.1), Vector3(1.24, 2.25, 2.6), glass)
-	_box(Vector3(2.3, 0.7, 0.1), Vector3(0, 1.2, 3.47), chrome)           # решетка
-	_box(Vector3(2.5, 0.3, 0.3), Vector3(0, 0.7, 3.5), dark)              # броня
-	# Фарове
-	var light_mat := _mat(Color(1, 0.97, 0.85))
-	light_mat.emission_enabled = true
-	light_mat.emission = Color(1, 0.95, 0.8)
-	_box(Vector3(0.4, 0.2, 0.05), Vector3(-0.85, 0.9, 3.66), light_mat)
-	_box(Vector3(0.4, 0.2, 0.05), Vector3(0.85, 0.9, 3.66), light_mat)
-	# Калници и седло
-	_box(Vector3(0.55, 0.08, 2.7), Vector3(-1.1, 0.72, -2.25), dark)
-	_box(Vector3(0.55, 0.08, 2.7), Vector3(1.1, 0.72, -2.25), dark)
-	_box(Vector3(1.4, 0.25, 1.4), Vector3(0, 0.88, -2.2), _mat(Color(0.25, 0.25, 0.27), 0.6, 0.4))
-	# Стопове
-	brake_light_mat = _mat(Color(0.5, 0.05, 0.05))
-	brake_light_mat.emission_enabled = true
-	brake_light_mat.emission = Color(1, 0.1, 0.05)
-	brake_light_mat.emission_energy_multiplier = 0.0
-	_box(Vector3(0.4, 0.2, 0.05), Vector3(-1.0, 0.75, -3.62), brake_light_mat)
-	_box(Vector3(0.4, 0.2, 0.05), Vector3(1.0, 0.75, -3.62), brake_light_mat)
+	var model := MODEL.instantiate()
+	var body: MeshInstance3D = model.get_node("Body")
+	model.remove_child(body)
+	body.position = Vector3(0, BODY_Y, 0)
+	add_child(body)
+	paint_mat = own_material(body, "Paint")
+	brake_light_mat = own_material(body, "TailLight")
+	brake_light_mat.emission_energy_multiplier = 0.3
+	set_meta("wheel_front", model.get_node("WheelFront").mesh)
+	set_meta("wheel_rear", model.get_node("WheelRear").mesh)
+	model.free()
 
 
 func _add_wheel(pos: Vector3, steering: bool, traction: bool) -> void:
@@ -120,23 +94,13 @@ func _add_wheel(pos: Vector3, steering: bool, traction: bool) -> void:
 	add_child(w)
 
 	var mi := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.55
-	cyl.bottom_radius = 0.55
-	cyl.height = 0.4
-	mi.mesh = cyl
-	mi.rotation_degrees = Vector3(0, 0, 90)
-	mi.material_override = _mat(Color(0.08, 0.08, 0.08), 0.0, 0.9)
+	mi.mesh = get_meta("wheel_front") if steering else get_meta("wheel_rear")
+	var side := signf(pos.x)
+	if side < 0:
+		mi.rotation.y = PI            # външната страна на джантата навън
+	if not steering:
+		mi.position.x = -side * DUAL_INSET
 	w.add_child(mi)
-	var hub := MeshInstance3D.new()
-	var hc := CylinderMesh.new()
-	hc.top_radius = 0.28
-	hc.bottom_radius = 0.28
-	hc.height = 0.42
-	hub.mesh = hc
-	hub.rotation_degrees = Vector3(0, 0, 90)
-	hub.material_override = _mat(Color(0.75, 0.75, 0.78), 1.0, 0.3)
-	w.add_child(hub)
 
 
 ## Скорост напред в м/с (отрицателна на заден ход)
@@ -202,4 +166,4 @@ func _physics_process(delta: float) -> void:
 	steer_value = move_toward(steer_value, steer_in * max_steer, delta * 1.8)
 	steering = steer_value
 
-	brake_light_mat.emission_energy_multiplier = 2.0 if brake_force > 10.0 else 0.0
+	brake_light_mat.emission_energy_multiplier = 3.0 if brake_force > 10.0 else 0.3

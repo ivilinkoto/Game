@@ -75,8 +75,11 @@ GPS точките (индустрии, бензиностанции, депа) 
 | `godot/scripts/accounts.gd` | Профили на сървъра (пароли с PBKDF2-SHA256), `accounts.json` |
 | `godot/scripts/game_data.gd` | Бази, товари и заплащане – общи за играта и сървъра |
 | `godot/scripts/remote_player.gd` | Чуждите камиони в мултиплейъра |
+| `godot/models/` | 3D модели (влекач, полуремарке), генерирани от `models/src/build_models.py` в Blender |
 | `godot/branding/` | Иконка, лого, фон и екран при пускане (оригиналите от Scenario са в `source/`, `build_branding.py` ги подготвя) |
 | `scripts/install-game-server.sh` | Сървърът на играта на VPS-а като услуга `cargogame` |
+
+Моделите се правят наново с: `blender --background --python godot/models/src/build_models.py -- godot/models`
 
 APK-то за Android се прави автоматично в GitHub Actions (Artifacts → `cargostate-apk`).
 `deploy` обновява и сървъра на играта; ако има защитна стена извън `ufw` (напр. в панела на хостинга),
