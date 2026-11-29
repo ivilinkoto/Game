@@ -1,15 +1,49 @@
 extends RefCounted
-## Общи данни за играта и сървъра: бази, товари, заплащане.
-## Сървърът ги ползва, за да дава поръчки и да проверява доставките.
+## Общи данни за играта и сървъра: картата (пътища, градове, бази), товари, заплащане.
+## Сървърът ги ползва, за да дава поръчки и да проверява доставките;
+## tools/build_world.gd изгражда по тях 3D света; миникартата рисува пътищата.
+##
+## Координати: X е изток, -Z е север, Y нагоре, метри. Картата е вдъхновена от България,
+## но разстоянията са съкратени: София – Бургас е около 5.5 км.
 
 const ZONE_RADIUS := 18.0
+const MAP_MIN := Vector2(-3000, -1600)
+const MAP_MAX := Vector2(3000, 1600)
+const SEA_X := 2560.0                 # бреговата линия при Бургас
 
+# Пътища: точки (x, z); "w" е ширината. Магистралата се изглажда като крива.
+const HIGHWAY := {
+	"name": "А1 „Тракия“", "w": 17.0, "kind": "highway",
+	"pts": [Vector2(-2960, -560), Vector2(-2600, -520), Vector2(-2200, -460), Vector2(-1800, -440),
+		Vector2(-1400, -330), Vector2(-900, -250), Vector2(-450, -260), Vector2(0, -330),
+		Vector2(450, -320), Vector2(900, -220), Vector2(1350, -60), Vector2(1800, 120),
+		Vector2(2150, 220), Vector2(2440, 230)],
+}
+
+const CITIES := [
+	{"name": "София", "center": Vector2(-2240, -270), "kind": "sofia",
+		"xs": [-2420, -2300, -2180, -2060], "zs": [-460, -340, -220, -100]},
+	{"name": "Пловдив", "center": Vector2(0, -60), "kind": "plovdiv",
+		"xs": [-180, -60, 60, 180], "zs": [-330, -210, -90, 30, 150]},
+	{"name": "Бургас", "center": Vector2(2300, 410), "kind": "burgas",
+		"xs": [2180, 2300, 2420], "zs": [230, 350, 470, 590]},
+]
+
+# Бази: "pos" е центърът на двора, "dir" сочи от двора към пътя (входа).
 const DEPOTS := [
-	{"name": "Склад „Север“", "pos": Vector3(0, 0, -275)},
-	{"name": "Завод „Изток“", "pos": Vector3(275, 0, 0)},
-	{"name": "Пристанище „Юг“", "pos": Vector3(0, 0, 275)},
-	{"name": "Ферма „Запад“", "pos": Vector3(-275, 0, 0)},
-	{"name": "Логистичен център", "pos": Vector3(-222, 0, -222)},
+	{"name": "Склад Божурище", "pos": Vector3(-2900, 0, -640), "dir": Vector3(0, 0, -1), "city": "София"},
+	{"name": "Логистичен парк София", "pos": Vector3(-1800, 0, -545), "dir": Vector3(0, 0, 1), "city": "София"},
+	{"name": "Индустриална зона Пловдив", "pos": Vector3(60, 0, 255), "dir": Vector3(0, 0, -1), "city": "Пловдив"},
+	{"name": "Тракия икономическа зона", "pos": Vector3(600, 0, -410), "dir": Vector3(0, 0, 1), "city": "Пловдив"},
+	{"name": "Ферма Чирпан", "pos": Vector3(1300, 0, 50), "dir": Vector3(0, 0, -1), "city": "Чирпан"},
+	{"name": "Рафинерия Бургас", "pos": Vector3(1950, 0, 40), "dir": Vector3(0, 0, 1), "city": "Бургас"},
+	{"name": "Пристанище Бургас", "pos": Vector3(2500, 0, 690), "dir": Vector3(0, 0, -1), "city": "Бургас"},
+]
+
+# Бензиностанции и сервизи (засега само сгради; зареждането идва със следващата стъпка)
+const STATIONS := [
+	{"name": "Бензиностанция „Тракия“", "pos": Vector3(-950, 0, -175), "dir": Vector3(0, 0, -1), "kind": "fuel"},
+	{"name": "Бензиностанция и автосервиз", "pos": Vector3(1640, 0, -30), "dir": Vector3(0, 0, 1), "kind": "service"},
 ]
 
 const CARGO := [
@@ -18,11 +52,17 @@ const CARGO := [
 	{"name": "Стомана", "rate": 1.3, "color": Color(0.55, 0.58, 0.62)},
 	{"name": "Електроника", "rate": 1.5, "color": Color(0.2, 0.35, 0.7)},
 	{"name": "Строителни материали", "rate": 1.1, "color": Color(0.75, 0.7, 0.6)},
+	{"name": "Зърно", "rate": 0.95, "color": Color(0.85, 0.72, 0.35)},
+	{"name": "Горива (в контейнери)", "rate": 1.4, "color": Color(0.8, 0.2, 0.15)},
 ]
 
 
 static func depot_pos(d: int) -> Vector3:
 	return DEPOTS[d]["pos"]
+
+
+static func depot_dir(d: int) -> Vector3:
+	return DEPOTS[d]["dir"]
 
 
 ## Номерът на базата, в чиято жълта зона е точката (или -1)
@@ -34,15 +74,19 @@ static func depot_at(pos: Vector3, extra := 0.0) -> int:
 	return -1
 
 
-## Къде стои ремаркето с поръчка на дадена база
+## Къде стои ремаркето с поръчка (навътре в двора, предницата към входа)
 static func offer_spot(d: int) -> Vector3:
-	var p: Vector3 = DEPOTS[d]["pos"]
-	return p + Vector3(p.x, 0, p.z).normalized() * 8.0
+	return depot_pos(d) - depot_dir(d) * 8.0
+
+
+## Посоката на ремаркето/влекача, гледащи към входа на двора (+Z на модела = dir)
+static func facing_basis(d: int) -> Basis:
+	return Basis.looking_at(-depot_dir(d), Vector3.UP)
 
 
 static func pay_for(from_d: int, to_d: int, cargo: int) -> int:
 	var dist := depot_pos(from_d).distance_to(depot_pos(to_d))
-	return int(round((200.0 + dist * 2.2) * CARGO[cargo]["rate"] / 10.0)) * 10
+	return int(round((250.0 + dist * 0.9) * CARGO[cargo]["rate"] / 10.0)) * 10
 
 
 ## Случайна поръчка от дадена база: {depot, to, cargo, pay}
@@ -52,3 +96,81 @@ static func random_offer(depot: int) -> Dictionary:
 		to += 1
 	var c := randi() % CARGO.size()
 	return {"depot": depot, "to": to, "cargo": c, "pay": pay_for(depot, to, c)}
+
+
+# ---------------------------------------------------------------- пътища
+
+## Плавна крива през точките (Catmull-Rom), стъпка ~step метра
+static func smooth_path(pts: Array, step := 8.0) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	if pts.size() < 3:
+		var a: Vector2 = pts[0]
+		var b: Vector2 = pts[pts.size() - 1]
+		var n := maxi(1, int(a.distance_to(b) / step))
+		for i in n + 1:
+			out.append(a.lerp(b, float(i) / n))
+		return out
+	for i in pts.size() - 1:
+		var p0: Vector2 = pts[maxi(i - 1, 0)]
+		var p1: Vector2 = pts[i]
+		var p2: Vector2 = pts[i + 1]
+		var p3: Vector2 = pts[mini(i + 2, pts.size() - 1)]
+		var n := maxi(1, int(p1.distance_to(p2) / step))
+		for k in n:
+			var t := float(k) / n
+			var t2 := t * t
+			var t3 := t2 * t
+			out.append(0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+				+ (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3))
+	out.append(pts[pts.size() - 1])
+	return out
+
+
+static func _closest_on(path: PackedVector2Array, p: Vector2) -> Vector2:
+	var best := path[0]
+	var bd := INF
+	for i in path.size() - 1:
+		var q := Geometry2D.get_closest_point_to_segment(p, path[i], path[i + 1])
+		var d := q.distance_squared_to(p)
+		if d < bd:
+			bd = d
+			best = q
+	return best
+
+
+## Всички пътища като списък {"pts": PackedVector2Array, "w": ширина, "kind": вид}
+static func all_roads() -> Array:
+	var roads := []
+	var hw := smooth_path(HIGHWAY["pts"])
+	roads.append({"pts": hw, "w": HIGHWAY["w"], "kind": "highway"})
+	for c in CITIES:
+		var xs: Array = c["xs"]
+		var zs: Array = c["zs"]
+		for x in xs:
+			var top := Vector2(x, zs[0])
+			# улиците стигат до магистралата
+			var hit := _closest_on(hw, top)
+			var z0: float = minf(zs[0], hit.y) if absf(hit.x - x) < 40.0 else float(zs[0])
+			roads.append({"pts": smooth_path([Vector2(x, z0), Vector2(x, zs[zs.size() - 1])]), "w": 10.0, "kind": "street"})
+		for z in zs:
+			roads.append({"pts": smooth_path([Vector2(xs[0], z), Vector2(xs[xs.size() - 1], z)]), "w": 10.0, "kind": "street"})
+	# Бургас: улицата към пристанището
+	roads.append({"pts": smooth_path([Vector2(2420, 590), Vector2(2540, 590)]), "w": 10.0, "kind": "street"})
+	# Подходи към базите и бензиностанциите
+	var all_paths := []
+	for r in roads:
+		all_paths.append(r["pts"])
+	for d in DEPOTS + STATIONS:
+		var p: Vector3 = d["pos"]
+		var dir: Vector3 = d["dir"]
+		var gate := Vector2(p.x, p.z) + Vector2(dir.x, dir.z) * 22.0
+		var best := Vector2.ZERO
+		var bd := INF
+		for path in all_paths:
+			var q := _closest_on(path, gate)
+			if q.distance_to(gate) < bd:
+				bd = q.distance_to(gate)
+				best = q
+		var target := best + Vector2(dir.x, dir.z) * 3.0
+		roads.append({"pts": smooth_path([Vector2(p.x, p.z), target]), "w": 9.0, "kind": "access"})
+	return roads

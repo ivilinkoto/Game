@@ -75,9 +75,16 @@ GPS точките (индустрии, бензиностанции, депа) 
 | `godot/scripts/accounts.gd` | Профили на сървъра (пароли с PBKDF2-SHA256), `accounts.json` |
 | `godot/scripts/game_data.gd` | Бази, товари и заплащане – общи за играта и сървъра |
 | `godot/scripts/remote_player.gd` | Чуждите камиони в мултиплейъра |
+| `godot/world/` | Картата (world.scn), материали и текстури – генерирани, не се пипат на ръка |
+| `godot/tools/build_world.gd` | Изгражда картата по `game_data.gd`: терен, магистрала, градове, бази, гори, табели |
+| `godot/tools/make_textures.py` | Процедурни текстури (трева, асфалт, фасади…) |
+| `godot/scripts/daynight.gd`, `minimap.gd` | Ден и нощ (30 мин денонощие), миникарта |
 | `godot/models/` | 3D модели (влекач, полуремарке), генерирани от `models/src/build_models.py` в Blender |
 | `godot/branding/` | Иконка, лого, фон и екран при пускане (оригиналите от Scenario са в `source/`, `build_branding.py` ги подготвя) |
 | `scripts/install-game-server.sh` | Сървърът на играта на VPS-а като услуга `cargogame` |
+
+Картата се прави наново с (от папка `godot/`):
+`python3 tools/make_textures.py && godot --headless --import && xvfb-run godot --rendering-driver opengl3 -s res://tools/build_world.gd`
 
 Моделите се правят наново с: `blender --background --python godot/models/src/build_models.py -- godot/models`
 

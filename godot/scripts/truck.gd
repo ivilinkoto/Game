@@ -19,6 +19,8 @@ var steer_value := 0.0
 var has_trailer := false
 var brake_light_mat: StandardMaterial3D
 var paint_mat: StandardMaterial3D
+var head_mat: StandardMaterial3D
+var lamps := []
 var controlled := true            # false: камионът не слуша клавиатурата/бутоните (меню, чат)
 var remote := false               # чужд камион в мултиплейъра: само се показва
 
@@ -72,6 +74,18 @@ func _build_body() -> void:
 	paint_mat = own_material(body, "Paint")
 	brake_light_mat = own_material(body, "TailLight")
 	brake_light_mat.emission_energy_multiplier = 0.3
+	head_mat = own_material(body, "HeadLight")
+	for x in [-0.95, 0.95]:
+		var l := SpotLight3D.new()
+		l.position = Vector3(x, 0.75, 3.8)
+		l.rotation_degrees = Vector3(-4, 180, 0)        # светлината сочи напред (+Z)
+		l.spot_range = 70.0
+		l.spot_angle = 32.0
+		l.light_energy = 6.0
+		l.light_color = Color(1.0, 0.95, 0.85)
+		l.visible = false
+		add_child(l)
+		lamps.append(l)
 	set_meta("wheel_front", model.get_node("WheelFront").mesh)
 	set_meta("wheel_rear", model.get_node("WheelRear").mesh)
 	model.free()
@@ -110,6 +124,13 @@ func forward_speed() -> float:
 
 func speed_kmh() -> float:
 	return absf(forward_speed()) * 3.6
+
+
+func set_lights(on: bool) -> void:
+	for l in lamps:
+		l.visible = on
+	if head_mat != null:
+		head_mat.emission_energy_multiplier = 4.0 if on else 1.5
 
 
 func fifth_wheel_global() -> Vector3:

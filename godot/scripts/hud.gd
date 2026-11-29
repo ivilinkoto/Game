@@ -110,7 +110,7 @@ func _ready() -> void:
 
 	# Чат: последните редове вляво, поле за писане горе в центъра
 	chat_log = VBoxContainer.new()
-	chat_log.position = Vector2(20, 150)
+	chat_log.position = Vector2(20, 372)
 	chat_log.custom_minimum_size = Vector2(460, 0)
 	chat_log.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(chat_log)

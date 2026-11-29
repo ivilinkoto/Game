@@ -22,7 +22,7 @@ signal delivery_answer(ok: bool, text: String, pay: int)
 const PORT := 7780
 const MAX_PLAYERS := 64
 const SEND_INTERVAL := 1.0 / 15.0
-const PROTOCOL := "cs-0.3"
+const PROTOCOL := "cs-0.4"
 const OFFER_RESPAWN := 20.0        # секунди до нова поръчка на базата
 const MAX_SPEED := 32.0            # м/с (~115 км/ч) – по-бърза доставка е невъзможна
 const RemotePlayer := preload("res://scripts/remote_player.gd")

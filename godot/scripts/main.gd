@@ -32,6 +32,9 @@ var joint: Generic6DOFJoint3D = null
 var respawn_timer := 0.0
 
 var net: Node
+var daynight: Node
+var minimap: Control
+var clock_label: Label
 var menu: CanvasLayer
 var nick := ""
 var server_address := ""
@@ -47,16 +50,14 @@ func _ready() -> void:
 		return
 
 	_setup_input()
-	_build_environment()
-	_build_ground()
-	_build_roads()
-	_build_depots()
-	_build_city()
+	add_child(load("res://world/world.scn").instantiate())
+	daynight = preload("res://scripts/daynight.gd").new()
+	add_child(daynight)
+	daynight.setup(self)
 
 	truck = preload("res://scripts/truck.gd").new()
-	truck.position = Vector3(0, 1.5, -272)
-	truck.rotation.y = 0.0
 	add_child(truck)
+	_spawn_at_depot(1)
 
 	cam = preload("res://scripts/follow_camera.gd").new()
 	cam.target = truck
@@ -75,6 +76,20 @@ func _ready() -> void:
 	touch.visible = DisplayServer.is_touchscreen_available()
 	add_child(touch)
 	cam.is_blocked = func(pos: Vector2) -> bool: return not playing or touch.is_on_button(pos)
+	cam.far = 3000.0
+
+	minimap = preload("res://scripts/minimap.gd").new()
+	minimap.truck = truck
+	hud.add_child(minimap)
+	minimap.position = Vector2(20, 112)
+	clock_label = Label.new()
+	clock_label.add_theme_font_size_override("font_size", 20)
+	clock_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	clock_label.add_theme_constant_override("outline_size", 5)
+	clock_label.position = Vector2(90, 222)
+	minimap.add_child(clock_label)
+	daynight.on_lights_changed = func(on: bool): truck.set_lights(on)
+	truck.set_lights(daynight.lights_on)
 
 	_load()
 	_set_mode(false)
@@ -189,9 +204,8 @@ func _set_mode(online: bool) -> void:
 
 ## Слага камиона точно пред ремаркето с поръчка на дадена база (само дай назад)
 func _spawn_at_depot(d: int) -> void:
-	var p: Vector3 = DEPOTS[d]["pos"]
-	var out := Vector3(p.x, 0, p.z).normalized()
-	truck.global_transform = Transform3D(Basis.looking_at(out, Vector3.UP), p - out * 2.2 + Vector3(0, 1.5, 0))
+	var p := GameData.depot_pos(d)
+	truck.global_transform = Transform3D(GameData.facing_basis(d), p + GameData.depot_dir(d) * 2.2 + Vector3(0, 1.5, 0))
 	truck.linear_velocity = Vector3.ZERO
 	truck.angular_velocity = Vector3.ZERO
 
@@ -263,160 +277,6 @@ func _mat(color: Color, rough := 0.9) -> StandardMaterial3D:
 	return m
 
 
-func _build_environment() -> void:
-	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
-	var sky := Sky.new()
-	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.32, 0.55, 0.85)
-	sm.sky_horizon_color = Color(0.75, 0.83, 0.9)
-	sm.ground_horizon_color = Color(0.6, 0.65, 0.6)
-	sm.ground_bottom_color = Color(0.25, 0.3, 0.25)
-	sky.sky_material = sm
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.62, 0.66, 0.72)
-	env.ambient_light_energy = 0.45
-	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	env.fog_enabled = true
-	env.fog_light_color = Color(0.7, 0.78, 0.86)
-	env.fog_density = 0.0008
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
-
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-50, -35, 0)
-	sun.light_energy = 0.9
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 120.0
-	add_child(sun)
-
-
-func _static_box(size: Vector3, pos: Vector3, mat: Material, collide := true) -> void:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	mi.material_override = mat
-	if collide:
-		var body := StaticBody3D.new()
-		body.position = pos
-		var cs := CollisionShape3D.new()
-		var shape := BoxShape3D.new()
-		shape.size = size
-		cs.shape = shape
-		body.add_child(cs)
-		body.add_child(mi)
-		add_child(body)
-	else:
-		mi.position = pos
-		add_child(mi)
-
-
-func _build_ground() -> void:
-	_static_box(Vector3(1400, 2, 1400), Vector3(0, -1, 0), _mat(Color(0.24, 0.38, 0.17)))
-
-
-func _road(from: Vector2, to: Vector2) -> void:
-	var asphalt := _mat(Color(0.13, 0.13, 0.14), 0.95)
-	var line := _mat(Color(0.95, 0.95, 0.9))
-	var center := (from + to) / 2.0
-	var length := from.distance_to(to)
-	var along_x := absf(to.x - from.x) > absf(to.y - from.y)
-	var size := Vector3(length + ROAD_W, 0.04, ROAD_W) if along_x else Vector3(ROAD_W, 0.04, length + ROAD_W)
-	_static_box(size, Vector3(center.x, 0.02, center.y), asphalt, false)
-	# Прекъсната осева линия
-	var n := int(length / 8.0)
-	for i in n:
-		var t := (i + 0.5) / n
-		var p := from.lerp(to, t)
-		var ls := Vector3(3.0, 0.02, 0.25) if along_x else Vector3(0.25, 0.02, 3.0)
-		_static_box(ls, Vector3(p.x, 0.05, p.y), line, false)
-
-
-func _build_roads() -> void:
-	# Кръст през центъра и околовръстен път
-	_road(Vector2(0, -262), Vector2(0, 262))
-	_road(Vector2(-262, 0), Vector2(262, 0))
-	_road(Vector2(-200, -200), Vector2(200, -200))
-	_road(Vector2(-200, 200), Vector2(200, 200))
-	_road(Vector2(-200, -200), Vector2(-200, 200))
-	_road(Vector2(200, -200), Vector2(200, 200))
-
-
-func _build_depots() -> void:
-	var concrete := _mat(Color(0.55, 0.55, 0.52))
-	var stripe := _mat(Color(0.95, 0.75, 0.15))
-	var wall := _mat(Color(0.75, 0.72, 0.66))
-	var roof := _mat(Color(0.35, 0.38, 0.42))
-	for i in DEPOTS.size():
-		var p: Vector3 = DEPOTS[i]["pos"]
-		_static_box(Vector3(50, 0.06, 50), p + Vector3(0, 0.03, 0), concrete, false)
-		# Жълт кант на зоната
-		for s in [-1, 1]:
-			_static_box(Vector3(36, 0.03, 0.5), p + Vector3(0, 0.07, s * 18), stripe, false)
-			_static_box(Vector3(0.5, 0.03, 36), p + Vector3(s * 18, 0.07, 0), stripe, false)
-		# Склад зад зоната (от другата страна на пътя)
-		var out := Vector3(p.x, 0, p.z).normalized()
-		var hall := p + out * 42.0
-		_static_box(Vector3(26, 9, 26), hall + Vector3(0, 4.5, 0), wall)
-		_static_box(Vector3(27, 0.6, 27), hall + Vector3(0, 9.3, 0), roof, false)
-		var sign := Label3D.new()
-		sign.text = DEPOTS[i]["name"]
-		sign.font_size = 160
-		sign.pixel_size = 0.02
-		sign.outline_size = 24
-		sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		sign.position = hall + Vector3(0, 13, 0)
-		sign.modulate = Color(1, 0.85, 0.4)
-		add_child(sign)
-
-
-func _build_city() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 2026
-	var palette := [Color(0.8, 0.78, 0.72), Color(0.65, 0.6, 0.55), Color(0.55, 0.62, 0.7),
-		Color(0.85, 0.82, 0.78), Color(0.6, 0.45, 0.38)]
-	# Сгради в четирите квартала между кръста и околовръстното
-	for qx in [-1, 1]:
-		for qz in [-1, 1]:
-			for gx in 4:
-				for gz in 4:
-					if rng.randf() < 0.25:
-						continue
-					var w := rng.randf_range(14, 26)
-					var d := rng.randf_range(14, 26)
-					var h := rng.randf_range(8, 40)
-					var cx: float = qx * (30 + gx * 42 + 10)
-					var cz: float = qz * (30 + gz * 42 + 10)
-					_static_box(Vector3(w, h, d), Vector3(cx, h / 2.0, cz), _mat(palette[rng.randi() % palette.size()]))
-	# Дървета извън околовръстното
-	var trunk := _mat(Color(0.35, 0.25, 0.15))
-	var leaves := _mat(Color(0.2, 0.42, 0.18))
-	for i in 160:
-		var pos := Vector3(rng.randf_range(-480, 480), 0, rng.randf_range(-480, 480))
-		if absf(pos.x) < 235 and absf(pos.z) < 235:
-			continue
-		if absf(pos.x) < 30 or absf(pos.z) < 30:
-			continue       # да не е на пътищата към базите
-		var near_depot := false
-		for dp in DEPOTS:
-			if pos.distance_to(dp["pos"]) < 70:
-				near_depot = true
-		if near_depot:
-			continue
-		_static_box(Vector3(0.8, 4, 0.8), pos + Vector3(0, 2, 0), trunk)
-		var crown := MeshInstance3D.new()
-		var sp := SphereMesh.new()
-		sp.radius = 3.2
-		sp.height = 6.0
-		crown.mesh = sp
-		crown.material_override = leaves
-		crown.position = pos + Vector3(0, 6, 0)
-		add_child(crown)
-
-
 func _make_arrow() -> Node3D:
 	var pivot := Node3D.new()
 	var mi := MeshInstance3D.new()
@@ -463,10 +323,8 @@ func _spawn_trailer(o: Dictionary) -> TrailerScript:
 	var c := int(o["cargo"])
 	var pay := int(o["pay"])
 	var tr: TrailerScript = TrailerScript.new()
-	var p: Vector3 = DEPOTS[depot]["pos"]
-	var out := Vector3(p.x, 0, p.z).normalized()
-	# Предницата (+Z) гледа към центъра на картата, за да може влекачът да даде назад до нея
-	tr.transform = Transform3D(Basis.looking_at(out, Vector3.UP), GameData.offer_spot(depot) + Vector3(0, 1.0, 0))
+	# Предницата (+Z) гледа към входа на двора, за да може влекачът да даде назад до нея
+	tr.transform = Transform3D(GameData.facing_basis(depot), GameData.offer_spot(depot) + Vector3(0, 1.0, 0))
 	add_child(tr)
 	tr.setup(c, CARGO[c]["color"], depot, to, pay,
 		"%s\n→ %s\n$%d" % [CARGO[c]["name"], DEPOTS[to]["name"], pay])
@@ -725,6 +583,8 @@ func _process(delta: float) -> void:
 	if arrow.visible:
 		arrow.look_at(flat, Vector3.UP)
 	beacon.global_position = Vector3(t.x, 30, t.z)
+	minimap.target = t if t != truck.global_position else Vector3.INF
+	clock_label.text = daynight.clock_text()
 	beacon.visible = truck.global_position.distance_to(t) > 25.0
 
 

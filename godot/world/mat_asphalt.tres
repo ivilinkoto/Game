@@ -1,0 +1,11 @@
+[gd_resource type="StandardMaterial3D" load_steps=2 format=3]
+
+[ext_resource type="Texture2D" path="res://world/tex/asphalt.png" id="1_7rupm"]
+
+[resource]
+albedo_texture = ExtResource("1_7rupm")
+roughness = 0.92
+uv1_scale = Vector3(0.166667, 0.166667, 0.166667)
+uv1_triplanar = true
+uv1_world_triplanar = true
+texture_filter = 5

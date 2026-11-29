@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" load_steps=4 format=3]
+
+[ext_resource type="Shader" path="res://world/terrain.gdshader" id="1_cpj0y"]
+[ext_resource type="Texture2D" path="res://world/tex/grass.png" id="2_48cp8"]
+[ext_resource type="Texture2D" path="res://world/tex/rock.png" id="3_eofyq"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_cpj0y")
+shader_parameter/grass_tex = ExtResource("2_48cp8")
+shader_parameter/rock_tex = ExtResource("3_eofyq")
