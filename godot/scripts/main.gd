@@ -82,6 +82,7 @@ func _ready() -> void:
 	touch = preload("res://scripts/touch_controls.gd").new()
 	touch.visible = DisplayServer.is_touchscreen_available()
 	add_child(touch)
+	cam.is_blocked = func(pos: Vector2) -> bool: return not playing or touch.is_on_button(pos)
 
 	for d in DEPOTS.size():
 		_make_offer(d)

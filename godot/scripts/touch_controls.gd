@@ -69,6 +69,16 @@ func _layout() -> void:
 	buttons["interact"].position = Vector2(s.x / 2 - 56, s.y - 112 - m - 110)
 
 
+## Дали позицията е върху видим бутон (за да не върти камерата)
+func is_on_button(pos: Vector2) -> bool:
+	if not visible:
+		return false
+	for b: TouchScreenButton in buttons.values():
+		if b.visible and Rect2(b.position, b.texture_normal.get_size()).grow(12).has_point(pos):
+			return true
+	return false
+
+
 ## Показва бутона с даден надпис ("" = скрит)
 func set_interact(text: String) -> void:
 	var b: TouchScreenButton = buttons["interact"]
