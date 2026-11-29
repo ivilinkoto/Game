@@ -380,7 +380,35 @@ def build_cab():
         cab_section(lambda z: -1.32, 1.225, 1.16, 1.3, 3.97, 0.25),
         cab_section(lambda z: -1.22, 1.2, 1.14, 1.32, 3.94, 0.22),
     ]
-    return loft(secs, P, subdiv=2, inset=0.05, name="cab")
+    cab = loft(secs, P, subdiv=2, inset=0.05, name="cab")
+    # отвори за стъклата (иначе отвътре се вижда задната страна на боята)
+    cutters = []
+    zc = (2.28 + 3.06) / 2
+    yc = front_y(zc)
+    c = _cutter(-1.03, 1.03, yc - 0.35, yc + 0.35, 2.28, 3.06)
+    rot_apply(c, rx=-FRONT_TILT, pivot=(0, yc, zc))
+    cutters.append(c)
+    for s in (-1, 1):
+        cutters.append(_cutter(*sorted((s * 0.9, s * 1.5)), -3.4, -2.47, 2.26, 3.09))
+    for c in cutters:
+        mod = cab.modifiers.new("cut", "BOOLEAN")
+        mod.operation = "DIFFERENCE"
+        mod.object = c
+        mod.solver = "EXACT"
+        bpy.context.view_layer.objects.active = cab
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+    for c in cutters:
+        bpy.data.objects.remove(c, do_unlink=True)
+    return cab
+
+
+def _cutter(x0, x1, y0, y1, z0, z1):
+    """Кутия за изрязване (не влиза в модела)."""
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=(x1 - x0, y1 - y0, z1 - z0), verts=bm.verts)
+    bmesh.ops.translate(bm, vec=((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), verts=bm.verts)
+    return _obj("cutter", bm)
 
 def roof_z(cab, y, x=0.0):
     """Височината на покрива на кабината (след заглаждането) около точка y."""
@@ -406,7 +434,11 @@ def build_tractor():
         box(wx0, wx1, -3.0, -1.35, 3.25, 3.4, W, bevel=0.015)                  # горна лента
         box(wx0, wx1, -2.2, -1.35, 2.0, 2.12, W, bevel=0.015)                  # лента по вратата
     # --- отпред: рамка на стъклото, стъкло, сенник, чистачки
-    on_front(-1.1, 1.1, 2.2, 3.12, 0.03, 0.006, PL, bevel=0.03, name="wsframe")
+    # рамка на предното стъкло: 4 летви (вътре е празно, за да се вижда от кабината)
+    on_front(-1.1, 1.1, 2.2, 2.27, 0.04, 0.006, PL, name="wsframe")
+    on_front(-1.1, 1.1, 3.05, 3.12, 0.04, 0.006, PL, name="wsframe")
+    on_front(-1.1, -1.03, 2.2, 3.12, 0.04, 0.006, PL, name="wsframe")
+    on_front(1.03, 1.1, 2.2, 3.12, 0.04, 0.006, PL, name="wsframe")
     on_front(-1.03, 1.03, 2.26, 3.06, 0.02, 0.02, MATS["Glass"], bevel=0.02, name="windshield")
     on_front(-1.14, 1.14, 3.08, 3.22, 0.22, 0.17, PL, bevel=0.03, name="visor", segs=3)
     for x in (-0.5, 0.42):
@@ -447,7 +479,9 @@ def build_tractor():
     for s in (-1, 1):
         x0, x1 = sorted((s * 1.19, s * 1.232))
         win = [(-3.42, 2.25), (-2.45, 2.25), (-2.45, 3.1), (-3.3, 3.1)]
-        box(x0, x1, -3.44, -2.43, 2.22, 3.13, PL, bevel=0.02)                   # гумена рамка
+        for (ya, yb, za, zb) in ((-3.44, -2.43, 2.22, 2.27), (-3.44, -2.43, 3.08, 3.13),
+                                 (-3.44, -3.39, 2.22, 3.13), (-2.48, -2.43, 2.22, 3.13)):
+            box(x0, x1, ya, yb, za, zb, PL)                                       # гумена рамка
         gx0, gx1 = sorted((s * 1.2, s * 1.238))
         box(gx0, gx1, -3.4, -2.47, 2.26, 3.09, MATS["Glass"], bevel=0.015)
         # процепи на вратата (вертикален отпред и отзад, хоризонтален долу)
@@ -492,7 +526,7 @@ def build_tractor():
     tube([(x, -3.05, 2.18 + 0.0) for x in (-0.95, 0.95)], 0.02, MATS["Interior"])
     lathe([(0.17, -0.02), (0.2, 0.0), (0.17, 0.02)], MATS["Interior"], segs=24, loc=(0, 0, 0), name="wheel_ring")
     rot_apply(PARTS[-1], rz=math.pi / 2, rx=-0.9)
-    PARTS[-1].location = (-0.55, -2.9, 2.2)
+    PARTS[-1].location = (0.55, -2.9, 2.2)          # лявото място (кормилото е отляво)
     bpy.ops.object.transform_apply(location=True)
     for s in (-1, 1):
         box(s * 0.55 - 0.27, s * 0.55 + 0.27, -2.55, -2.05, 1.35, 1.85, MATS["Seat"], bevel=0.06)

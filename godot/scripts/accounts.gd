@@ -3,6 +3,8 @@ extends RefCounted
 ## Паролите са хеширани с PBKDF2-HMAC-SHA256 и случайна сол.
 
 const ITERATIONS := 50000
+const FOUNDERS := ["angelov"]      # тези профили винаги са основатели (ниво 5)
+const RANKS := ["Шофьор", "Модератор", "Администратор", "Старши админ", "Главен админ", "Основател"]
 const START_MONEY := 500
 
 var path := ""
@@ -19,7 +21,25 @@ func _init(data_dir: String) -> void:
 		var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
 		if parsed is Dictionary:
 			accounts = parsed
+	for key in accounts:
+		_ensure_rank(key)
 	print("Профили: %d (%s)" % [accounts.size(), path])
+
+
+func _ensure_rank(key: String) -> void:
+	var acc: Dictionary = accounts[key]
+	if not acc.has("admin"):
+		acc["admin"] = 0
+	if key in FOUNDERS:
+		acc["admin"] = 5
+
+
+func admin_level(key: String) -> int:
+	return int(accounts.get(key, {}).get("admin", 0))
+
+
+static func rank_name(level: int) -> String:
+	return RANKS[clampi(level, 0, RANKS.size() - 1)]
 
 
 func save() -> void:
@@ -73,7 +93,9 @@ func register(nick: String, password: String) -> String:
 		"money": START_MONEY,
 		"deliveries": 0,
 		"created": Time.get_datetime_string_from_system(true),
+		"admin": 0,
 	}
+	_ensure_rank(key)
 	save()
 	return ""
 

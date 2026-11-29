@@ -21,6 +21,7 @@ var brake_light_mat: StandardMaterial3D
 var paint_mat: StandardMaterial3D
 var head_mat: StandardMaterial3D
 var lamps := []
+var lights_on := false
 var controlled := true            # false: камионът не слуша клавиатурата/бутоните (меню, чат)
 var remote := false               # чужд камион в мултиплейъра: само се показва
 
@@ -72,9 +73,16 @@ func _build_body() -> void:
 	body.position = Vector3(0, BODY_Y, 0)
 	add_child(body)
 	paint_mat = own_material(body, "Paint")
+	paint_mat.cull_mode = BaseMaterial3D.CULL_BACK     # отвътре кабината не закрива стъклата
 	brake_light_mat = own_material(body, "TailLight")
 	brake_light_mat.emission_energy_multiplier = 0.3
 	head_mat = own_material(body, "HeadLight")
+	# прозрачни стъкла (за изгледа от кабината и за интериора)
+	var glass := own_material(body, "Glass")
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.albedo_color = Color(0.1, 0.14, 0.18, 0.3)
+	glass.metallic = 0.4
+	glass.roughness = 0.05
 	for x in [-0.95, 0.95]:
 		var l := SpotLight3D.new()
 		l.position = Vector3(x, 0.75, 3.8)
@@ -127,6 +135,7 @@ func speed_kmh() -> float:
 
 
 func set_lights(on: bool) -> void:
+	lights_on = on
 	for l in lamps:
 		l.visible = on
 	if head_mat != null:

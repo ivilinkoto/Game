@@ -81,15 +81,13 @@ func _ready() -> void:
 	minimap = preload("res://scripts/minimap.gd").new()
 	minimap.truck = truck
 	hud.add_child(minimap)
-	minimap.position = Vector2(20, 112)
+	minimap.position = hud.minimap_slot
 	clock_label = Label.new()
 	clock_label.add_theme_font_size_override("font_size", 20)
 	clock_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	clock_label.add_theme_constant_override("outline_size", 5)
 	clock_label.position = Vector2(90, 222)
 	minimap.add_child(clock_label)
-	daynight.on_lights_changed = func(on: bool): truck.set_lights(on)
-	truck.set_lights(daynight.lights_on)
 
 	_load()
 	_set_mode(false)
@@ -102,8 +100,9 @@ func _ready() -> void:
 	net.job_answer.connect(_on_job_answer)
 	net.delivery_answer.connect(_on_delivery_answer)
 	net.players_changed.connect(func(n): hud.set_online(n))
+	net.time_changed.connect(func(off): daynight.time_offset = off)
 	net.chat_received.connect(func(n, t): hud.add_chat(n, t))
-	hud.chat_submitted.connect(func(t): net.send_chat_text(t))
+	hud.chat_submitted.connect(_on_chat)
 
 	menu = preload("res://scripts/menu.gd").new()
 	add_child(menu)
@@ -170,6 +169,7 @@ func _apply_profile(profile: Dictionary) -> void:
 	money = int(profile["money"])
 	deliveries = int(profile["deliveries"])
 	hud.set_money(money, deliveries)
+	hud.set_profile(profile["name"], profile.get("rank", ""), int(profile.get("admin", 0)))
 
 
 func _on_menu_solo(n: String) -> void:
@@ -197,12 +197,45 @@ func _set_mode(online: bool) -> void:
 	else:
 		money = solo_money
 		deliveries = solo_deliveries
+		daynight.time_offset = 0.0
+		hud.set_profile(nick if nick != "" else "Шофьор", "", 0)
 		for d in DEPOTS.size():
 			_make_offer(d)
 	hud.set_money(money, deliveries)
 
 
 ## Слага камиона точно пред ремаркето с поръчка на дадена база (само дай назад)
+func _toggle_lights() -> void:
+	truck.set_lights(not truck.lights_on)
+	touch.set_active("lights", truck.lights_on)
+	hud.toast("Фаровете са включени" if truck.lights_on else "Фаровете са изключени", Color(0.5, 0.85, 1.0))
+
+
+func _on_chat(text: String) -> void:
+	if net.online:
+		net.send_chat_text(text)
+		return
+	# Сам: командите за часа работят локално
+	var parts := text.strip_edges().split(" ", false)
+	match parts[0].to_lower() if parts.size() > 0 else "":
+		"/day", "/ден":
+			_local_hour(12.0)
+		"/night", "/нощ":
+			_local_hour(0.0)
+		"/time", "/час":
+			if parts.size() > 1 and parts[1].is_valid_float():
+				_local_hour(clampf(parts[1].to_float(), 0.0, 23.99))
+		_:
+			hud.add_chat(nick if nick != "" else "Аз", text)
+
+
+func _local_hour(hour: float) -> void:
+	var day: float = daynight.DAY_SECONDS
+	var now := fmod(Time.get_unix_time_from_system(), day) / day * 24.0
+	daynight.time_offset = fposmod((hour - now) / 24.0 * day, day)
+	hud.add_chat("", "Часът е %02d:00" % int(hour))
+
+
 func _spawn_at_depot(d: int) -> void:
 	var p := GameData.depot_pos(d)
 	truck.global_transform = Transform3D(GameData.facing_basis(d), p + GameData.depot_dir(d) * 2.2 + Vector3(0, 1.5, 0))
@@ -214,7 +247,8 @@ func _spawn_at_depot(d: int) -> void:
 func pack_state() -> PackedFloat32Array:
 	var q := truck.global_transform.basis.get_rotation_quaternion()
 	var p := truck.global_position
-	var d := PackedFloat32Array([p.x, p.y, p.z, q.x, q.y, q.z, q.w, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0])
+	var d := PackedFloat32Array([p.x, p.y, p.z, q.x, q.y, q.z, q.w, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0])
+	d[18] = 1.0 if truck.lights_on else 0.0
 	if attached != null:
 		var tq := attached.global_transform.basis.get_rotation_quaternion()
 		var tp := attached.global_position
@@ -247,6 +281,7 @@ func _setup_input() -> void:
 	_add_key("camera", [KEY_C])
 	_add_key("reset_truck", [KEY_R])
 	_add_key("chat", [KEY_T])
+	_add_key("lights", [KEY_L])
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -260,6 +295,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if net.online:
 			hud.open_chat()
 			get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("lights"):
+		_toggle_lights()
 	elif event.is_action_pressed("camera"):
 		cam.next_mode()
 	elif event.is_action_pressed("reset_truck"):
@@ -524,21 +561,29 @@ func _maintain_trailers() -> void:
 func _update_job_text() -> void:
 	if attached != null:
 		var dest: Vector3 = DEPOTS[attached.to_depot]["pos"]
-		if _depot_at(attached.global_position) == attached.to_depot:
-			hud.set_job("Пристигна: %s" % DEPOTS[attached.to_depot]["name"], "Спри и натисни ОТКАЧИ, за да предадеш товара ($%d)" % attached.pay)
-		elif attached.delivered:
+		var from: Vector3 = DEPOTS[attached.from_depot]["pos"]
+		var left := truck.global_position.distance_to(dest)
+		var total := maxf(from.distance_to(dest), 1.0)
+		var col: Color = CARGO[attached.cargo]["color"]
+		if attached.delivered:
 			hud.set_job("Празно ремарке", "Откачи го, за да вземеш нова поръчка")
+			hud.set_job_info(col, 0, -1.0, 0.0)
+		elif _depot_at(attached.global_position) == attached.to_depot:
+			hud.set_job("Пристигна: %s" % DEPOTS[attached.to_depot]["name"], "Спри и натисни ОТКАЧИ, за да предадеш товара")
+			hud.set_job_info(col, attached.pay, 1.0, 0.0)
 		else:
-			hud.set_job("%s → %s" % [CARGO[attached.cargo]["name"], DEPOTS[attached.to_depot]["name"]],
-				"Остават %.1f км   ·   заплащане $%d" % [truck.global_position.distance_to(dest) / 1000.0, attached.pay])
+			hud.set_job(CARGO[attached.cargo]["name"], "%s  →  %s" % [DEPOTS[attached.from_depot]["name"], DEPOTS[attached.to_depot]["name"]])
+			hud.set_job_info(col, attached.pay, 1.0 - left / total, left / 1000.0)
 	elif _attach_candidate() != null:
 		hud.set_job("Ремаркето е зад теб", "Натисни ЗАКАЧИ")
+		hud.set_job_info(Color.GRAY, 0, -1.0, 0.0)
 	else:
 		var tr := _nearest_trailer()
 		var where := ""
 		if tr != null and _depot_at(tr.global_position) >= 0:
 			where = " (най-близо: %s)" % DEPOTS[_depot_at(tr.global_position)]["name"]
 		hud.set_job("Няма ремарке", "Иди до ремарке с поръчка%s, обърни и дай назад до него" % where)
+		hud.set_job_info(Color.GRAY, 0, -1.0, 0.0)
 
 
 func _process(delta: float) -> void:
@@ -546,7 +591,8 @@ func _process(delta: float) -> void:
 		return     # сървър
 	hud.set_speed(truck.speed_kmh())
 	truck.controlled = playing and not hud.is_chat_open()
-	touch.buttons["chat"].visible = net.online
+	minimap.position = hud.minimap_slot
+	hud.set_indicators(truck.lights_on, Input.is_action_pressed("handbrake"), attached != null, truck.forward_speed() < -0.5)
 	if attached != null:
 		attached.brake = truck.brake
 	cam.with_trailer = attached != null

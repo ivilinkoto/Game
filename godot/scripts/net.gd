@@ -18,11 +18,13 @@ signal chat_received(nick: String, text: String)
 signal offers_changed(offers: Array)
 signal job_answer(ok: bool, text: String)
 signal delivery_answer(ok: bool, text: String, pay: int)
+signal time_changed(offset: float)
 
 const PORT := 7780
 const MAX_PLAYERS := 64
 const SEND_INTERVAL := 1.0 / 15.0
-const PROTOCOL := "cs-0.4"
+const PROTOCOL := "cs-0.5"
+const STATE_SIZE := 19
 const OFFER_RESPAWN := 20.0        # секунди до нова поръчка на базата
 const MAX_SPEED := 32.0            # м/с (~115 км/ч) – по-бърза доставка е невъзможна
 const RemotePlayer := preload("res://scripts/remote_player.gd")
@@ -54,6 +56,7 @@ var offers := {}                   # номер -> {"id", "depot", "to", "cargo"
 var next_offer_id := 1
 var depot_timer := {}              # база -> кога да се появи нова поръчка (сек)
 var jobs := {}                     # id -> поръчка + "started"
+var time_offset := 0.0             # изместване на часа (команди /day, /night, /time)
 
 
 func _ready() -> void:
@@ -162,7 +165,9 @@ func _chat_all(nick: String, text: String) -> void:
 
 func _profile(id: int) -> Dictionary:
 	var acc: Dictionary = accounts.accounts[sessions[id]]
-	return {"name": acc["name"], "money": int(acc["money"]), "deliveries": int(acc["deliveries"])}
+	var lvl := int(acc.get("admin", 0))
+	return {"name": acc["name"], "money": int(acc["money"]), "deliveries": int(acc["deliveries"]),
+		"admin": lvl, "rank": Accounts.rank_name(lvl)}
 
 
 func _kick(id: int, text: String) -> void:
@@ -335,6 +340,7 @@ func _start_session(id: int, key: String) -> void:
 	players[id] = {"name": acc["name"], "color": color}
 	auth_ok.rpc_id(id, _profile(id))
 	offers_update.rpc_id(id, _offer_list())
+	set_time.rpc_id(id, time_offset)
 	for pid in sessions:
 		player_joined.rpc_id(pid, id, acc["name"], color)
 	_chat_all("", "%s влезе в играта" % acc["name"])
@@ -385,7 +391,7 @@ func push_state(data: PackedFloat32Array) -> void:
 	if not is_server:
 		return
 	var id := multiplayer.get_remote_sender_id()
-	if not sessions.has(id) or data.size() != 18:
+	if not sessions.has(id) or data.size() != STATE_SIZE:
 		return
 	last_state[id] = {
 		"truck": Vector3(data[0], data[1], data[2]),
@@ -412,6 +418,9 @@ func send_chat(text: String) -> void:
 		return
 	text = text.strip_edges().left(120)
 	if text == "":
+		return
+	if text.begins_with("/"):
+		_command(id, text)
 		return
 	_chat_all(players[id]["name"], text)
 	_log("чат %s: %s" % [players[id]["name"], text])
@@ -501,3 +510,88 @@ func complete_job() -> void:
 func delivery_result(ok: bool, text: String, pay: int, profile: Dictionary) -> void:
 	profile_changed.emit(profile)
 	delivery_answer.emit(ok, text, pay)
+
+
+# ================================================================ админ команди
+
+func _say(id: int, text: String) -> void:
+	chat.rpc_id(id, "", text)
+
+
+func _game_hour() -> float:
+	var day := 1800.0
+	return fmod(Time.get_unix_time_from_system() + time_offset, day) / day * 24.0
+
+
+func _set_hour(hour: float) -> void:
+	var day := 1800.0
+	var now := fmod(Time.get_unix_time_from_system(), day) / day * 24.0
+	time_offset = fposmod((hour - now) / 24.0 * day, day)
+	for pid in sessions:
+		set_time.rpc_id(pid, time_offset)
+
+
+func _command(id: int, text: String) -> void:
+	var parts := text.substr(1).split(" ", false)
+	if parts.is_empty():
+		return
+	var cmd := parts[0].to_lower()
+	var key: String = sessions[id]
+	var lvl := accounts.admin_level(key)
+	var nick: String = players[id]["name"]
+	_log("команда от %s: %s" % [nick, text])
+	match cmd:
+		"help", "помощ":
+			var lines := ["Команди: /help"]
+			if lvl >= 1:
+				lines.append("/day – ден, /night – нощ, /time <час 0-23>")
+			if lvl >= 5:
+				lines.append("/admin <име> <ниво 0-4> – дава или маха админ права")
+			_say(id, "\n".join(lines))
+		"day", "ден", "night", "нощ", "time", "час":
+			if lvl < 1:
+				_say(id, "Нямаш права за тази команда.")
+				return
+			var hour := 12.0
+			if cmd in ["night", "нощ"]:
+				hour = 0.0
+			elif cmd in ["time", "час"]:
+				if parts.size() < 2 or not parts[1].is_valid_float():
+					_say(id, "Използвай: /time <час от 0 до 23>")
+					return
+				hour = clampf(parts[1].to_float(), 0.0, 23.99)
+			_set_hour(hour)
+			_chat_all("", "%s смени часа на %02d:00" % [nick, int(hour)])
+		"admin":
+			if lvl < 5:
+				_say(id, "Само основателят може да дава админ права.")
+				return
+			if parts.size() < 3 or not parts[2].is_valid_int():
+				_say(id, "Използвай: /admin <име> <ниво 0-4>")
+				return
+			var target := parts[1].to_lower()
+			if not accounts.accounts.has(target):
+				_say(id, "Няма профил с име %s." % parts[1])
+				return
+			if target in Accounts.FOUNDERS:
+				_say(id, "Рангът на основател не може да се сменя.")
+				return
+			var new_lvl := clampi(parts[2].to_int(), 0, 4)
+			accounts.accounts[target]["admin"] = new_lvl
+			accounts.save()
+			_chat_all("", "%s вече е %s." % [accounts.accounts[target]["name"], Accounts.rank_name(new_lvl)])
+			for pid in sessions:
+				if sessions[pid] == target:
+					profile_push.rpc_id(pid, _profile(pid))
+		_:
+			_say(id, "Непозната команда. Напиши /help")
+
+
+@rpc("authority", "reliable")
+func set_time(offset: float) -> void:
+	time_changed.emit(offset)
+
+
+@rpc("authority", "reliable")
+func profile_push(profile: Dictionary) -> void:
+	profile_changed.emit(profile)

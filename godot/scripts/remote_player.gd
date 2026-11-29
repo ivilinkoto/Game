@@ -9,6 +9,7 @@ const TrailerScript := preload("res://scripts/trailer.gd")
 var truck: AnimatableBody3D
 var trailer: AnimatableBody3D
 var trailer_mat: StandardMaterial3D
+var head_mat: StandardMaterial3D
 var name_label: Label3D
 var color := Color.WHITE
 var player_name := ""
@@ -51,6 +52,7 @@ func _copy_body(src: Node) -> AnimatableBody3D:
 func _ready() -> void:
 	var src: TruckScript = TruckScript.new()
 	src.set_paint(color)
+	head_mat = src.head_mat
 	truck = _copy_body(src)
 	src.free()
 	add_child(truck)
@@ -80,10 +82,12 @@ func _make_trailer(cargo_color: Color) -> void:
 	_set_solid(trailer, solid)
 
 
-## data: [x,y,z, qx,qy,qz,qw, has_trailer, x,y,z, qx,qy,qz,qw, r,g,b]
+## data: [x,y,z, qx,qy,qz,qw, has_trailer, x,y,z, qx,qy,qz,qw, r,g,b, фарове]
 func apply_state(data: PackedFloat32Array) -> void:
-	if data.size() < 18:
+	if data.size() < 19:
 		return
+	if head_mat != null:
+		head_mat.emission_energy_multiplier = 5.0 if data[18] > 0.5 else 1.5
 	t_pos = Vector3(data[0], data[1], data[2])
 	t_rot = Quaternion(data[3], data[4], data[5], data[6]).normalized()
 	has_trailer = data[7] > 0.5

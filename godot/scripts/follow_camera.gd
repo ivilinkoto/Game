@@ -10,6 +10,8 @@ var docking := false          # близо до ремарке за закача
 var dock_blend := 0.0
 var zoom := 1.0
 const MODES := [Vector2(13.0, 5.0), Vector2(20.0, 8.5), Vector2(7.5, 3.2)]  # разстояние, височина
+const CAB_MODE := 3                    # изглед от кабината (мястото на шофьора)
+const CAB_EYE := Vector3(0.55, 1.82, 2.35)
 
 # Свободна камера
 const RETURN_DELAY := 2.5      # секунди без пипане, след които камерата се връща (ако караш)
@@ -28,7 +30,8 @@ func _ready() -> void:
 
 
 func next_mode() -> void:
-	mode = (mode + 1) % MODES.size()
+	mode = (mode + 1) % (MODES.size() + 1)
+	near = 0.05 if mode == CAB_MODE else 0.1
 	yaw = 0.0
 	pitch = 0.0
 	user_zoom = 1.0
@@ -89,6 +92,9 @@ func _physics_process(delta: float) -> void:
 		yaw = lerp_angle(yaw, 0.0, k)
 		pitch = lerpf(pitch, 0.0, k)
 
+	if mode == CAB_MODE:
+		_cab_view()
+		return
 	var cfg: Vector2 = MODES[mode]
 	zoom = lerpf(zoom, 1.75 if with_trailer else 1.0, clampf(delta * 1.5, 0.0, 1.0))
 	cfg = Vector2(cfg.x * zoom, cfg.y * (0.6 + 0.4 * zoom))
@@ -110,3 +116,12 @@ func _physics_process(delta: float) -> void:
 	global_position = global_position.lerp(want, clampf(delta * follow, 0.0, 1.0))
 	var look_ahead := back * 4.0 * (1.0 - clampf(absf(yaw) / 1.2, 0.0, 1.0))
 	look_at(target.global_position + Vector3.UP * 2.0 + look_ahead, Vector3.UP)
+
+
+## Поглед от кабината: върви с камиона; с пръст може да се огледаш (до ~120° встрани)
+func _cab_view() -> void:
+	yaw = clampf(yaw, -2.1, 2.1)
+	pitch = clampf(pitch, -0.5, 0.6)
+	var b := target.global_transform.basis
+	var look := b * Basis(Vector3.UP, PI - yaw) * Basis(Vector3.RIGHT, -pitch * 0.8)
+	global_transform = Transform3D(look.orthonormalized(), target.global_transform * CAB_EYE)

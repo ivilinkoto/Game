@@ -1,170 +1,345 @@
 extends CanvasLayer
-## Интерфейс: пари, поръчка, скорост, лента за товарене и съобщения.
-
-var money_label: Label
-var job_label: Label
-var speed_label: Label
-var hint_label: Label
-var toast_label: Label
-var progress: ProgressBar
-var toast_time := 0.0
-var online_label: Label
-var chat_log: VBoxContainer
-var chat_input: LineEdit
-var chat_lines: Array = []       # [Label, време на изчезване]
+## Интерфейс: профил (пари, ранг), поръчка с напредък, скоростомер, съобщения и чат.
 
 signal chat_submitted(text: String)
 
+const ACCENT := Color(0.95, 0.66, 0.23)
+const PANEL := Color(0.05, 0.07, 0.1, 0.78)
+const Speedo := preload("res://scripts/speedometer.gd")
 
-func _panel_style(alpha := 0.55) -> StyleBoxFlat:
+var root: Control
+var avatar_label: Label
+var name_label: Label
+var rank_chip: PanelContainer
+var rank_label: Label
+var money_label: Label
+var deliveries_label: Label
+var online_label: Label
+
+var job_card: PanelContainer
+var job_stripe: ColorRect
+var job_label: Label
+var hint_label: Label
+var pay_chip: PanelContainer
+var pay_label: Label
+var progress: ProgressBar
+var progress_label: Label
+
+var speedo: Control
+var toast_box: PanelContainer
+var toast_label: Label
+var toast_time := 0.0
+var chat_log: VBoxContainer
+var chat_input: LineEdit
+var chat_lines: Array = []       # [Control, време на изчезване]
+var minimap_slot := Vector2(20, 132)
+
+
+func _style(color: Color, radius := 14, border := Color(1, 1, 1, 0.08), margin := 12) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.08, 0.11, alpha)
-	sb.set_corner_radius_all(10)
-	sb.content_margin_left = 16
-	sb.content_margin_right = 16
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 8
+	sb.bg_color = color
+	sb.set_corner_radius_all(radius)
+	sb.border_color = border
+	sb.set_border_width_all(1)
+	sb.shadow_color = Color(0, 0, 0, 0.35)
+	sb.shadow_size = 6
+	sb.content_margin_left = margin + 4
+	sb.content_margin_right = margin + 4
+	sb.content_margin_top = margin
+	sb.content_margin_bottom = margin
 	return sb
 
 
-func _label(size: int, color := Color.WHITE) -> Label:
+func _label(size: int, color := Color.WHITE, outline := true) -> Label:
 	var l := Label.new()
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
-	l.add_theme_constant_override("outline_size", 4)
+	if outline:
+		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
+		l.add_theme_constant_override("outline_size", 3)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
 
+func _ignore(c: Control) -> Control:
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return c
+
+
 func _ready() -> void:
 	layer = 4
-	var root := Control.new()
+	root = _ignore(Control.new())
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+	_build_profile()
+	_build_job()
+	_build_speedo()
+	_build_toast()
+	_build_chat()
 
-	# Горе вляво: лого и пари
-	var top_left := PanelContainer.new()
-	top_left.add_theme_stylebox_override("panel", _panel_style())
-	top_left.position = Vector2(20, 16)
-	top_left.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var vb := VBoxContainer.new()
-	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var logo := _label(20, Color(0.95, 0.66, 0.23))
-	logo.text = "CARGO STATE"
-	vb.add_child(logo)
-	money_label = _label(28)
-	vb.add_child(money_label)
-	online_label = _label(18, Color(0.55, 0.9, 0.6))
+
+# ---------------------------------------------------------------- профил
+
+func _build_profile() -> void:
+	var card := _ignore(PanelContainer.new())
+	card.add_theme_stylebox_override("panel", _style(PANEL, 16, Color(1, 1, 1, 0.08), 10))
+	card.position = Vector2(20, 16)
+	card.custom_minimum_size = Vector2(300, 0)
+	root.add_child(card)
+	var row := _ignore(HBoxContainer.new())
+	row.add_theme_constant_override("separation", 12)
+	card.add_child(row)
+	# аватар: кръг с първата буква
+	var av := _ignore(PanelContainer.new())
+	var avs := StyleBoxFlat.new()
+	avs.bg_color = ACCENT
+	avs.set_corner_radius_all(28)
+	av.add_theme_stylebox_override("panel", avs)
+	av.custom_minimum_size = Vector2(56, 56)
+	av.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	avatar_label = _label(28, Color(0.08, 0.08, 0.1), false)
+	avatar_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	avatar_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	avatar_label.text = "C"
+	av.add_child(avatar_label)
+	row.add_child(av)
+	var col := _ignore(VBoxContainer.new())
+	col.add_theme_constant_override("separation", 0)
+	row.add_child(col)
+	var top := _ignore(HBoxContainer.new())
+	top.add_theme_constant_override("separation", 8)
+	name_label = _label(18, Color(0.85, 0.88, 0.92))
+	name_label.text = "CARGO STATE"
+	top.add_child(name_label)
+	rank_chip = _ignore(PanelContainer.new())
+	var rs := _style(Color(0.2, 0.25, 0.3), 8, Color(1, 1, 1, 0.0), 1)
+	rs.content_margin_left = 8
+	rs.content_margin_right = 8
+	rs.shadow_size = 0
+	rank_chip.add_theme_stylebox_override("panel", rs)
+	rank_label = _label(13, Color.WHITE, false)
+	rank_chip.add_child(rank_label)
+	rank_chip.visible = false
+	top.add_child(rank_chip)
+	col.add_child(top)
+	money_label = _label(30, Color(0.55, 1.0, 0.6))
+	col.add_child(money_label)
+	var bottom := _ignore(HBoxContainer.new())
+	bottom.add_theme_constant_override("separation", 14)
+	deliveries_label = _label(15, Color(0.75, 0.8, 0.86))
+	bottom.add_child(deliveries_label)
+	online_label = _label(15, Color(0.5, 0.95, 0.6))
 	online_label.visible = false
-	vb.add_child(online_label)
-	top_left.add_child(vb)
-	root.add_child(top_left)
+	bottom.add_child(online_label)
+	col.add_child(bottom)
+	card.resized.connect(func(): minimap_slot = Vector2(20, card.position.y + card.size.y + 14))
 
-	# Горе в центъра: поръчката
-	var job_panel := PanelContainer.new()
-	job_panel.add_theme_stylebox_override("panel", _panel_style())
-	job_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	job_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	job_panel.position.y = 16
-	job_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var jvb := VBoxContainer.new()
-	jvb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	job_label = _label(24)
-	job_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	job_label.custom_minimum_size = Vector2(560, 0)
+
+func set_profile(nick: String, rank: String, level: int) -> void:
+	name_label.text = nick
+	avatar_label.text = nick.substr(0, 1).to_upper() if nick != "" else "C"
+	rank_chip.visible = rank != ""
+	rank_label.text = rank
+	var col := Color(0.25, 0.3, 0.36)
+	if level >= 5:
+		col = Color(0.85, 0.62, 0.12)          # основател – златно
+	elif level >= 2:
+		col = Color(0.75, 0.2, 0.2)
+	elif level >= 1:
+		col = Color(0.2, 0.45, 0.8)
+	(rank_chip.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = col
+
+
+func set_money(amount: int, deliveries: int) -> void:
+	money_label.text = "$ " + _thousands(amount)
+	deliveries_label.text = "Курсове: %d" % deliveries
+
+
+func _thousands(n: int) -> String:
+	var s := str(absi(n))
+	var out := ""
+	while s.length() > 3:
+		out = " " + s.right(3) + out
+		s = s.left(s.length() - 3)
+	return ("-" if n < 0 else "") + s + out
+
+
+func set_online(count: int) -> void:
+	online_label.visible = count > 0
+	online_label.text = "● онлайн %d" % count
+
+
+# ---------------------------------------------------------------- поръчка
+
+func _build_job() -> void:
+	job_card = _ignore(PanelContainer.new())
+	job_card.add_theme_stylebox_override("panel", _style(PANEL, 16, Color(1, 1, 1, 0.08), 10))
+	job_card.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	job_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	job_card.position.y = 16
+	job_card.custom_minimum_size = Vector2(560, 0)
+	root.add_child(job_card)
+	var row := _ignore(HBoxContainer.new())
+	row.add_theme_constant_override("separation", 14)
+	job_card.add_child(row)
+	job_stripe = _ignore(ColorRect.new())
+	job_stripe.custom_minimum_size = Vector2(6, 0)
+	job_stripe.color = Color(0.4, 0.45, 0.5)
+	row.add_child(job_stripe)
+	var col := _ignore(VBoxContainer.new())
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 4)
+	row.add_child(col)
+	var head := _ignore(HBoxContainer.new())
+	job_label = _label(22)
+	job_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	job_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	jvb.add_child(job_label)
-	hint_label = _label(18, Color(0.8, 0.85, 0.9))
-	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint_label.custom_minimum_size = Vector2(560, 0)
+	head.add_child(job_label)
+	pay_chip = _ignore(PanelContainer.new())
+	var ps := _style(Color(0.18, 0.45, 0.25), 10, Color(1, 1, 1, 0.0), 2)
+	ps.shadow_size = 0
+	pay_chip.add_theme_stylebox_override("panel", ps)
+	pay_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pay_label = _label(18, Color.WHITE, false)
+	pay_chip.add_child(pay_label)
+	pay_chip.visible = false
+	head.add_child(pay_chip)
+	col.add_child(head)
+	hint_label = _label(16, Color(0.75, 0.8, 0.88))
 	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	jvb.add_child(hint_label)
+	col.add_child(hint_label)
+	var prow := _ignore(HBoxContainer.new())
+	prow.add_theme_constant_override("separation", 10)
 	progress = ProgressBar.new()
-	progress.custom_minimum_size = Vector2(360, 18)
+	progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	progress.show_percentage = false
-	progress.visible = false
-	jvb.add_child(progress)
-	job_panel.add_child(jvb)
-	root.add_child(job_panel)
+	progress.custom_minimum_size = Vector2(0, 8)
+	progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	progress.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(1, 1, 1, 0.1)
+	bg.set_corner_radius_all(4)
+	var fg := StyleBoxFlat.new()
+	fg.bg_color = ACCENT
+	fg.set_corner_radius_all(4)
+	progress.add_theme_stylebox_override("background", bg)
+	progress.add_theme_stylebox_override("fill", fg)
+	prow.add_child(progress)
+	progress_label = _label(15, Color(0.85, 0.88, 0.92))
+	prow.add_child(progress_label)
+	prow.visible = false
+	col.add_child(prow)
 
-	# Долу в центъра: скорост
-	speed_label = _label(44)
-	speed_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	speed_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	speed_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	speed_label.position.y -= 24
-	root.add_child(speed_label)
 
-	# Съобщение в средата
-	toast_label = _label(40, Color(0.55, 1.0, 0.6))
-	toast_label.set_anchors_preset(Control.PRESET_CENTER)
-	toast_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	toast_label.grow_vertical = Control.GROW_DIRECTION_BOTH
+## Заглавие и подсказка (без поръчка)
+func set_job(title: String, hint: String) -> void:
+	job_label.text = title
+	hint_label.text = hint
+
+
+## Данни за текущата поръчка: цвят на товара, заплащане, изминат дял (0..1, <0 = скрит), оставащи км
+func set_job_info(color: Color, pay: int, frac: float, km_left: float) -> void:
+	job_stripe.color = color if pay > 0 else Color(0.4, 0.45, 0.5)
+	pay_chip.visible = pay > 0
+	pay_label.text = "$ " + _thousands(pay)
+	progress.get_parent().visible = frac >= 0.0
+	if frac >= 0.0:
+		progress.value = clampf(frac, 0.0, 1.0) * 100.0
+		progress_label.text = "%.1f км" % km_left
+
+
+## Стара функция за лентата при товарене (вече не се ползва)
+func set_progress(_value: float) -> void:
+	pass
+
+
+# ---------------------------------------------------------------- скоростомер
+
+func _build_speedo() -> void:
+	speedo = Speedo.new()
+	speedo.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	speedo.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	speedo.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	speedo.custom_minimum_size = Vector2(220, 220)
+	speedo.offset_left = -110
+	speedo.offset_right = 110
+	speedo.offset_top = -228
+	speedo.offset_bottom = -8
+	root.add_child(speedo)
+
+
+func set_speed(kmh: float) -> void:
+	speedo.kmh = kmh
+
+
+func set_indicators(lights: bool, handbrake: bool, trailer: bool, reverse: bool) -> void:
+	speedo.lights = lights
+	speedo.handbrake = handbrake
+	speedo.trailer = trailer
+	speedo.reverse = reverse
+
+
+# ---------------------------------------------------------------- съобщения
+
+func _build_toast() -> void:
+	toast_box = _ignore(PanelContainer.new())
+	toast_box.add_theme_stylebox_override("panel", _style(Color(0.05, 0.07, 0.1, 0.88), 22, ACCENT, 10))
+	toast_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	toast_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	toast_box.position.y = 170
+	toast_label = _label(26)
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	toast_label.position.y -= 120
-	toast_label.visible = false
-	root.add_child(toast_label)
+	toast_box.add_child(toast_label)
+	toast_box.modulate.a = 0.0
+	root.add_child(toast_box)
 
-	# Чат: последните редове вляво, поле за писане горе в центъра
-	chat_log = VBoxContainer.new()
-	chat_log.position = Vector2(20, 372)
-	chat_log.custom_minimum_size = Vector2(460, 0)
-	chat_log.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func toast(text: String, color := Color(0.55, 1.0, 0.6)) -> void:
+	toast_label.text = text
+	toast_label.add_theme_color_override("font_color", color)
+	(toast_box.get_theme_stylebox("panel") as StyleBoxFlat).border_color = color
+	toast_time = 3.0
+	var tw := create_tween()
+	toast_box.position.y = 150
+	tw.set_parallel(true)
+	tw.tween_property(toast_box, "modulate:a", 1.0, 0.2)
+	tw.tween_property(toast_box, "position:y", 170.0, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+# ---------------------------------------------------------------- чат
+
+func _build_chat() -> void:
+	chat_log = _ignore(VBoxContainer.new())
+	chat_log.position = Vector2(20, 420)
+	chat_log.add_theme_constant_override("separation", 4)
 	root.add_child(chat_log)
 	chat_input = LineEdit.new()
-	chat_input.placeholder_text = "Съобщение… (Enter изпраща)"
-	chat_input.custom_minimum_size = Vector2(600, 56)
+	chat_input.placeholder_text = "Съобщение или команда (/help)…"
+	chat_input.custom_minimum_size = Vector2(620, 56)
 	chat_input.add_theme_font_size_override("font_size", 24)
+	chat_input.add_theme_stylebox_override("normal", _style(Color(0.05, 0.07, 0.1, 0.92), 14, ACCENT, 8))
+	chat_input.add_theme_stylebox_override("focus", _style(Color(0.05, 0.07, 0.1, 0.95), 14, ACCENT, 8))
 	chat_input.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	chat_input.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	chat_input.position.y = 140
+	chat_input.position.y = 150
 	chat_input.max_length = 120
 	chat_input.visible = false
 	chat_input.text_submitted.connect(_on_chat_submit)
 	root.add_child(chat_input)
 
 
-func set_money(amount: int, deliveries: int) -> void:
-	money_label.text = "$ %d   ·   курсове: %d" % [amount, deliveries]
-
-
-func set_job(title: String, hint: String) -> void:
-	job_label.text = title
-	hint_label.text = hint
-
-
-func set_speed(kmh: float) -> void:
-	speed_label.text = "%d км/ч" % int(round(kmh))
-
-
-func set_progress(value: float) -> void:
-	progress.visible = value >= 0.0
-	if value >= 0.0:
-		progress.value = value * 100.0
-
-
-func toast(text: String, color := Color(0.55, 1.0, 0.6)) -> void:
-	toast_label.text = text
-	toast_label.add_theme_color_override("font_color", color)
-	toast_label.visible = true
-	toast_time = 3.0
-
-
-func set_online(count: int) -> void:
-	online_label.visible = count > 0
-	online_label.text = "● онлайн: %d" % count
-
-
 func add_chat(nick: String, text: String) -> void:
-	var l := _label(20, Color(0.8, 0.85, 0.9) if nick == "" else Color.WHITE)
+	var pill := _ignore(PanelContainer.new())
+	var st := _style(Color(0.04, 0.06, 0.09, 0.6), 10, Color(1, 1, 1, 0.0), 3)
+	st.shadow_size = 0
+	pill.add_theme_stylebox_override("panel", st)
+	var l := _label(17, Color(0.75, 0.85, 1.0) if nick == "" else Color.WHITE)
 	l.text = text if nick == "" else "%s: %s" % [nick, text]
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(460, 0)
-	chat_log.add_child(l)
-	chat_lines.append([l, Time.get_ticks_msec() + 12000])
+	l.custom_minimum_size = Vector2(420, 0)
+	pill.add_child(l)
+	chat_log.add_child(pill)
+	chat_lines.append([pill, Time.get_ticks_msec() + 14000])
 	while chat_lines.size() > 6:
 		chat_lines[0][0].queue_free()
 		chat_lines.remove_at(0)
@@ -203,4 +378,4 @@ func _process(delta: float) -> void:
 	if toast_time > 0.0:
 		toast_time -= delta
 		if toast_time <= 0.0:
-			toast_label.visible = false
+			create_tween().tween_property(toast_box, "modulate:a", 0.0, 0.35)
