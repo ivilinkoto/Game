@@ -99,7 +99,9 @@ func _build_body() -> void:
 	chrome.albedo_color = Color(0.95, 0.95, 0.97)
 	Pbr.apply(own_material(body, "Alu"), "metal", 0.6, Color(1.2, 1.2, 1.22))
 	Pbr.apply(own_material(body, "DarkMetal"), "metal", 0.8, Color(0.28, 0.28, 0.3))
-	Pbr.apply(own_material(body, "Checker"), "diamond_plate", 0.5, Color(1.4, 1.4, 1.4))
+	Pbr.apply(own_material(body, "Checker"), "diamond_plate", 0.4, Color(0.95, 1.0, 1.1))
+	own_material(body, "Checker").albedo_texture = null
+	own_material(body, "Checker").albedo_color = Color(0.62, 0.64, 0.67)
 	Pbr.apply(own_material(body, "Rubber"), "rubber", 0.4, Color(0.7, 0.7, 0.72))
 	Pbr.apply(own_material(body, "Plastic"), "plastic", 0.6, Color(1.5, 1.5, 1.55), "object", 0.5)
 	brake_light_mat = own_material(body, "TailLight")

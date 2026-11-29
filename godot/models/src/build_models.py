@@ -237,7 +237,7 @@ def lathe(profile, m, segs=36, loc=(0, 0, 0), name="lathe", smooth=True):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     return _finish(_obj(name, bm), m, 0.0, smooth=smooth)
 
-def loft(sections, m, subdiv=2, inset=0.06, name="loft"):
+def loft(sections, m, subdiv=2, inset=0.06, name="loft", open_start=False):
     """Обвивка през напречни сечения (еднакъв брой точки, затворени), със затворени краища.
     Краищата получават вътрешен кант, за да остане формата стегната след заглаждането."""
     bm = bmesh.new()
@@ -247,7 +247,7 @@ def loft(sections, m, subdiv=2, inset=0.06, name="loft"):
         for i in range(n):
             j = (i + 1) % n
             bm.faces.new((a[i], a[j], b[j], b[i]))
-    caps = [bm.faces.new(loops[0]), bm.faces.new(list(reversed(loops[-1])))]
+    caps = [bm.faces.new(list(reversed(loops[-1])))] if open_start else [bm.faces.new(loops[0]), bm.faces.new(list(reversed(loops[-1])))]
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     for f in caps:
         bmesh.ops.inset_region(bm, faces=[f], thickness=inset, depth=0.0)
@@ -391,6 +391,187 @@ def wheel(name, width, radius=0.55, dual=False, rim_color="Chrome", dish=0.12):
     rim(outer, dish + (0.1 if dual else 0.0), rim_color)
     return join(name, PARTS)
 
+
+# ================================================================== БИБЛИОТЕКА ОТ ЧАСТИ
+# Всяка част се изгражда в собствена координатна система (начало = точката на монтаж),
+# записва се отделно в models/parts/<име>.glb и после се сглобява в камиона с place().
+# Напред е -Y, нагоре +Z, навън (към лявата страна на камиона) е +X.
+
+LIB = {}
+
+
+def rrect(cx, cz, w, h, r, y, n=4, taper_top=0.0):
+    """Затворен заоблен правоъгълник в равнината XZ (за сечения на loft)."""
+    pts = []
+    corners = [(w / 2 - r, h / 2 - r, 0), (-w / 2 + r, h / 2 - r, 90), (-w / 2 + r, -h / 2 + r, 180), (w / 2 - r, -h / 2 + r, 270)]
+    for (ox, oz, a0) in corners:
+        for k in range(n + 1):
+            a = math.radians(a0 + 90 * k / n)
+            x = ox + math.cos(a) * r
+            z = oz + math.sin(a) * r
+            if z > 0:
+                x *= 1.0 - taper_top
+            pts.append((cx + x, y, cz + z))
+    return pts
+
+
+def make_part(name, builder):
+    n0 = len(PARTS)
+    builder()
+    objs = PARTS[n0:]
+    del PARTS[n0:]
+    ob = join("part_" + name, objs)
+    LIB[name] = ob
+    return ob
+
+
+def place(name, loc, rx=0.0, ry=0.0, rz=0.0, mirror=False):
+    """Копие на частта, огледално по X при нужда, завъртяно и поставено; влиза в текущия модел."""
+    src = LIB[name]
+    ob = src.copy()
+    ob.data = src.data.copy()
+    bpy.context.collection.objects.link(ob)
+    if mirror:
+        bm = bmesh.new()
+        bm.from_mesh(ob.data)
+        for v in bm.verts:
+            v.co.x = -v.co.x
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
+        bm.to_mesh(ob.data)
+        bm.free()
+    ob.rotation_euler = (rx, ry, rz)
+    ob.location = loc
+    bpy.ops.object.select_all(action="DESELECT")
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    PARTS.append(ob)
+    return ob
+
+
+def export_library():
+    os.makedirs(os.path.join(OUT, "parts"), exist_ok=True)
+    for name, ob in LIB.items():
+        bpy.ops.object.select_all(action="DESELECT")
+        ob.select_set(True)
+        bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "parts", name + ".glb"), export_format="GLB",
+                                  use_selection=True, export_apply=True, export_yup=True)
+    for ob in LIB.values():
+        bpy.data.objects.remove(ob, do_unlink=True)
+    LIB.clear()
+
+
+def part_headlight():
+    """Фар: корпус, който се стеснява назад, два хромирани рефлектора с крушки,
+    изпъкнало стъкло, LED дневна светлина и мигач. Центърът на предната страна е в (0,0,0)."""
+    W, H = 0.3, 0.21
+    secs = [rrect(0, 0, W, H, 0.05, -0.012), rrect(0, 0, W - 0.004, H - 0.004, 0.05, 0.0),
+            rrect(-0.01, 0, W - 0.03, H - 0.03, 0.045, 0.08), rrect(-0.02, 0, W - 0.09, H - 0.08, 0.04, 0.16)]
+    loft(secs, MATS["Plastic"], subdiv=1, inset=0.0, name="hl_house", open_start=True)
+    # вътрешен фон на фара (сребрист), видим през стъклото
+    box(-0.13, 0.13, 0.07, 0.075, -0.085, 0.085, MATS["Alu"])
+    for cx in (-0.07, 0.055):
+        lathe([(0.0, 0.0), (0.02, 0.003), (0.038, 0.014), (0.05, 0.032), (0.054, 0.04)], MATS["Chrome"], segs=28, name="refl")
+        rot_apply(PARTS[-1], rz=-math.pi / 2)
+        PARTS[-1].location = (cx, -0.005 + 0.045, 0.012)
+        bpy.ops.object.transform_apply(location=True)
+        cyl(0.014, 0.03, (cx, 0.03, 0.012), "Y", MATS["HeadLight"], verts=12)
+    # стъкло: леко изпъкнало
+    gl = [rrect(0, 0, W - 0.01, H - 0.01, 0.045, -0.008), rrect(0, 0, W - 0.02, H - 0.02, 0.04, -0.02)]
+    loft(gl, MATS["Glass"], subdiv=1, inset=0.0, name="hl_glass")
+    # LED лента по долния ръб, извита нагоре в края
+    tube([(-0.13, -0.006, -0.075), (0.0, -0.006, -0.08), (0.1, -0.006, -0.07), (0.13, -0.006, -0.035)], 0.007, MATS["DRL"])
+    box(0.105, 0.14, -0.01, 0.02, -0.015, 0.075, MATS["Amber"], bevel=0.01)
+
+
+def part_mirror():
+    """Огледало: аеродинамичен корпус (капка в напречно сечение), извити рамене,
+    широкоъгълно огледало отдолу. Началото е в центъра на задната (огледалната) страна."""
+    def drop(z, w, d):
+        pts = []
+        for k in range(16):
+            a = 2 * math.pi * k / 16
+            x = math.cos(a) * w / 2
+            y = math.sin(a) * d
+            if y > 0:
+                y *= 0.12               # задната страна е почти плоска (там е стъклото)
+            pts.append((x, -y - 0.005, z))
+        return pts
+    secs = [drop(-0.31, 0.12, 0.08), drop(-0.29, 0.19, 0.12), drop(-0.1, 0.205, 0.135), drop(0.15, 0.205, 0.135),
+            drop(0.29, 0.19, 0.12), drop(0.31, 0.12, 0.08)]
+    loft(secs, MATS["Paint"], subdiv=2, inset=0.0, name="mirror_house")
+    box(-0.088, 0.088, -0.006, 0.0, -0.265, 0.265, MATS["Plastic"])          # рамка около стъклото
+    # широкоъгълно огледало
+    secs2 = [drop(-0.6, 0.1, 0.07), drop(-0.58, 0.16, 0.1), drop(-0.4, 0.16, 0.1), drop(-0.38, 0.1, 0.07)]
+    loft(secs2, MATS["Paint"], subdiv=2, inset=0.0, name="mirror2")
+    box(-0.07, 0.07, -0.004, 0.003, -0.57, -0.41, MATS["Mirror"])
+    # рамене от вратата
+    for z0, z1 in ((0.28, 0.24), (-0.25, -0.2), (-0.5, -0.47)):
+        tube([(-0.33, -0.09, z0 - 0.02), (-0.2, -0.11, z0 + 0.02), (-0.08, -0.08, z1)], 0.017, MATS["Plastic"])
+    box(-0.36, -0.3, -0.13, -0.04, -0.3, 0.32, MATS["Plastic"], bevel=0.02)     # основа на вратата
+
+
+def part_bumper():
+    """Броня: извита, обгръща ъглите; въздухозаборник, табела, фарове за мъгла, стъпала.
+    Началото е в центъра на задната горна страна (там, където се допира до кабината)."""
+    def sec(x, yf, top=1.34):
+        prof = [(0.0, top), (yf + 0.05, top), (yf, top - 0.06), (yf - 0.012, top - 0.35), (yf + 0.0, top - 0.58),
+                (yf + 0.05, top - 0.72), (yf + 0.12, top - 0.78), (0.0, top - 0.78)]
+        return [(x, y, z - top) for (y, z) in prof]
+    xs = [-1.25, -1.2, -1.1, -0.8, -0.4, 0.0, 0.4, 0.8, 1.1, 1.2, 1.25]
+    secs = []
+    for x in xs:
+        t = abs(x) / 1.25
+        yf = -0.3 + 0.2 * max(0.0, (t - 0.75) / 0.25) ** 2      # отстрани завива назад
+        secs.append(sec(x, yf))
+    loft(secs, MATS["Plastic"], subdiv=2, inset=0.0, name="bumper")
+    # въздухозаборник с ламели
+    box(-0.78, 0.78, -0.33, -0.29, -0.32, -0.12, MATS["DarkMetal"], bevel=0.02)
+    for k in range(5):
+        box(-0.74, 0.74, -0.335, -0.32, -0.3 + k * 0.038, -0.288 + k * 0.038, MATS["Plastic"])
+    box(-0.26, 0.26, -0.33, -0.31, -0.6, -0.48, MATS["Plate"], bevel=0.008)       # табела
+    for s in (-1, 1):
+        # фар за мъгла в ниша
+        cyl(0.085, 0.03, (s * 0.95, -0.305, -0.56), "Y", MATS["DarkMetal"], verts=28)
+        lathe([(0.0, 0.0), (0.03, 0.006), (0.055, 0.02), (0.065, 0.03)], MATS["Chrome"], segs=24, name="fogrefl")
+        rot_apply(PARTS[-1], rz=-math.pi / 2)
+        PARTS[-1].location = (s * 0.95, -0.33, -0.56)
+        bpy.ops.object.transform_apply(location=True)
+        cyl(0.062, 0.01, (s * 0.95, -0.335, -0.56), "Y", MATS["HeadLight"], verts=24)
+        # стъпала в ъглите (рифелова ламарина)
+        for z in (-0.68, -0.36):
+            box(*sorted((s * 1.02, s * 1.22)), -0.27, -0.05, z, z + 0.035, MATS["Checker"], bevel=0.008)
+
+
+def part_visor():
+    """Сенник над предното стъкло: тънък, извит профил. Началото е в средата на предния ръб."""
+    xs = [-1.14, -1.1, -0.6, 0.0, 0.6, 1.1, 1.14]
+    secs = []
+    for x in xs:
+        drop = 0.02 * (abs(x) / 1.14) ** 2
+        prof = [(0.0, 0.0), (0.06, 0.03), (0.2, 0.05), (0.22, 0.02), (0.2, 0.025), (0.06, 0.008)]
+        secs.append([(x, y, z - drop) for (y, z) in prof])
+    loft(secs, MATS["Plastic"], subdiv=2, inset=0.0, name="visor")
+    for x in (-0.7, 0.7):
+        box(x - 0.03, x + 0.03, 0.12, 0.22, 0.03, 0.12, MATS["Plastic"], bevel=0.01)
+
+
+def part_grille_frame():
+    """Хромирана рамка на решетката: заоблен трапец от тръба. Началото е в центъра."""
+    pts = []
+    for (x, z) in ((-0.9, 0.38), (0.9, 0.38), (0.92, 0.33), (0.86, -0.36), (0.8, -0.4), (-0.8, -0.4), (-0.86, -0.36), (-0.92, 0.33), (-0.9, 0.38)):
+        pts.append((x, 0.0, z))
+    tube(pts, 0.022, MATS["Chrome"], sides=12)
+
+
+def build_library():
+    make_part("headlight", part_headlight)
+    make_part("mirror", part_mirror)
+    make_part("bumper", part_bumper)
+    make_part("visor", part_visor)
+    make_part("grille_frame", part_grille_frame)
+
+
 # ------------------------------------------------------------------ влекач
 # Габарити (съвпадат с физиката в truck.gd): колела x ±1.1, предна ос y=-2.5,
 # задни оси y=1.6 и 2.9, радиус 0.55; седло y=2.2, горна част z=1.235.
@@ -483,6 +664,7 @@ def build_tractor():
     PL, CH, DM = MATS["Plastic"], MATS["Chrome"], MATS["DarkMetal"]
     cab = build_cab()
     RZ = roof_z(cab, -3.0)
+    build_library()
     # странични удължители зад кабината и бели декоративни панели
     for s in (-1, 1):
         x0, x1 = sorted((s * 1.14, s * 1.19))
@@ -497,7 +679,7 @@ def build_tractor():
     on_front(-1.1, -1.03, 2.2, 3.12, 0.04, 0.006, PL, name="wsframe")
     on_front(1.03, 1.1, 2.2, 3.12, 0.04, 0.006, PL, name="wsframe")
     on_front(-1.03, 1.03, 2.26, 3.06, 0.02, 0.02, MATS["Glass"], bevel=0.02, name="windshield")
-    on_front(-1.14, 1.14, 3.08, 3.22, 0.22, 0.17, PL, bevel=0.03, name="visor", segs=3)
+    place("visor", (0, front_y(3.14) - 0.2, 3.14), rx=-FRONT_TILT)
     for x in (-0.5, 0.42):
         on_front(x - 0.45, x + 0.35, 2.29, 2.31, 0.02, 0.035, PL, name="wiper")
     # решетка: трапец от хоризонтални ламели + рамка
@@ -506,32 +688,16 @@ def build_tractor():
         z = 1.47 + i * 0.115
         w = 0.88 - i * 0.025
         on_front(-w, w, z, z + 0.055, 0.04, 0.05, CH if i in (0, 3, 5) else MATS["Alu"], bevel=0.015, name="slat")
-    on_front(-0.92, 0.92, 2.14, 2.19, 0.05, 0.04, CH, bevel=0.012, name="grille_top")
+    place("grille_frame", (0, front_y(1.78) - 0.035, 1.78), rx=-FRONT_TILT)
     on_front(-0.16, 0.16, 1.96, 2.1, 0.03, 0.065, CH, bevel=0.02, name="badge")
     on_front(-0.11, 0.11, 1.99, 2.07, 0.02, 0.08, PL, name="badge_in")
-    # фарове: корпус, рефлектори, LED дневни светлини, мигач
+    # фарове (част от библиотеката)
     for s in (-1, 1):
-        x0, x1 = sorted((s * 0.93, s * 1.2))
-        on_front(x0, x1, 1.36, 1.68, 0.06, 0.03, PL, bevel=0.03, name="lamp_house")
-        for k in (0.0, 0.11):
-            cx = s * (1.0 + k)
-            on_front(cx - 0.045, cx + 0.045, 1.45, 1.58, 0.03, 0.07, MATS["HeadLight"], bevel=0.02, name="lens")
-        on_front(*sorted((s * 0.95, s * 1.18)), 1.62, 1.65, 0.02, 0.07, MATS["DRL"], name="drl")
-        on_front(*sorted((s * 1.13, s * 1.19)), 1.4, 1.6, 0.02, 0.07, MATS["Amber"], name="ind")
+        place("headlight", (s * 1.06, front_y(1.52) - 0.028, 1.52), rx=-FRONT_TILT, mirror=(s < 0))
         # тъмни ъглови панели (A-колони) към страничните стъкла
         on_front(*sorted((s * 1.1, s * 1.19)), 2.2, 3.1, 0.03, 0.005, PL, name="apillar")
-    # броня, стъпала в ъглите, фарове за мъгла, табела, въздухозаборник
-    box(-1.24, 1.24, -3.79, -3.5, 0.62, 1.33, PL, bevel=0.06, segs=3)
-    box(-0.8, 0.8, -3.81, -3.77, 0.98, 1.2, DM, bevel=0.01)
-    for i in range(4):
-        box(-0.76, 0.76, -3.83, -3.8, 1.0 + i * 0.05, 1.02 + i * 0.05, PL)
-    box(-0.27, 0.27, -3.82, -3.79, 0.72, 0.84, MATS["Plate"], bevel=0.005)
-    box(-1.0, 1.0, -3.84, -3.6, 0.55, 0.64, PL, bevel=0.03)
-    for s in (-1, 1):
-        cyl(0.065, 0.04, (s * 0.98, -3.8, 0.8), "Y", MATS["HeadLight"], verts=20)
-        cyl(0.08, 0.035, (s * 0.98, -3.79, 0.8), "Y", CH, verts=20)
-        for z in (0.68, 1.0):
-            box(*sorted((s * 1.05, s * 1.24)), -3.86, -3.6, z, z + 0.04, MATS["Checker"], bevel=0.01)
+    # броня (част от библиотеката)
+    place("bumper", (0, -3.5, 1.34))
     # --- отстрани: стъкла на вратите, рамки, процепи, дръжки, огледала
     for s in (-1, 1):
         x0, x1 = sorted((s * 1.19, s * 1.232))
@@ -548,15 +714,9 @@ def build_tractor():
         box(sx0, sx1, -3.5, -2.41, 1.32, 1.34, PL)
         hx0, hx1 = sorted((s * 1.225, s * 1.26))
         box(hx0, hx1, -2.68, -2.5, 1.98, 2.03, CH, bevel=0.01)
-        # огледала: рамо, основно, широкоъгълно, бордюрно
-        ax0, ax1 = sorted((s * 1.2, s * 1.52))
-        box(ax0, ax1, -3.47, -3.43, 2.95, 2.99, PL, bevel=0.008)
-        box(ax0, ax1, -3.47, -3.43, 2.3, 2.34, PL, bevel=0.008)
-        mx0, mx1 = sorted((s * 1.45, s * 1.64))
-        box(mx0, mx1, -3.52, -3.38, 2.42, 2.98, P, bevel=0.05, segs=3)
-        MIRRORS.append(("MirrorL" if s > 0 else "MirrorR", s * 1.545, -3.372, 2.7, 0.15, 0.48))
-        box(mx0, mx1, -3.52, -3.38, 2.1, 2.38, P, bevel=0.04, segs=3)
-        box(*sorted((s * 1.47, s * 1.62)), -3.38, -3.37, 2.13, 2.35, MATS["Mirror"])
+        # огледало (част от библиотеката); стъклото с картина отзад е отделно (MIRRORS)
+        place("mirror", (s * 1.58, -3.376, 2.72), mirror=(s < 0))
+        MIRRORS.append(("MirrorL" if s > 0 else "MirrorR", s * 1.58, -3.372, 2.72, 0.17, 0.52))
         # предни калници, калобран и стъпала
         arc(*sorted((s * 0.92, s * 1.235)), -2.5, 0.55, 0.62, 0.69, math.radians(-10), math.radians(190), PL, segs=20)
         box(*sorted((s * 0.92, s * 1.22)), -1.88, -1.84, 0.3, 0.95, MATS["Rubber"])
@@ -607,7 +767,7 @@ def build_tractor():
         # облицовка на предните колони (до стъклото)
         b = box(*sorted((s * 1.04, s * 1.13)), -3.52, -3.38, 2.2, 3.12, IN, bevel=0.02)
     # таван над стъклото, таванна конзола с отделения, тахограф и лампи
-    box(-1.0, 1.0, -3.45, -3.05, 3.1, 3.6, LI)
+    box(-1.0, 1.0, -3.32, -3.05, 3.1, 3.48, LI)
     box(-1.0, 1.0, -3.1, -2.85, 3.48, 3.7, TR, bevel=0.05, segs=3)
     for x in (-0.74, -0.25, 0.25, 0.74):
         box(x - 0.22, x + 0.22, -2.86, -2.84, 3.51, 3.67, IN, bevel=0.01)
@@ -833,6 +993,7 @@ def build_tractor():
     wheel("WheelFront", 0.32, dish=0.1)
     wheel("WheelRear", 0.28, dual=True, dish=0.06)
     export(os.path.join(OUT, "tractor.glb"), names)
+    export_library()
 
 # ------------------------------------------------------------------ полуремарке
 # Физиката в trailer.gd: шворц на y=-5.0 (напред) и z=1.235, дъно на рамата z=1.24,

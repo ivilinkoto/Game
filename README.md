@@ -79,6 +79,8 @@ GPS точките (индустрии, бензиностанции, депа) 
 | `godot/tools/build_world.gd` | Изгражда картата по `game_data.gd`: терен, магистрала, градове, бази, гори, табели |
 | `godot/tools/make_textures.py` | Процедурни текстури (трева, асфалт, фасади…) |
 | `godot/scripts/daynight.gd`, `minimap.gd` | Ден и нощ (30 мин денонощие), миникарта |
+| `godot/models/parts/` | Библиотека от части (фар, огледало, броня, сенник, рамка на решетката) – от тях се сглобяват камионите |
+| `godot/assets/` | PBR текстури и HDRI небе (Poly Haven, ambientCG – CC0); `tools/fetch_assets.py` ги изтегля |
 | `godot/models/` | 3D модели (влекач, полуремарке), генерирани от `models/src/build_models.py` в Blender |
 | `godot/branding/` | Иконка, лого, фон и екран при пускане (оригиналите от Scenario са в `source/`, `build_branding.py` ги подготвя) |
 | `scripts/install-game-server.sh` | Сървърът на играта на VPS-а като услуга `cargogame` |
