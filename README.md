@@ -73,7 +73,7 @@ GPS точките (индустрии, бензиностанции, депа) 
 | `godot/scripts/truck.gd`, `trailer.gd` | Влекач и полуремарке (физика) |
 | `godot/scripts/net.gd` | Мултиплейър (ENet, UDP порт 7780): играчи, позиции, чат |
 | `godot/scripts/remote_player.gd` | Чуждите камиони в мултиплейъра |
-| `godot/branding/` | Иконка, лого, екран при пускане (`build_branding.py` ги генерира) |
+| `godot/branding/` | Иконка, лого, фон и екран при пускане (оригиналите от Scenario са в `source/`, `build_branding.py` ги подготвя) |
 | `scripts/install-game-server.sh` | Сървърът на играта на VPS-а като услуга `cargogame` |
 
 APK-то за Android се прави автоматично в GitHub Actions (Artifacts → `cargostate-apk`).

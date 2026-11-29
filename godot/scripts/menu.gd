@@ -24,7 +24,7 @@ func _style(color: Color, radius := 12) -> StyleBoxFlat:
 func _edit(placeholder: String) -> LineEdit:
 	var e := LineEdit.new()
 	e.placeholder_text = placeholder
-	e.custom_minimum_size = Vector2(520, 64)
+	e.custom_minimum_size = Vector2(500, 64)
 	e.add_theme_font_size_override("font_size", 28)
 	e.add_theme_stylebox_override("normal", _style(Color(1, 1, 1, 0.08)))
 	e.add_theme_stylebox_override("focus", _style(Color(1, 1, 1, 0.14)))
@@ -35,7 +35,7 @@ func _edit(placeholder: String) -> LineEdit:
 func _button(text: String, color: Color) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(250, 72)
+	b.custom_minimum_size = Vector2(240, 72)
 	b.add_theme_font_size_override("font_size", 26)
 	b.add_theme_stylebox_override("normal", _style(color))
 	b.add_theme_stylebox_override("hover", _style(color.lightened(0.15)))
@@ -47,29 +47,43 @@ func _button(text: String, color: Color) -> Button:
 
 func _ready() -> void:
 	layer = 20
-	var bg := ColorRect.new()
-	bg.color = Color(0.047, 0.075, 0.114, 0.88)
+	var bg := TextureRect.new()
+	bg.texture = load("res://branding/background.png")
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
+	var shade := ColorRect.new()
+	shade.color = Color(0.03, 0.05, 0.09, 0.55)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(shade)
 
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 16)
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	center.add_child(box)
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 48)
+	center.add_child(cols)
 
 	var logo := TextureRect.new()
 	logo.texture = load("res://branding/logo.png")
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	logo.custom_minimum_size = Vector2(760, 162)
-	box.add_child(logo)
+	logo.custom_minimum_size = Vector2(440, 344)
+	cols.add_child(logo)
 
-	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(0, 8)
-	box.add_child(spacer)
+	var panel := PanelContainer.new()
+	var ps := _style(Color(0.05, 0.08, 0.13, 0.82), 18)
+	ps.content_margin_left = 28
+	ps.content_margin_right = 28
+	ps.content_margin_top = 28
+	ps.content_margin_bottom = 24
+	panel.add_theme_stylebox_override("panel", ps)
+	panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cols.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 16)
+	panel.add_child(box)
 
 	name_edit = _edit("Твоето име")
 	name_edit.max_length = 20

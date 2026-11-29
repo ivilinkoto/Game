@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://chbroburgtcrv"
-path="res://.godot/imported/icon_mark.svg-5a47c0b91f5e328b12142e8dd65244c6.ctex"
+uid="uid://b6dj3qqjgw1mn"
+path="res://.godot/imported/background.png-f2a128b7312f0d9e48ca62601c277097.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://branding/icon_mark.svg"
-dest_files=["res://.godot/imported/icon_mark.svg-5a47c0b91f5e328b12142e8dd65244c6.ctex"]
+source_file="res://branding/background.png"
+dest_files=["res://.godot/imported/background.png-f2a128b7312f0d9e48ca62601c277097.ctex"]
 
 [params]
 
@@ -32,6 +32,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false
