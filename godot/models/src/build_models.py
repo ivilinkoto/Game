@@ -564,12 +564,86 @@ def part_grille_frame():
     tube(pts, 0.022, MATS["Chrome"], sides=12)
 
 
+def part_front_fender():
+    """Преден калник: арка с извит профил и ръб, който обгръща колелото; калобран отзад.
+    Началото е в центъра на колелото, външният ръб на калника е при x = 0."""
+    R = 0.6
+    secs = []
+    for k in range(25):
+        a = math.radians(-12 + 204 * k / 24)        # от отпред-долу, през горе, до отзад-долу
+        ca, sa = math.cos(a), math.sin(a)
+        prof = [(-0.3, 0.0), (-0.02, 0.0), (0.0, 0.015), (0.012, 0.055), (0.0, 0.1), (-0.04, 0.11), (-0.3, 0.1)]
+        secs.append([(x, -ca * (R + dr), sa * (R + dr)) for (x, dr) in prof])
+    loft(secs, MATS["Plastic"], subdiv=1, inset=0.0, name="fender")
+    # калобран с релефни ребра
+    box(-0.3, 0.0, 0.62, 0.64, -0.55, 0.05, MATS["Rubber"], bevel=0.008)
+    for k in range(6):
+        box(-0.28, -0.02, 0.638, 0.648, -0.5 + k * 0.09, -0.47 + k * 0.09, MATS["Rubber"])
+
+
+def part_steps():
+    """Стъпала под вратата: заоблена кутия, две стъпала от рифелова ламарина с хромиран ръб,
+    вертикална дръжка. Началото е в предния горен външен ъгъл (x = 0 е външната страна)."""
+    L, H = 0.44, 0.78
+    secs = []
+    for y in (0.0, 0.02, L - 0.02, L):
+        inset = 0.015 if y in (0.0, L) else 0.0
+        secs.append([(x, y, z) for (x, z) in [(-0.25, -H), (-0.03 - inset, -H), (-inset, -H + 0.04), (-inset, -0.03),
+                                              (-0.03 - inset, 0.0), (-0.25, 0.0)]])
+    loft(secs, MATS["Plastic"], subdiv=1, inset=0.0, name="stepbox")
+    for z in (-0.68, -0.36):
+        box(-0.24, 0.0, 0.04, L - 0.04, z - 0.06, z, MATS["DarkMetal"])            # ниша
+        box(-0.235, -0.01, 0.05, L - 0.05, z - 0.065, z - 0.04, MATS["Checker"])    # стъпало
+        box(-0.02, 0.008, 0.04, L - 0.04, z - 0.042, z - 0.03, MATS["Chrome"])      # ръб
+    tube([(0.02, L - 0.03, -0.2), (0.05, L - 0.03, -0.1), (0.05, L - 0.03, 0.45), (0.02, L - 0.03, 0.55)], 0.016, MATS["Chrome"])
+
+
+def part_fuel_tank():
+    """Резервоар в D-форма (плоската страна към рамата), алуминий, два колана, капачка и стъпало.
+    Началото е в центъра; дължина по Y 1.5 м."""
+    def d_sec(y, s=1.0):
+        pts = []
+        for k in range(13):
+            a = math.radians(-90 + 180 * k / 12)
+            pts.append((0.06 + math.cos(a) * 0.3 * s, y, math.sin(a) * 0.32 * s))
+        pts.append((-0.12, y, 0.3 * s))
+        pts.append((-0.12, y, -0.3 * s))
+        return pts
+    secs = [d_sec(-0.75, 0.94), d_sec(-0.73, 1.0), d_sec(0.73, 1.0), d_sec(0.75, 0.94)]
+    loft(secs, MATS["Alu"], subdiv=1, inset=0.0, name="tank")
+    for y in (-0.45, 0.45):
+        secs = [[(x * 1.03, y + dy, z * 1.03) for (x, _, z) in d_sec(0)] for dy in (-0.035, 0.035)]
+        loft(secs, MATS["Plastic"], subdiv=1, inset=0.0, name="strap")
+        box(-0.2, -0.12, y - 0.03, y + 0.03, -0.38, 0.38, MATS["DarkMetal"])
+    cyl(0.055, 0.04, (0.1, -0.15, 0.33), "Z", MATS["Chrome"], verts=20)
+    cyl(0.04, 0.02, (0.1, -0.15, 0.355), "Z", MATS["DarkMetal"], verts=16)
+    box(0.0, 0.34, -0.25, 0.25, 0.322, 0.34, MATS["Checker"])                    # стъпало отгоре
+
+
+def part_tail_light():
+    """Задна светлинна група: корпус с 4 секции (габарит, мигач, стоп, заден ход) и катафот.
+    Началото е в центъра на гърба (+Y е назад)."""
+    W, H = 0.5, 0.17
+    secs = [rrect(0, 0, W, H, 0.03, -0.05), rrect(0, 0, W, H, 0.03, 0.0), rrect(0, 0, W - 0.006, H - 0.006, 0.028, 0.006)]
+    for s in secs:
+        s.reverse()
+    loft(secs, MATS["Plastic"], subdiv=1, inset=0.0, name="tl_house")
+    xs = [(-0.23, -0.13, "TailLight"), (-0.12, -0.02, "TailLight"), (-0.01, 0.09, "Amber"), (0.1, 0.22, "HeadLight")]
+    for (x0, x1, m) in xs:
+        box(x0, x1, 0.004, 0.012, -0.065, 0.065, MATS[m], bevel=0.006)
+    cyl(0.03, 0.01, (0.17, 0.014, -0.11), "Y", MATS["Reflex"], verts=16)
+
+
 def build_library():
     make_part("headlight", part_headlight)
     make_part("mirror", part_mirror)
     make_part("bumper", part_bumper)
     make_part("visor", part_visor)
     make_part("grille_frame", part_grille_frame)
+    make_part("front_fender", part_front_fender)
+    make_part("steps", part_steps)
+    make_part("fuel_tank", part_fuel_tank)
+    make_part("tail_light", part_tail_light)
 
 
 # ------------------------------------------------------------------ влекач
@@ -718,11 +792,8 @@ def build_tractor():
         place("mirror", (s * 1.58, -3.376, 2.72), mirror=(s < 0))
         MIRRORS.append(("MirrorL" if s > 0 else "MirrorR", s * 1.58, -3.372, 2.72, 0.17, 0.52))
         # предни калници, калобран и стъпала
-        arc(*sorted((s * 0.92, s * 1.235)), -2.5, 0.55, 0.62, 0.69, math.radians(-10), math.radians(190), PL, segs=20)
-        box(*sorted((s * 0.92, s * 1.22)), -1.88, -1.84, 0.3, 0.95, MATS["Rubber"])
-        for z in (0.62, 0.92):
-            box(*sorted((s * 0.98, s * 1.2)), -1.85, -1.42, z, z + 0.045, MATS["Checker"], bevel=0.008)
-        box(*sorted((s * 1.15, s * 1.2)), -1.85, -1.42, 0.55, 1.3, PL, bevel=0.01)
+        place("front_fender", (s * 1.235, -2.5, 0.55), mirror=(s < 0))
+        place("steps", (s * 1.21, -1.86, 1.32), mirror=(s < 0))
         # габаритни светлини отстрани
         box(*sorted((s * 1.236, s * 1.25)), -3.5, -3.42, 1.45, 1.52, MATS["Amber"])
     # покрив: светлини, антени, клаксони
@@ -918,17 +989,7 @@ def build_tractor():
     tube([(0, -1.4, 0.7), (0, 1.3, 0.62)], 0.045, DM)                                     # кардан
     tube([(0, 1.9, 0.62), (0, 2.75, 0.6)], 0.04, DM)
     # дясно: резервоар с колани и капачка; AdBlue
-    lathe([(0.0, -0.75), (0.25, -0.75), (0.32, -0.7), (0.33, -0.6), (0.33, 0.6), (0.32, 0.7), (0.25, 0.75),
-           (0.0, 0.75)], CH, segs=32, name="tank")
-    rot_apply(PARTS[-1], rz=math.pi / 2)
-    PARTS[-1].location = (0.92, -0.45, 0.78)
-    bpy.ops.object.transform_apply(location=True)
-    for y in (-0.95, 0.05):
-        lathe([(0.335, -0.03), (0.345, 0.0), (0.335, 0.03)], PL, segs=32, loc=(0, 0, 0), name="strap")
-        rot_apply(PARTS[-1], rz=math.pi / 2)
-        PARTS[-1].location = (0.92, y, 0.78)
-        bpy.ops.object.transform_apply(location=True)
-    cyl(0.06, 0.05, (0.92, -0.6, 1.12), "Z", MATS["DarkMetal"], verts=16)
+    place("fuel_tank", (0.86, -0.45, 0.78))
     box(0.7, 1.12, 0.4, 0.75, 0.55, 0.98, MATS["PaintWhite"], bevel=0.05)
     cyl(0.045, 0.04, (0.95, 0.58, 1.0), "Z", MATS["Blue"], verts=12)
     # ляво: акумулатори, ауспух (шумозаглушител), въздушни балони
@@ -964,12 +1025,7 @@ def build_tractor():
         tube([(s * 0.48, 2.25, 1.0), (s * 1.0, 2.25, 1.17)], 0.025, DM)
     box(-1.2, 1.2, 3.5, 3.62, 0.72, 0.95, DM, bevel=0.01)
     for s in (-1, 1):
-        x0, x1 = sorted((s * 0.62, s * 1.16))
-        box(x0, x1, 3.6, 3.64, 0.74, 0.93, PL, bevel=0.01)
-        box(*sorted((s * 0.98, s * 1.13)), 3.64, 3.67, 0.77, 0.9, MATS["TailLight"], bevel=0.008)
-        box(*sorted((s * 0.84, s * 0.96)), 3.64, 3.67, 0.77, 0.9, MATS["Amber"], bevel=0.008)
-        box(*sorted((s * 0.66, s * 0.82)), 3.64, 3.67, 0.77, 0.9, MATS["HeadLight"], bevel=0.008)
-        cyl(0.04, 0.02, (s * 1.0, 3.66, 0.67), "Y", MATS["Reflex"], verts=16)
+        place("tail_light", (s * 0.9, 3.62, 0.835), mirror=(s < 0))
     box(-0.27, 0.27, 3.6, 3.63, 0.53, 0.68, MATS["Plate"])
     join("Body", PARTS)
 

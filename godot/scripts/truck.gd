@@ -97,7 +97,13 @@ func _build_body() -> void:
 	chrome.metallic = 1.0
 	chrome.roughness = 0.06
 	chrome.albedo_color = Color(0.95, 0.95, 0.97)
-	Pbr.apply(own_material(body, "Alu"), "metal", 0.6, Color(1.2, 1.2, 1.22))
+	# полиран/четкан алуминий: светъл, метален, леко матов
+	var alu := own_material(body, "Alu")
+	Pbr.apply(alu, "metal", 0.6, Color(2.1, 2.1, 2.15))
+	alu.metallic_texture = null
+	alu.metallic = 0.9
+	alu.roughness_texture = null
+	alu.roughness = 0.32
 	Pbr.apply(own_material(body, "DarkMetal"), "metal", 0.8, Color(0.28, 0.28, 0.3))
 	Pbr.apply(own_material(body, "Checker"), "diamond_plate", 0.4, Color(0.95, 1.0, 1.1))
 	own_material(body, "Checker").albedo_texture = null
