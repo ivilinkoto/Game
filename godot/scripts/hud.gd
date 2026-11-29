@@ -33,6 +33,9 @@ var chat_log: VBoxContainer
 var chat_input: LineEdit
 var chat_lines: Array = []       # [Control, време на изчезване]
 var minimap_slot := Vector2(20, 132)
+var players_panel: PanelContainer
+var players_box: VBoxContainer
+var players_title: Label
 
 
 func _style(color: Color, radius := 14, border := Color(1, 1, 1, 0.08), margin := 12) -> StyleBoxFlat:
@@ -76,6 +79,7 @@ func _ready() -> void:
 	_build_speedo()
 	_build_toast()
 	_build_chat()
+	_build_players()
 
 
 # ---------------------------------------------------------------- профил
@@ -379,3 +383,98 @@ func _process(delta: float) -> void:
 		toast_time -= delta
 		if toast_time <= 0.0:
 			create_tween().tween_property(toast_box, "modulate:a", 0.0, 0.35)
+
+
+# ---------------------------------------------------------------- играчи онлайн
+
+const RANKS := ["Шофьор", "Модератор", "Администратор", "Старши админ", "Главен админ", "Основател"]
+
+
+func _build_players() -> void:
+	players_panel = _ignore(PanelContainer.new())
+	players_panel.add_theme_stylebox_override("panel", _style(Color(0.05, 0.07, 0.1, 0.92), 18, ACCENT, 16))
+	players_panel.set_anchors_preset(Control.PRESET_CENTER)
+	players_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	players_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	players_panel.custom_minimum_size = Vector2(460, 0)
+	players_panel.visible = false
+	root.add_child(players_panel)
+	var col := _ignore(VBoxContainer.new())
+	col.add_theme_constant_override("separation", 10)
+	players_panel.add_child(col)
+	players_title = _label(24, ACCENT)
+	players_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(players_title)
+	var sep := _ignore(ColorRect.new())
+	sep.color = Color(1, 1, 1, 0.1)
+	sep.custom_minimum_size = Vector2(0, 1)
+	col.add_child(sep)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(0, 300)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col.add_child(scroll)
+	players_box = VBoxContainer.new()
+	players_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	players_box.add_theme_constant_override("separation", 6)
+	scroll.add_child(players_box)
+	var hint := _label(14, Color(0.7, 0.75, 0.82))
+	hint.text = "Затвори с бутона ИГРАЧИ или Tab"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(hint)
+
+
+func is_players_open() -> bool:
+	return players_panel.visible
+
+
+func toggle_players(list: Dictionary, my_id: int, online: bool) -> void:
+	players_panel.visible = not players_panel.visible
+	if players_panel.visible:
+		update_players(list, my_id, online)
+
+
+## list: id -> {"name", "color", "level"}
+func update_players(list: Dictionary, my_id: int, online: bool) -> void:
+	if not players_panel.visible:
+		return
+	for c in players_box.get_children():
+		c.queue_free()
+	if not online:
+		players_title.text = "Играеш сам"
+		var l := _label(18, Color(0.8, 0.84, 0.9))
+		l.text = "Влез онлайн от менюто, за да видиш другите шофьори."
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		players_box.add_child(l)
+		return
+	players_title.text = "Играчи онлайн: %d" % list.size()
+	var ids := list.keys()
+	ids.sort_custom(func(a, b): return int(list[a].get("level", 0)) > int(list[b].get("level", 0)) or (int(list[a].get("level", 0)) == int(list[b].get("level", 0)) and String(list[a]["name"]) < String(list[b]["name"])))
+	for id in ids:
+		var p: Dictionary = list[id]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		var dot := ColorRect.new()
+		dot.color = p.get("color", Color.WHITE)
+		dot.custom_minimum_size = Vector2(14, 14)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(dot)
+		var name_l := _label(20, Color.WHITE if id != my_id else ACCENT)
+		name_l.text = String(p["name"]) + ("  (ти)" if id == my_id else "")
+		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(name_l)
+		var lvl := int(p.get("level", 0))
+		var chip := PanelContainer.new()
+		var cs := _style(Color(0.25, 0.3, 0.36), 8, Color(1, 1, 1, 0.0), 2)
+		cs.shadow_size = 0
+		if lvl >= 5:
+			cs.bg_color = Color(0.85, 0.62, 0.12)
+		elif lvl >= 2:
+			cs.bg_color = Color(0.75, 0.2, 0.2)
+		elif lvl >= 1:
+			cs.bg_color = Color(0.2, 0.45, 0.8)
+		chip.add_theme_stylebox_override("panel", cs)
+		var rl := _label(14, Color.WHITE, false)
+		rl.text = RANKS[clampi(lvl, 0, RANKS.size() - 1)]
+		chip.add_child(rl)
+		row.add_child(chip)
+		players_box.add_child(row)

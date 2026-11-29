@@ -335,14 +335,15 @@ func _start_session(id: int, key: String) -> void:
 	sessions[id] = key
 	var acc: Dictionary = accounts.accounts[key]
 	var color := Color.from_hsv(randf(), 0.75, 0.85)
+	var lvl := int(acc.get("admin", 0))
 	for pid in players:
-		player_joined.rpc_id(id, pid, players[pid]["name"], players[pid]["color"])
-	players[id] = {"name": acc["name"], "color": color}
+		player_joined.rpc_id(id, pid, players[pid]["name"], players[pid]["color"], players[pid]["level"])
+	players[id] = {"name": acc["name"], "color": color, "level": lvl}
 	auth_ok.rpc_id(id, _profile(id))
 	offers_update.rpc_id(id, _offer_list())
 	set_time.rpc_id(id, time_offset)
 	for pid in sessions:
-		player_joined.rpc_id(pid, id, acc["name"], color)
+		player_joined.rpc_id(pid, id, acc["name"], color, lvl)
 	_chat_all("", "%s влезе в играта" % acc["name"])
 	_log("%s (%d) влезе, онлайн: %d" % [acc["name"], id, players.size()])
 
@@ -363,8 +364,8 @@ func auth_failed(text: String) -> void:
 # ================================================================ RPC: играчи и чат
 
 @rpc("authority", "reliable")
-func player_joined(id: int, nick: String, color: Color) -> void:
-	players[id] = {"name": nick, "color": color}
+func player_joined(id: int, nick: String, color: Color, level := 0) -> void:
+	players[id] = {"name": nick, "color": color, "level": level}
 	if id == multiplayer.get_unique_id():
 		if game != null:
 			game.truck.set_paint(color)
@@ -583,6 +584,9 @@ func _command(id: int, text: String) -> void:
 			for pid in sessions:
 				if sessions[pid] == target:
 					profile_push.rpc_id(pid, _profile(pid))
+					players[pid]["level"] = new_lvl
+					for other in sessions:
+						player_level.rpc_id(other, pid, new_lvl)
 		_:
 			_say(id, "Непозната команда. Напиши /help")
 
@@ -595,3 +599,10 @@ func set_time(offset: float) -> void:
 @rpc("authority", "reliable")
 func profile_push(profile: Dictionary) -> void:
 	profile_changed.emit(profile)
+
+
+@rpc("authority", "reliable")
+func player_level(id: int, level: int) -> void:
+	if players.has(id):
+		players[id]["level"] = level
+		players_changed.emit(players.size())

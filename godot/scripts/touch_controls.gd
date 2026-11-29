@@ -15,10 +15,11 @@ func _ready() -> void:
 	_make("gas", "accelerate", "ГАЗ", _pedal_tex(112, 190, Color(0.2, 0.75, 0.35)), 24)
 	_make("brake", "brake", "СТОП", _pedal_tex(150, 120, Color(0.85, 0.25, 0.22)), 24)
 	_make("hand", "handbrake", "P", _round_tex(36, glass, Color(1, 0.45, 0.4, 0.8)), 20)
-	_make("camera", "camera", "КАМЕРА", _round_tex(40, glass, Color(1, 1, 1, 0.45)), 13)
-	_make("lights", "lights", "ФАРОВЕ", _round_tex(40, glass, Color(1, 1, 1, 0.45)), 13)
-	_make("reset", "reset_truck", "ИЗПРАВИ", _round_tex(40, glass, Color(1, 1, 1, 0.45)), 13)
-	_make("chat", "chat", "ЧАТ", _round_tex(40, glass, Color(1, 1, 1, 0.45)), 14)
+	_make("camera", "camera", "КАМЕРА", _round_tex(36, glass, Color(1, 1, 1, 0.45)), 13)
+	_make("lights", "lights", "ФАРОВЕ", _round_tex(36, glass, Color(1, 1, 1, 0.45)), 13)
+	_make("reset", "reset_truck", "ИЗПРАВИ", _round_tex(36, glass, Color(1, 1, 1, 0.45)), 13)
+	_make("chat", "chat", "ЧАТ", _round_tex(36, glass, Color(1, 1, 1, 0.45)), 14)
+	_make("players", "players", "ИГРАЧИ", _round_tex(36, glass, Color(1, 1, 1, 0.45)), 13)
 	_make("interact", "interact", "ТОВАР", _round_tex(58, Color(0.95, 0.66, 0.23, 0.85), Color(1, 1, 1, 0.9)), 20)
 	buttons["interact"].visible = false
 	labels["interact"].add_theme_color_override("font_color", Color(0.08, 0.08, 0.1))
@@ -107,10 +108,10 @@ func _layout() -> void:
 	buttons["gas"].position = Vector2(s.x - 112 - m, s.y - 190 - m)
 	buttons["brake"].position = Vector2(s.x - 112 - m - 170, s.y - 120 - m)
 	buttons["hand"].position = Vector2(s.x - 112 - m - 100, s.y - 120 - m - 92)
-	buttons["camera"].position = Vector2(s.x - 80 - m, 120)
-	buttons["lights"].position = Vector2(s.x - 80 - m, 208)
-	buttons["reset"].position = Vector2(s.x - 80 - m, 296)
-	buttons["chat"].position = Vector2(s.x - 80 - m, 384)
+	var y := 108.0
+	for id in ["camera", "lights", "reset", "chat", "players"]:
+		buttons[id].position = Vector2(s.x - 72 - m, y)
+		y += 80.0
 	buttons["interact"].position = Vector2(s.x / 2 - 58, s.y - 116 - m - 250)
 
 

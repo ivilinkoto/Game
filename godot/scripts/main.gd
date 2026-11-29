@@ -99,7 +99,9 @@ func _ready() -> void:
 	net.offers_changed.connect(_sync_offers)
 	net.job_answer.connect(_on_job_answer)
 	net.delivery_answer.connect(_on_delivery_answer)
-	net.players_changed.connect(func(n): hud.set_online(n))
+	net.players_changed.connect(func(n):
+		hud.set_online(n)
+		hud.update_players(net.players, multiplayer.get_unique_id() if net.online else 0, net.online))
 	net.time_changed.connect(func(off): daynight.time_offset = off)
 	net.chat_received.connect(func(n, t): hud.add_chat(n, t))
 	hud.chat_submitted.connect(_on_chat)
@@ -282,6 +284,7 @@ func _setup_input() -> void:
 	_add_key("reset_truck", [KEY_R])
 	_add_key("chat", [KEY_T])
 	_add_key("lights", [KEY_L])
+	_add_key("players", [KEY_TAB])
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -295,6 +298,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if net.online:
 			hud.open_chat()
 			get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("players"):
+		hud.toggle_players(net.players, multiplayer.get_unique_id() if net.online else 0, net.online)
 	elif event.is_action_pressed("lights"):
 		_toggle_lights()
 	elif event.is_action_pressed("camera"):
