@@ -28,6 +28,11 @@ var mirrors := []                 # [MeshInstance3D, локален център
 var mirror_views := false
 var mirror_cams := []
 var mirror_plain := []            # оригиналните материали на огледалата
+var needles := {}                 # име -> [възел, начално завъртане]
+var cluster_mat: StandardMaterial3D
+var nav_mat: StandardMaterial3D
+var cab_light: OmniLight3D
+var throttle := 0.0
 var controlled := true            # false: камионът не слуша клавиатурата/бутоните (меню, чат)
 var remote := false               # чужд камион в мултиплейъра: само се показва
 
@@ -100,6 +105,22 @@ func _build_body() -> void:
 		l.visible = false
 		add_child(l)
 		lamps.append(l)
+	_interior_materials(body)
+	_interior_materials(model.get_node("SteeringWheel"))
+	for nname in ["NeedleSpeed", "NeedleRPM"]:
+		if model.has_node(nname):
+			var nd: Node3D = model.get_node(nname)
+			model.remove_child(nd)
+			nd.position.y += BODY_Y
+			add_child(nd)
+			needles[nname] = [nd, nd.basis]
+	cab_light = OmniLight3D.new()
+	cab_light.position = Vector3(0.0, 2.95 + BODY_Y, 2.3)
+	cab_light.omni_range = 3.2
+	cab_light.light_energy = 0.5
+	cab_light.light_color = Color(1.0, 0.86, 0.68)
+	cab_light.visible = false
+	add_child(cab_light)
 	# волан: отделен възел, върти се с кормилото
 	steering_wheel = model.get_node("SteeringWheel")
 	model.remove_child(steering_wheel)
@@ -156,6 +177,72 @@ func forward_speed() -> float:
 
 func speed_kmh() -> float:
 	return absf(forward_speed()) * 3.6
+
+
+## Материалите на кабината: текстури (кожа, пластмаса, плат) и светещите уреди
+func _interior_materials(body: MeshInstance3D) -> void:
+	var tex := func(name: String, scale: float, mat_name: String, rough := 0.7, tint := Color(1.7, 1.7, 1.75)) -> void:
+		var m := own_material(body, mat_name)
+		m.albedo_texture = load("res://models/tex/%s.png" % name)
+		m.albedo_color = tint
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = false
+		m.uv1_scale = Vector3.ONE / scale
+		m.roughness = rough
+	tex.call("plastic", 0.35, "Interior", 0.75, Color(1.6, 1.6, 1.68))
+	tex.call("plastic", 0.35, "Trim", 0.6, Color(2.6, 2.55, 2.45))          # по-светла двуцветна облицовка
+	tex.call("fabric", 0.12, "Fabric", 0.95, Color(1.9, 1.95, 2.1))
+	tex.call("leather", 0.3, "Leather", 0.45, Color(2.0, 1.95, 1.9))
+	tex.call("liner", 0.5, "Liner", 0.95, Color(1.05, 1.05, 1.05))
+	tex.call("floor", 0.4, "Floor", 0.9, Color(1.4, 1.4, 1.4))
+	var screen := func(name: String, mat_name: String, glow: float) -> StandardMaterial3D:
+		var m := own_material(body, mat_name)
+		var t: Texture2D = load("res://models/tex/%s.png" % name) if name != "" else null
+		m.albedo_texture = t
+		m.albedo_color = Color.WHITE
+		m.emission_enabled = true
+		m.emission_texture = t
+		m.emission = Color.WHITE
+		m.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+		m.emission_energy_multiplier = glow
+		return m
+	var cm: StandardMaterial3D = screen.call("cluster", "ClusterTex", 0.35)
+	if body.name == "Body":
+		cluster_mat = cm
+	screen.call("switches", "SwitchTex", 0.1)
+	screen.call("wheel_buttons", "WheelBtnTex", 0.1)
+	screen.call("tacho", "TachoTex", 0.5)
+	var nm: StandardMaterial3D = screen.call("", "NavScreen", 1.0)
+	nm.albedo_color = Color(0.02, 0.04, 0.07)
+	if body.name == "Body":
+		nav_mat = nm
+
+
+## Стрелките на скоростомера и оборотомера
+func _update_needles(kmh: float) -> void:
+	if needles.is_empty():
+		return
+	var rpm := 600.0 + fmod(kmh, 22.0) / 22.0 * 1150.0 + throttle * 250.0
+	if kmh < 3.0:
+		rpm = 600.0 + throttle * 900.0
+	for nname in needles:
+		var t := clampf(kmh / 120.0, 0.0, 1.0) if nname == "NeedleSpeed" else clampf(rpm / 2500.0, 0.0, 1.0)
+		var nd: Node3D = needles[nname][0]
+		nd.basis = (needles[nname][1] as Basis) * Basis(Vector3(0, 0, -1), deg_to_rad(135.0 - 270.0 * t))
+
+
+## Изглед от кабината: картата на екрана, светлина нощем
+func set_cab_view(on: bool, night: float, nav_texture: Texture2D) -> void:
+	if nav_mat != null:
+		nav_mat.albedo_texture = nav_texture if on else null
+		nav_mat.emission_texture = nav_texture if on else null
+		nav_mat.albedo_color = Color.WHITE if on else Color(0.02, 0.04, 0.07)
+	if cluster_mat != null:
+		cluster_mat.emission_energy_multiplier = lerpf(0.35, 1.2, night)
+	if cab_light != null:
+		# лека „отразена“ светлина в кабината денем, по-силна нощем
+		cab_light.visible = on
+		cab_light.light_energy = lerpf(0.45, 0.8, night)
 
 
 func set_lights(on: bool) -> void:
@@ -221,6 +308,8 @@ func _physics_process(delta: float) -> void:
 	steering = steer_value
 	if steering_wheel != null:
 		steering_wheel.basis = steering_base * Basis(Vector3.UP, steer_value * 7.0)
+	throttle = gas
+	_update_needles(kmh)
 
 	brake_light_mat.emission_energy_multiplier = 3.0 if brake_force > 10.0 else 0.3
 

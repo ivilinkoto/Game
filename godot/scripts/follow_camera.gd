@@ -11,7 +11,7 @@ var dock_blend := 0.0
 var zoom := 1.0
 const MODES := [Vector2(13.0, 5.0), Vector2(20.0, 8.5), Vector2(7.5, 3.2)]  # разстояние, височина
 const CAB_MODE := 3                    # изглед от кабината (мястото на шофьора)
-const CAB_EYE := Vector3(0.55, 1.82, 2.35)
+const CAB_EYE := Vector3(0.55, 1.9, 2.3)
 
 # Свободна камера
 const RETURN_DELAY := 2.5      # секунди без пипане, след които камерата се връща (ако караш)

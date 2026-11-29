@@ -209,6 +209,25 @@ func _set_mode(online: bool) -> void:
 
 ## Слага камиона точно пред ремаркето с поръчка на дадена база (само дай назад)
 var flipped_time := 0.0
+var nav_vp: SubViewport
+var nav_map: Control
+
+
+## Мултимедийният екран в кабината показва жива карта
+func _make_nav_screen() -> void:
+	nav_vp = SubViewport.new()
+	nav_vp.size = Vector2i(320, 180)
+	nav_vp.transparent_bg = false
+	var bg := ColorRect.new()
+	bg.color = Color(0.03, 0.06, 0.1)
+	bg.size = Vector2(320, 180)
+	nav_vp.add_child(bg)
+	nav_map = preload("res://scripts/minimap.gd").new()
+	nav_map.size_px = 170.0
+	nav_map.truck = truck
+	nav_map.position = Vector2(75, 5)
+	nav_vp.add_child(nav_map)
+	add_child(nav_vp)
 
 ## Ако камионът се е обърнал (и стои), след 3 секунди се изправя сам
 func _auto_upright(delta: float) -> void:
@@ -616,7 +635,14 @@ func _process(delta: float) -> void:
 	touch.set_left_y(hud.minimap_slot.y + 248)
 	hud.chat_log.position.y = hud.minimap_slot.y + 330
 	_auto_upright(delta)
-	truck.set_mirror_views(cam.mode == cam.CAB_MODE)
+	var in_cab: bool = cam.mode == cam.CAB_MODE
+	truck.set_mirror_views(in_cab)
+	if in_cab and nav_vp == null:
+		_make_nav_screen()
+	if nav_vp != null:
+		nav_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if in_cab else SubViewport.UPDATE_DISABLED
+		nav_map.target = minimap.target
+	truck.set_cab_view(in_cab, daynight.night, nav_vp.get_texture() if nav_vp != null else null)
 	hud.set_indicators(truck.lights_on, Input.is_action_pressed("handbrake"), attached != null, truck.forward_speed() < -0.5)
 	if attached != null:
 		attached.brake = truck.brake

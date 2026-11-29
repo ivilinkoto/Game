@@ -61,6 +61,11 @@ def materials():
     mat("Liner", (0.55, 0.55, 0.53), 0.0, 0.95)
     mat("Fabric", (0.11, 0.12, 0.15), 0.0, 0.95)
     mat("Gauge", (0.92, 0.92, 0.9), 0.0, 0.3, emission=(0.9, 0.95, 1.0), strength=0.4)
+    mat("Leather", (0.1, 0.1, 0.11), 0.0, 0.55)
+    mat("Floor", (0.12, 0.12, 0.13), 0.0, 0.9)
+    mat("Needle", (1.0, 0.35, 0.1), 0.0, 0.3, emission=(1.0, 0.3, 0.05), strength=1.5)
+    for tname in ("ClusterTex", "NavScreen", "SwitchTex", "WheelBtnTex", "TachoTex"):
+        mat(tname, (1, 1, 1), 0.0, 0.4)
     mat("Screen", (0.05, 0.15, 0.3), 0.0, 0.1, emission=(0.2, 0.55, 1.0), strength=1.2)
     mat("Seat", (0.16, 0.15, 0.14), 0.0, 0.9)
     mat("Curtain", (0.22, 0.12, 0.08), 0.0, 0.95)
@@ -285,6 +290,36 @@ def helix(start, end, radius, coils, steps_per_coil=14):
         pts.append(tuple(p))
     return pts
 
+def tex_quad(mat_name, center, w, h, yaw=0.0, pitch=0.0, face="back", angle=0.0):
+    """Правоъгълник с UV (0..1) за текстура: уреди, екрани, бутони.
+    face="back": гледа към шофьора (+Y); "up": нагоре; "z": по +Z (за волана)."""
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new("UVMap")
+    hw, hh = w / 2, h / 2
+    if face == "back":
+        corners = [(hw, 0, -hh), (-hw, 0, -hh), (-hw, 0, hh), (hw, 0, hh)]     # от шофьора: +X е вляво
+    elif face == "up":
+        corners = [(hw, hh, 0), (-hw, hh, 0), (-hw, -hh, 0), (hw, -hh, 0)]
+    else:
+        corners = [(-hw, -hh, 0), (hw, -hh, 0), (hw, hh, 0), (-hw, hh, 0)]
+    uvs = [(0, 0), (1, 0), (1, 1), (0, 1)]
+    vs = [bm.verts.new(c) for c in corners]
+    f = bm.faces.new(vs)
+    for loop, t in zip(f.loops, uvs):
+        loop[uv].uv = t
+    ob = _obj("q_" + mat_name, bm)
+    ob.data.materials.append(MATS[mat_name])
+    if face != "up":
+        ob.rotation_euler = (pitch, 0, yaw)
+    ob.location = center
+    bpy.ops.object.select_all(action="DESELECT")
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.transform_apply(location=True, rotation=True)
+    PARTS.append(ob)
+    return ob
+
+
 def rot_apply(ob, rx=0.0, ry=0.0, rz=0.0, pivot=(0, 0, 0)):
     """Завърта готов обект около точка и прилага завъртането."""
     bpy.ops.object.select_all(action="DESELECT")
@@ -391,20 +426,29 @@ def build_cab():
     cutters = []
     zc = (2.28 + 3.06) / 2
     yc = front_y(zc)
-    c = _cutter(-1.03, 1.03, yc - 0.35, yc + 0.35, 2.28, 3.06)
+    c = _cutter(-1.03, 1.03, yc - 0.3, yc + 0.12, 2.28, 3.06)
     rot_apply(c, rx=-FRONT_TILT, pivot=(0, yc, zc))
     cutters.append(c)
     for s in (-1, 1):
-        cutters.append(_cutter(*sorted((s * 0.9, s * 1.5)), -3.4, -2.47, 2.26, 3.09))
+        cutters.append(_cutter(*sorted((s * 1.1, s * 1.5)), -3.4, -2.47, 2.26, 3.09))
     for c in cutters:
         mod = cab.modifiers.new("cut", "BOOLEAN")
         mod.operation = "DIFFERENCE"
         mod.object = c
         mod.solver = "EXACT"
+        mod.material_mode = "TRANSFER"
         bpy.context.view_layer.objects.active = cab
         bpy.ops.object.modifier_apply(modifier=mod.name)
     for c in cutters:
         bpy.data.objects.remove(c, do_unlink=True)
+    # дъната на „джобовете“ (успоредни на стъклата) се махат – остават само ръбовете на отворите
+    bm = bmesh.new()
+    bm.from_mesh(cab.data)
+    dead = [f for f in bm.faces if f.material_index == 1 and (abs(f.normal.y) > 0.85 or abs(f.normal.x) > 0.85)
+            and (f.calc_center_median().z > 2.2)]
+    bmesh.ops.delete(bm, geom=dead, context="FACES")
+    bm.to_mesh(cab.data)
+    bm.free()
     return cab
 
 
@@ -414,7 +458,9 @@ def _cutter(x0, x1, y0, y1, z0, z1):
     bmesh.ops.create_cube(bm, size=1.0)
     bmesh.ops.scale(bm, vec=(x1 - x0, y1 - y0, z1 - z0), verts=bm.verts)
     bmesh.ops.translate(bm, vec=((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), verts=bm.verts)
-    return _obj("cutter", bm)
+    ob = _obj("cutter", bm)
+    ob.data.materials.append(MATS["Interior"])      # ръбовете на отвора са тъмни, не с боята
+    return ob
 
 def roof_z(cab, y, x=0.0):
     """Височината на покрива на кабината (след заглаждането) около точка y."""
@@ -528,84 +574,169 @@ def build_tractor():
         rz = roof_z(cab, -1.6, s * 0.9)
         cyl(0.012, 0.55, (s * 0.9, -1.6, rz + 0.26), "Z", PL, verts=6)
         cyl(0.045, 0.35, (s * 0.35, -1.7, roof_z(cab, -1.7, s * 0.35) + 0.03), "Y", CH, verts=12, r2=0.07)
-    # --- интериор
-    IN, TR, LI, FA = MATS["Interior"], MATS["Trim"], MATS["Liner"], MATS["Fabric"]
-    # облицовка: под, таван, задна стена, страни (без прозорците)
-    box(-1.16, 1.16, -3.5, -1.3, 1.31, 1.35, IN)
+    # --- интериор (по-подробен): табло, уреди, конзола, волан, седалки, врати, таван
+    IN, TR, LI, FA, LE = MATS["Interior"], MATS["Trim"], MATS["Liner"], MATS["Fabric"], MATS["Leather"]
+    # под със стелки, таван, задна стена
+    box(-1.16, 1.16, -3.5, -1.3, 1.31, 1.35, MATS["Floor"])
     box(-1.12, 1.12, -3.35, -1.3, 3.8, 3.84, LI)
     box(-1.14, 1.14, -1.34, -1.3, 1.35, 3.84, TR)
     for s in (-1, 1):
-        x0, x1 = sorted((s * 1.12, s * 1.165))
-        box(x0, x1, -3.45, -1.3, 1.35, 2.24, TR)                  # под прозореца (вратата)
-        box(x0, x1, -3.45, -1.3, 3.1, 3.84, LI)                   # над прозореца
-        box(x0, x1, -2.46, -1.3, 2.2, 3.15, TR)                   # зад прозореца (спалнята)
-        box(x0, x1, -3.5, -3.4, 2.2, 3.15, IN)                    # предна колона
-        ax0, ax1 = sorted((s * 1.0, s * 1.12))
-        box(ax0, ax1, -3.15, -2.6, 1.95, 2.02, IN, bevel=0.015)   # подлакътник на вратата
-        box(*sorted((s * 1.1, s * 1.12)), -2.95, -2.85, 2.05, 2.1, MATS["Chrome"])
-        cyl(0.07, 0.01, (s * 1.115, -3.2, 1.62), "X", IN, verts=16)   # говорител
-    # таван над стъклото, таванна конзола, сенници
-    box(-1.12, 1.12, -3.52, -3.3, 3.1, 3.82, LI)
-    box(-1.0, 1.0, -3.3, -2.92, 3.56, 3.8, IN, bevel=0.03)
-    for i, x in enumerate((-0.6, -0.2, 0.2, 0.6)):
-        box(x - 0.14, x + 0.14, -2.93, -2.91, 3.6, 3.74, MATS["Screen"] if i == 1 else TR)
+        box(s * 0.55 - 0.3, s * 0.55 + 0.3, -3.25, -2.55, 1.35, 1.365, MATS["Rubber"], bevel=0.01)
+    # странична облицовка: врата (под прозореца), над прозореца, спалня
     for s in (-1, 1):
-        b = box(s * 0.55 - 0.32, s * 0.55 + 0.32, -3.36, -3.33, 2.96, 3.18, FA, bevel=0.01)
-        rot_apply(b, rx=0.5, pivot=(0, -3.35, 3.1))
-    # табло: основа, наклонен горен капак, бинокъл с часовници, конзола, екран
-    box(-1.12, 1.12, -3.48, -3.0, 1.35, 2.05, IN, bevel=0.04)
-    b = box(-1.12, 1.12, -3.48, -3.1, 2.03, 2.12, TR, bevel=0.02)
-    rot_apply(b, rx=-0.18, pivot=(0, -3.1, 2.08))
-    box(0.25, 0.85, -3.22, -3.02, 2.06, 2.28, IN, bevel=0.03)
-    for gx in (0.4, 0.7):
-        cyl(0.085, 0.02, (gx, -3.02, 2.15), "Y", MATS["Gauge"], verts=24)
-        cyl(0.095, 0.015, (gx, -3.015, 2.15), "Y", MATS["Chrome"], verts=24)
-    box(0.5, 0.6, -3.03, -3.02, 2.1, 2.2, MATS["Screen"])
-    box(-0.3, 0.12, -3.1, -3.0, 1.85, 2.1, MATS["Screen"], bevel=0.01)
-    box(-0.32, 0.14, -3.05, -2.75, 1.36, 1.85, IN, bevel=0.03)
-    for k in range(3):
-        for j in range(4):
-            box(-0.26 + j * 0.1, -0.2 + j * 0.1, -2.76, -2.74, 1.7 - k * 0.09, 1.76 - k * 0.09, TR)
-    for vx in (-0.95, -0.55, 0.95):
-        box(vx - 0.1, vx + 0.1, -3.02, -2.99, 1.92, 1.98, MATS["Plastic"])
-    # кормилна колона и скоростен лост
-    tube([(0.55, -3.0, 1.95), (0.55, -2.8, 2.07)], 0.05, IN)
-    tube([(0.14, -2.65, 1.36), (0.16, -2.6, 1.62)], 0.015, MATS["Chrome"])
-    cyl(0.04, 0.07, (0.16, -2.6, 1.65), "Z", IN, verts=12)
+        x0, x1 = sorted((s * 1.12, s * 1.165))
+        box(x0, x1, -3.52, -1.3, 1.35, 2.27, TR)
+        box(x0, x1, -3.52, -1.3, 3.08, 3.84, LI)
+        box(x0, x1, -2.46, -1.3, 2.2, 3.15, FA)
+        # подлакътник, дръжка, бутони за стъклата, високоговорител, джоб
+        ax0, ax1 = sorted((s * 0.98, s * 1.125))
+        box(ax0, ax1, -3.2, -2.55, 1.92, 2.02, LE, bevel=0.03, segs=3)
+        box(*sorted((s * 1.02, s * 1.125)), -3.15, -2.6, 1.84, 1.92, IN, bevel=0.02)
+        box(*sorted((s * 1.06, s * 1.12)), -2.9, -2.72, 2.06, 2.12, MATS["Chrome"], bevel=0.01)
+        tex_quad("SwitchTex", (s * 1.0, -2.85, 2.025), 0.12, 0.07, yaw=0, pitch=-math.pi / 2, face="up")
+        cyl(0.085, 0.015, (s * 1.115, -3.25, 1.6), "X", MATS["Chrome"], verts=24)
+        cyl(0.075, 0.02, (s * 1.115, -3.25, 1.6), "X", IN, verts=24)
+        for k in range(5):
+            cyl(0.012, 0.025, (s * 1.11, -3.25 + (k - 2) * 0.03, 1.6), "X", MATS["Plastic"], verts=6)
+        box(*sorted((s * 1.08, s * 1.125)), -3.3, -2.7, 1.45, 1.58, IN, bevel=0.02)
+        box(*sorted((s * 0.98, s * 1.2)), -3.62, -3.44, 1.35, 2.32, IN)          # ъгълът до таблото
+        # облицовка на предните колони (до стъклото)
+        b = box(*sorted((s * 1.04, s * 1.13)), -3.52, -3.38, 2.2, 3.12, IN, bevel=0.02)
+    # таван над стъклото, таванна конзола с отделения, тахограф и лампи
+    box(-1.12, 1.12, -3.52, -3.28, 3.1, 3.82, LI)
+    box(-1.05, 1.05, -3.3, -2.85, 3.52, 3.8, TR, bevel=0.05, segs=3)
+    for x in (-0.78, -0.26, 0.26, 0.78):
+        box(x - 0.24, x + 0.24, -2.86, -2.84, 3.56, 3.76, IN, bevel=0.01)
+        box(x - 0.05, x + 0.05, -2.84, -2.83, 3.6, 3.62, MATS["Chrome"])
+    tex_quad("TachoTex", (0.0, -2.835, 3.66), 0.36, 0.09, yaw=0, pitch=0)
+    for x in (-0.5, 0.5):
+        cyl(0.03, 0.01, (x, -2.6, 3.8), "Z", MATS["Gauge"], verts=16)
+    # сенници
+    for s in (-1, 1):
+        b = box(s * 0.52 - 0.33, s * 0.52 + 0.33, -3.33, -3.3, 2.94, 3.2, FA, bevel=0.02)
+        rot_apply(b, rx=0.55, pivot=(0, -3.32, 3.18))
+
+    # табло: извита форма, по-дълбока откъм шофьора
+    def dash_sec(x, yf, ztop):
+        prof = [(-3.5, 1.36), (-3.5, 2.0), (-3.42, ztop), (yf - 0.12, ztop + 0.02), (yf - 0.02, ztop - 0.05),
+                (yf, ztop - 0.18), (yf + 0.01, 1.75), (yf - 0.06, 1.5), (yf - 0.18, 1.37)]
+        return [(x, y, z) for (y, z) in prof]
+    secs = []
+    for (x, yf, zt) in ((-1.12, -3.12, 2.06), (-0.75, -3.1, 2.07), (-0.4, -3.04, 2.08), (-0.1, -2.98, 2.07),
+                        (0.2, -3.0, 2.0), (0.55, -3.02, 1.98), (0.9, -3.0, 2.0), (1.12, -3.04, 2.04)):
+        secs.append(dash_sec(x, yf, zt))
+    loft(secs, IN, subdiv=2, inset=0.03, name="dash")
+    # корпус над уредите
+    hood = []
+    for x in (0.2, 0.3, 0.55, 0.8, 0.9):
+        e = 0.0 if 0.25 < x < 0.85 else -0.05
+        prof = [(-3.24, 2.27 + e), (-3.22, 2.33 + e), (-3.1, 2.37 + e), (-2.98, 2.34 + e), (-2.95, 2.3 + e), (-2.99, 2.29 + e), (-3.12, 2.31 + e)]
+        hood.append([(x, y, z) for (y, z) in prof])
+    loft(hood, IN, subdiv=2, inset=0.01, name="hood")
+    box(0.22, 0.88, -3.22, -3.08, 1.98, 2.3, IN)                                          # фон зад уредите
+    tex_quad("ClusterTex", (0.55, -3.06, 2.13), 0.52, 0.2, yaw=0, pitch=math.radians(-12))
+    # дюзи и декоративна лайсна по таблото
+    for vx in (-0.95, -0.62, 0.12, 1.0):
+        box(vx - 0.09, vx + 0.09, -3.04 if vx < 0 else -2.96, -3.0 if vx < 0 else -2.92, 1.93, 2.0, MATS["Plastic"], bevel=0.008)
+        for k in range(4):
+            box(vx - 0.08, vx + 0.08, -3.005 if vx < 0 else -2.925, -2.995 if vx < 0 else -2.915, 1.94 + k * 0.016, 1.946 + k * 0.016, MATS["Alu"])
+    box(-1.1, 1.1, -3.08, -3.06, 1.86, 1.875, MATS["Alu"])
+    # жабка
+    box(-0.95, -0.45, -3.11, -3.09, 1.55, 1.75, TR, bevel=0.01)
+    box(-0.75, -0.65, -3.09, -3.08, 1.72, 1.74, MATS["Chrome"])
+    # централна конзола: наклонена към шофьора, с екран и бутони
+    cons = box(-0.36, 0.2, -3.08, -2.98, 1.45, 2.1, TR, bevel=0.03, segs=3)
+    rot_apply(cons, rz=0.22, pivot=(-0.08, -3.03, 1.75))
+    tex_quad("NavScreen", (-0.08, -2.965, 1.94), 0.36, 0.2, yaw=0.22, pitch=math.radians(-6))
+    tex_quad("SwitchTex", (-0.08, -2.962, 1.66), 0.34, 0.2, yaw=0.22, pitch=math.radians(-4))
+    # долна конзола между седалките, скоростен лост с маншон, поставки за чаши
+    box(-0.28, 0.12, -3.0, -2.3, 1.35, 1.62, IN, bevel=0.04, segs=3)
+    lathe([(0.0, 0.0), (0.06, 0.0), (0.035, 0.12), (0.012, 0.2)], LE, segs=16, loc=(0, 0, 0), name="boot")
+    rot_apply(PARTS[-1], ry=-math.pi / 2)
+    PARTS[-1].location = (0.1, -2.7, 1.62)
+    bpy.ops.object.transform_apply(location=True)
+    tube([(0.1, -2.7, 1.7), (0.11, -2.68, 1.88)], 0.012, MATS["Chrome"])
+    lathe([(0.0, -0.05), (0.035, -0.04), (0.04, 0.0), (0.032, 0.04), (0.0, 0.05)], LE, segs=16, loc=(0, 0, 0), name="knob")
+    rot_apply(PARTS[-1], ry=-math.pi / 2)
+    PARTS[-1].location = (0.11, -2.68, 1.92)
+    bpy.ops.object.transform_apply(location=True)
+    for cx in (-0.2, -0.08):
+        cyl(0.04, 0.02, (cx, -2.45, 1.615), "Z", MATS["Plastic"], verts=16)
     # педали
     for px in (0.38, 0.55, 0.72):
-        b = box(px - 0.05, px + 0.05, -3.32, -3.3, 1.4, 1.6, MATS["Alu"])
+        b = box(px - 0.05, px + 0.05, -3.32, -3.3, 1.4, 1.6, MATS["Alu"], bevel=0.01)
         rot_apply(b, rx=0.4, pivot=(px, -3.31, 1.5))
-    # седалки
+    # кормилна колона с лостчета
+    box(0.48, 0.62, -3.04, -2.9, 1.82, 1.94, IN, bevel=0.03)
     for s in (-1, 1):
-        cx = s * 0.55
-        box(cx - 0.18, cx + 0.18, -2.45, -2.15, 1.35, 1.55, DM)
-        box(cx - 0.27, cx + 0.27, -2.6, -2.05, 1.55, 1.72, FA, bevel=0.06, segs=3)
-        b = box(cx - 0.26, cx + 0.26, -2.08, -1.93, 1.7, 2.55, FA, bevel=0.06, segs=3)
-        rot_apply(b, rx=-0.15, pivot=(cx, -2.0, 1.7))
-        box(cx - 0.15, cx + 0.15, -1.96, -1.86, 2.6, 2.82, FA, bevel=0.04, segs=3)
+        tube([(0.55 + s * 0.06, -2.93, 1.9), (0.55 + s * 0.2, -2.91, 1.91)], 0.008, IN)
+
+    # седалки: ергономична облегалка със странични опори, седалка, глава, подлакътници, колан
+    def seat(cx):
+        prof = [(-0.27, 0.07), (0.27, 0.07), (0.29, -0.03), (0.25, -0.11), (0.19, -0.07), (0.12, -0.03),
+                (-0.12, -0.03), (-0.19, -0.07), (-0.25, -0.11), (-0.29, -0.03)]
+        back = []
+        for (z, w) in ((1.72, 1.0), (1.95, 1.0), (2.2, 0.96), (2.42, 0.9), (2.55, 0.82)):
+            back.append([(cx + x * w, -1.98 + y, z) for (x, y) in prof])
+        ob = loft(back, FA, subdiv=2, inset=0.03, name="seatback")
+        rot_apply(ob, rx=-0.16, pivot=(cx, -1.98, 1.72))
+        cprof = [(-0.27, 0.0), (0.27, 0.0), (0.285, 0.1), (0.23, 0.17), (0.16, 0.12), (-0.16, 0.12), (-0.23, 0.17), (-0.285, 0.1)]
+        cush = []
+        for (y, w) in ((-2.6, 0.94), (-2.5, 1.0), (-2.25, 1.0), (-2.05, 0.98)):
+            cush.append([(cx + x * w, y, 1.56 + z) for (x, z) in cprof])
+        loft(cush, FA, subdiv=2, inset=0.03, name="cushion")
+        box(cx - 0.17, cx + 0.17, -2.42, -2.18, 1.36, 1.56, DM, bevel=0.02)            # окачване
+        box(cx - 0.19, cx + 0.19, -2.45, -2.15, 1.38, 1.43, MATS["Rubber"])           # маншон
+        b = box(cx - 0.15, cx + 0.15, -1.98, -1.86, 2.6, 2.84, LE, bevel=0.05, segs=3)
+        rot_apply(b, rx=-0.16, pivot=(cx, -1.98, 1.72))
         for a in (-1, 1):
-            box(cx + a * 0.3 - 0.03, cx + a * 0.3 + 0.03, -2.45, -2.1, 1.88, 1.93, IN, bevel=0.01)
-    # спалня зад завесата
+            box(cx + a * 0.31 - 0.035, cx + a * 0.31 + 0.035, -2.4, -2.02, 1.88, 1.95, LE, bevel=0.02)
+        tube([(cx - 0.22, -1.92, 2.55), (cx - 0.05, -2.07, 2.1), (cx + 0.2, -2.12, 1.7)], 0.012, MATS["Plastic"])
+    seat(0.55)
+    seat(-0.55)
+    # спалня и набрана завеса
     box(-1.1, 1.1, -1.95, -1.36, 1.35, 1.9, IN)
     box(-1.08, 1.08, -1.93, -1.38, 1.9, 2.0, FA, bevel=0.03)
-    box(-1.15, 1.15, -1.6, -1.56, 2.05, 3.8, MATS["Curtain"])
+    cur = []
+    for z in (2.05, 2.9, 3.78):
+        loop = []
+        xs = [(-1.12 + 2.24 * i / 40) for i in range(41)]
+        for x in xs:
+            loop.append((x, -1.58 + 0.035 * math.sin(x * 16.0), z))
+        for x in reversed(xs):
+            loop.append((x, -1.565 + 0.035 * math.sin(x * 16.0), z))
+        cur.append(loop)
+    loft(cur, MATS["Curtain"], subdiv=0, inset=0.0, name="curtain")
+    box(-1.12, 1.12, -1.6, -1.55, 3.78, 3.82, MATS["Chrome"])
 
     # волан – отделен възел, върти се с кормилото (оста е Z на обекта)
     n0 = len(PARTS)
-    lathe([(0.17, -0.022), (0.2, 0.0), (0.17, 0.022)], IN, segs=28, name="w_ring")
+    ring = [(0.2 + 0.026 * math.cos(a), 0.026 * math.sin(a)) for a in [i * math.pi * 2 / 12 for i in range(13)]]
+    lathe([(r, x) for (r, x) in ring], LE, segs=36, name="w_ring")
     rot_apply(PARTS[-1], ry=math.pi / 2)
-    cyl(0.06, 0.06, (0, 0, 0), "Z", IN, verts=16, bevel=0.01)
-    box(-0.03, 0.03, -0.19, 0.0, -0.02, 0.02, IN)                 # долна спица (в равнината XY)
-    for ang in (2.1, -2.1):
-        b = box(-0.025, 0.025, -0.19, 0.0, -0.015, 0.015, IN)
-        rot_apply(b, rz=ang)
-    cyl(0.035, 0.065, (0, 0, 0.005), "Z", MATS["Chrome"], verts=12)
+    b = box(-0.075, 0.075, -0.06, 0.06, -0.035, 0.03, IN, bevel=0.03, segs=3)            # централна възглавница
+    cyl(0.03, 0.01, (0, 0, 0.032), "Z", MATS["Chrome"], verts=16)                          # емблема
+    for (ang, w) in ((0.0, 0.05), (math.pi / 2 + 0.25, 0.045), (-math.pi / 2 - 0.25, 0.045)):
+        b = box(-w, w, -0.2, -0.06, -0.022, 0.018, IN, bevel=0.012)
+        rot_apply(b, rz=ang + math.pi)
+    for s in (-1, 1):
+        tex_quad("WheelBtnTex", (s * 0.12, 0.015, 0.02), 0.07, 0.035, yaw=0, pitch=0, face="z", angle=0.0)
     wparts = PARTS[n0:]
     del PARTS[n0:]
     sw = join("SteeringWheel", wparts)
-    sw.location = (0.55, -2.76, 2.12)
-    sw.rotation_euler = (math.radians(-55), 0, 0)
+    sw.location = (0.55, -2.86, 1.98)
+    sw.rotation_euler = (math.radians(-62), 0, 0)
+
+    # стрелки на уредите (отделни възли)
+    for (nname, nx) in (("NeedleSpeed", 0.55 + 0.125), ("NeedleRPM", 0.55 - 0.125)):
+        n0 = len(PARTS)
+        box(-0.004, 0.004, -0.004, 0.0, -0.012, 0.07, MATS["Needle"])
+        cyl(0.012, 0.008, (0, -0.004, 0), "Y", MATS["Plastic"], verts=12)
+        nparts = PARTS[n0:]
+        del PARTS[n0:]
+        nd = join(nname, nparts)
+        nd.location = (nx, -3.055, 2.14)
+        nd.rotation_euler = (math.radians(-12), 0, 0)
     # --- шаси: греди, траверси, мостове, окачване
     for s in (-1, 1):
         box(*sorted((s * 0.36, s * 0.48)), -3.4, 3.55, 0.78, 1.08, DM, bevel=0.01)
@@ -677,7 +808,7 @@ def build_tractor():
     box(-0.27, 0.27, 3.6, 3.63, 0.53, 0.68, MATS["Plate"])
     join("Body", PARTS)
 
-    names = ["Body", "WheelFront", "WheelRear", "SteeringWheel"]
+    names = ["Body", "WheelFront", "WheelRear", "SteeringWheel", "NeedleSpeed", "NeedleRPM"]
     for (mname, mx, my, mz, mw, mh) in MIRRORS:
         bm = bmesh.new()
         uv = bm.loops.layers.uv.new("UVMap")
