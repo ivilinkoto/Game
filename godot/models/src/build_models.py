@@ -906,9 +906,9 @@ def build_tractor():
     box(-0.75, -0.65, -3.09, -3.08, 1.72, 1.74, MATS["Chrome"])
     # централна конзола: наклонена към шофьора, с екран и бутони
     cons = box(-0.36, 0.2, -3.08, -2.98, 1.45, 2.1, TR, bevel=0.03, segs=3)
-    rot_apply(cons, rz=0.22, pivot=(-0.08, -3.03, 1.75))
-    tex_quad("NavScreen", (-0.08, -2.965, 1.94), 0.42, 0.235, yaw=0.22, pitch=math.radians(-6))
-    tex_quad("SwitchTex", (-0.08, -2.962, 1.66), 0.34, 0.2, yaw=0.22, pitch=math.radians(-4))
+    rot_apply(cons, rz=-0.28, pivot=(-0.08, -3.03, 1.75))         # обърната към шофьора
+    tex_quad("NavScreen", (-0.08, -2.965, 1.94), 0.42, 0.235, yaw=-0.28, pitch=math.radians(-6))
+    tex_quad("SwitchTex", (-0.08, -2.962, 1.66), 0.34, 0.2, yaw=-0.28, pitch=math.radians(-4))
     # долна конзола между седалките, скоростен лост с маншон, поставки за чаши
     box(-0.28, 0.12, -3.0, -2.3, 1.35, 1.62, IN, bevel=0.04, segs=3)
     lathe([(0.0, 0.0), (0.06, 0.0), (0.035, 0.12), (0.012, 0.2)], LE, segs=16, loc=(0, 0, 0), name="boot")
@@ -927,7 +927,7 @@ def build_tractor():
         b = box(px - 0.05, px + 0.05, -3.32, -3.3, 1.4, 1.6, MATS["Alu"], bevel=0.01)
         rot_apply(b, rx=0.4, pivot=(px, -3.31, 1.5))
     # кормилна колона с лостчета
-    tube([(0.55, -3.0, 1.78), (0.55, -2.76, 1.92)], 0.055, IN)
+    tube([(0.55, -3.0, 1.78), (0.55, -2.85, 2.06), (0.55, -2.76, 2.16)], 0.055, IN)     # кормилна колона до волана
     box(0.48, 0.62, -3.04, -2.9, 1.82, 1.94, IN, bevel=0.03)
     for s in (-1, 1):
         tube([(0.55 + s * 0.06, -2.93, 1.9), (0.55 + s * 0.2, -2.91, 1.91)], 0.008, IN)
@@ -972,7 +972,7 @@ def build_tractor():
 
     # волан – отделен възел, върти се с кормилото (оста е Z на обекта, горе е +Y)
     n0 = len(PARTS)
-    RW = 0.28                                                  # радиус до средата на гривната (Ø ~62 см)
+    RW = 0.3                                                   # радиус до средата на гривната (Ø ~66 см)
     ring = [(RW + 0.026 * math.cos(a), 0.034 * math.sin(a)) for a in [i * math.pi * 2 / 16 for i in range(17)]]
     lathe([(r, x) for (r, x) in ring], LE, segs=64, name="w_ring")
     rot_apply(PARTS[-1], ry=math.pi / 2)
@@ -1006,8 +1006,8 @@ def build_tractor():
     wparts = PARTS[n0:]
     del PARTS[n0:]
     sw = join("SteeringWheel", wparts)
-    sw.location = (0.55, -2.7, 1.93)
-    sw.rotation_euler = (math.radians(-50), 0, 0)
+    sw.location = (0.55, -2.72, 2.2)                         # ~45 см под очите и ~45 см пред тях (като в ETS2)
+    sw.rotation_euler = (math.radians(-46), 0, 0)
 
     # стрелки на уредите (отделни възли)
     for (nname, nx) in (("NeedleSpeed", 0.55 + 0.145), ("NeedleRPM", 0.55 - 0.145)):
