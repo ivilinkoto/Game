@@ -116,6 +116,10 @@ def _obj(name, bm):
     return ob
 
 def box(x0, x1, y0, y1, z0, z1, m, bevel=0.0, rot_x=0.0, name="box", segs=2):
+    if bevel == 0.0:
+        smallest = min(abs(x1 - x0), abs(y1 - y0), abs(z1 - z0))
+        bevel = min(0.025, smallest * 0.3)
+        segs = 2
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
     bmesh.ops.scale(bm, vec=(x1 - x0, y1 - y0, z1 - z0), verts=bm.verts)
@@ -578,15 +582,15 @@ def build_tractor():
     IN, TR, LI, FA, LE = MATS["Interior"], MATS["Trim"], MATS["Liner"], MATS["Fabric"], MATS["Leather"]
     # под със стелки, таван, задна стена
     box(-1.16, 1.16, -3.5, -1.3, 1.31, 1.35, MATS["Floor"])
-    box(-1.12, 1.12, -3.35, -1.3, 3.8, 3.84, LI)
-    box(-1.14, 1.14, -1.34, -1.3, 1.35, 3.84, TR)
+    box(-0.98, 0.98, -3.05, -1.3, 3.68, 3.72, LI)
+    box(-1.14, 1.14, -1.34, -1.3, 1.35, 3.76, TR)
     for s in (-1, 1):
         box(s * 0.55 - 0.3, s * 0.55 + 0.3, -3.25, -2.55, 1.35, 1.365, MATS["Rubber"], bevel=0.01)
     # странична облицовка: врата (под прозореца), над прозореца, спалня
     for s in (-1, 1):
         x0, x1 = sorted((s * 1.12, s * 1.165))
         box(x0, x1, -3.52, -1.3, 1.35, 2.27, TR)
-        box(x0, x1, -3.52, -1.3, 3.08, 3.84, LI)
+        box(*sorted((s * 1.06, s * 1.12)), -3.3, -1.3, 3.08, 3.5, LI)
         box(x0, x1, -2.46, -1.3, 2.2, 3.15, FA)
         # подлакътник, дръжка, бутони за стъклата, високоговорител, джоб
         ax0, ax1 = sorted((s * 0.98, s * 1.125))
@@ -599,18 +603,18 @@ def build_tractor():
         for k in range(5):
             cyl(0.012, 0.025, (s * 1.11, -3.25 + (k - 2) * 0.03, 1.6), "X", MATS["Plastic"], verts=6)
         box(*sorted((s * 1.08, s * 1.125)), -3.3, -2.7, 1.45, 1.58, IN, bevel=0.02)
-        box(*sorted((s * 0.98, s * 1.2)), -3.62, -3.44, 1.35, 2.32, IN)          # ъгълът до таблото
+        box(*sorted((s * 1.0, s * 1.17)), -3.6, -3.44, 1.35, 2.32, IN)          # ъгълът до таблото
         # облицовка на предните колони (до стъклото)
         b = box(*sorted((s * 1.04, s * 1.13)), -3.52, -3.38, 2.2, 3.12, IN, bevel=0.02)
     # таван над стъклото, таванна конзола с отделения, тахограф и лампи
-    box(-1.12, 1.12, -3.52, -3.28, 3.1, 3.82, LI)
-    box(-1.05, 1.05, -3.3, -2.85, 3.52, 3.8, TR, bevel=0.05, segs=3)
-    for x in (-0.78, -0.26, 0.26, 0.78):
-        box(x - 0.24, x + 0.24, -2.86, -2.84, 3.56, 3.76, IN, bevel=0.01)
-        box(x - 0.05, x + 0.05, -2.84, -2.83, 3.6, 3.62, MATS["Chrome"])
-    tex_quad("TachoTex", (0.0, -2.835, 3.66), 0.36, 0.09, yaw=0, pitch=0)
+    box(-1.0, 1.0, -3.45, -3.05, 3.1, 3.6, LI)
+    box(-1.0, 1.0, -3.1, -2.85, 3.48, 3.7, TR, bevel=0.05, segs=3)
+    for x in (-0.74, -0.25, 0.25, 0.74):
+        box(x - 0.22, x + 0.22, -2.86, -2.84, 3.51, 3.67, IN, bevel=0.01)
+        box(x - 0.05, x + 0.05, -2.84, -2.83, 3.55, 3.57, MATS["Chrome"])
+    tex_quad("TachoTex", (0.0, -2.835, 3.6), 0.36, 0.09, yaw=0, pitch=0)
     for x in (-0.5, 0.5):
-        cyl(0.03, 0.01, (x, -2.6, 3.8), "Z", MATS["Gauge"], verts=16)
+        cyl(0.03, 0.01, (x, -2.5, 3.715), "Z", MATS["Gauge"], verts=16)
     # сенници
     for s in (-1, 1):
         b = box(s * 0.52 - 0.33, s * 0.52 + 0.33, -3.33, -3.3, 2.94, 3.2, FA, bevel=0.02)
@@ -667,6 +671,7 @@ def build_tractor():
         b = box(px - 0.05, px + 0.05, -3.32, -3.3, 1.4, 1.6, MATS["Alu"], bevel=0.01)
         rot_apply(b, rx=0.4, pivot=(px, -3.31, 1.5))
     # кормилна колона с лостчета
+    tube([(0.55, -3.0, 1.78), (0.55, -2.76, 1.92)], 0.055, IN)
     box(0.48, 0.62, -3.04, -2.9, 1.82, 1.94, IN, bevel=0.03)
     for s in (-1, 1):
         tube([(0.55 + s * 0.06, -2.93, 1.9), (0.55 + s * 0.2, -2.91, 1.91)], 0.008, IN)
@@ -711,21 +716,21 @@ def build_tractor():
 
     # волан – отделен възел, върти се с кормилото (оста е Z на обекта)
     n0 = len(PARTS)
-    ring = [(0.2 + 0.026 * math.cos(a), 0.026 * math.sin(a)) for a in [i * math.pi * 2 / 12 for i in range(13)]]
-    lathe([(r, x) for (r, x) in ring], LE, segs=36, name="w_ring")
+    ring = [(0.25 + 0.03 * math.cos(a), 0.03 * math.sin(a)) for a in [i * math.pi * 2 / 14 for i in range(15)]]
+    lathe([(r, x) for (r, x) in ring], LE, segs=48, name="w_ring")
     rot_apply(PARTS[-1], ry=math.pi / 2)
     b = box(-0.075, 0.075, -0.06, 0.06, -0.035, 0.03, IN, bevel=0.03, segs=3)            # централна възглавница
     cyl(0.03, 0.01, (0, 0, 0.032), "Z", MATS["Chrome"], verts=16)                          # емблема
     for (ang, w) in ((0.0, 0.05), (math.pi / 2 + 0.25, 0.045), (-math.pi / 2 - 0.25, 0.045)):
-        b = box(-w, w, -0.2, -0.06, -0.022, 0.018, IN, bevel=0.012)
+        b = box(-w, w, -0.25, -0.06, -0.022, 0.018, IN, bevel=0.012)
         rot_apply(b, rz=ang + math.pi)
     for s in (-1, 1):
         tex_quad("WheelBtnTex", (s * 0.12, 0.015, 0.02), 0.07, 0.035, yaw=0, pitch=0, face="z", angle=0.0)
     wparts = PARTS[n0:]
     del PARTS[n0:]
     sw = join("SteeringWheel", wparts)
-    sw.location = (0.55, -2.86, 1.98)
-    sw.rotation_euler = (math.radians(-62), 0, 0)
+    sw.location = (0.55, -2.72, 1.95)
+    sw.rotation_euler = (math.radians(-55), 0, 0)
 
     # стрелки на уредите (отделни възли)
     for (nname, nx) in (("NeedleSpeed", 0.55 + 0.125), ("NeedleRPM", 0.55 - 0.125)):
