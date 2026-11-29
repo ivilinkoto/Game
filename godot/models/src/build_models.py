@@ -39,14 +39,33 @@ def mat(name, color, metallic=0.0, rough=0.5, emission=None, strength=1.0, coat=
     return m
 
 def materials():
-    mat("Paint", (0.80, 0.25, 0.05), 0.35, 0.28, coat=0.6)
+    mat("Paint", (0.82, 0.26, 0.05), 0.45, 0.22, coat=0.8)
     mat("PaintWhite", (0.92, 0.92, 0.9), 0.1, 0.3, coat=0.5)
     mat("Chrome", (0.9, 0.9, 0.92), 1.0, 0.12)
     mat("Alu", (0.72, 0.74, 0.76), 0.9, 0.35)
     mat("Plastic", (0.035, 0.037, 0.04), 0.0, 0.6)
     mat("DarkMetal", (0.08, 0.085, 0.09), 0.7, 0.45)
     mat("Rubber", (0.025, 0.025, 0.027), 0.0, 0.9)
-    mat("Glass", (0.03, 0.045, 0.06), 0.3, 0.04)
+    g = mat("Glass", (0.05, 0.07, 0.09), 0.2, 0.03)
+    g.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = 0.42
+    try:
+        g.blend_method = "BLEND"
+    except Exception:
+        pass
+    try:
+        g.surface_render_method = "BLENDED"
+    except Exception:
+        pass
+    mat("Interior", (0.09, 0.09, 0.1), 0.0, 0.8)
+    mat("Seat", (0.16, 0.15, 0.14), 0.0, 0.9)
+    mat("Curtain", (0.22, 0.12, 0.08), 0.0, 0.95)
+    mat("Reflex", (0.9, 0.08, 0.05), 0.2, 0.25)
+    mat("ReflexWhite", (0.95, 0.95, 0.92), 0.2, 0.25)
+    mat("Checker", (0.55, 0.57, 0.6), 0.9, 0.5)
+    mat("HoseRed", (0.7, 0.05, 0.04), 0.0, 0.5)
+    mat("HoseYellow", (0.85, 0.65, 0.05), 0.0, 0.5)
+    mat("Blue", (0.1, 0.25, 0.75), 0.0, 0.4)
+    mat("DRL", (0.95, 0.97, 1.0), 0.0, 0.1, emission=(0.85, 0.92, 1.0), strength=3.0)
     mat("Mirror", (0.6, 0.65, 0.7), 1.0, 0.05)
     mat("HeadLight", (0.95, 0.95, 0.9), 0.0, 0.1, emission=(1.0, 0.97, 0.88), strength=1.5)
     mat("Amber", (1.0, 0.55, 0.05), 0.0, 0.2, emission=(1.0, 0.5, 0.05), strength=0.6)
@@ -183,158 +202,376 @@ def export(path, names):
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True,
                               export_apply=True, export_yup=True)
 
+
+def lathe(profile, m, segs=36, loc=(0, 0, 0), name="lathe", smooth=True):
+    """Тяло на въртене около ос X. profile: [(радиус, x)] отвътре навън."""
+    bm = bmesh.new()
+    rings = []
+    for i in range(segs):
+        a = 2 * math.pi * i / segs
+        ca, sa = math.cos(a), math.sin(a)
+        rings.append([bm.verts.new((loc[0] + x, loc[1] + ca * r, loc[2] + sa * r)) for (r, x) in profile])
+    for i in range(segs):
+        A, B = rings[i], rings[(i + 1) % segs]
+        for j in range(len(profile) - 1):
+            try:
+                bm.faces.new((A[j], A[j + 1], B[j + 1], B[j]))
+            except ValueError:
+                pass
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return _finish(_obj(name, bm), m, 0.0, smooth=smooth)
+
+def loft(sections, m, subdiv=2, inset=0.06, name="loft"):
+    """Обвивка през напречни сечения (еднакъв брой точки, затворени), със затворени краища.
+    Краищата получават вътрешен кант, за да остане формата стегната след заглаждането."""
+    bm = bmesh.new()
+    loops = [[bm.verts.new(p) for p in sec] for sec in sections]
+    n = len(sections[0])
+    for a, b in zip(loops, loops[1:]):
+        for i in range(n):
+            j = (i + 1) % n
+            bm.faces.new((a[i], a[j], b[j], b[i]))
+    caps = [bm.faces.new(loops[0]), bm.faces.new(list(reversed(loops[-1])))]
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    for f in caps:
+        bmesh.ops.inset_region(bm, faces=[f], thickness=inset, depth=0.0)
+    ob = _obj(name, bm)
+    if subdiv:
+        mod = ob.modifiers.new("subd", "SUBSURF")
+        mod.levels = subdiv
+        mod.render_levels = subdiv
+    return _finish(ob, m, 0.0)
+
+def tube(points, radius, m, sides=10, name="tube"):
+    """Тръба (маркуч, ауспух) по поредица от точки."""
+    cu = bpy.data.curves.new(name, "CURVE")
+    cu.dimensions = "3D"
+    cu.bevel_depth = radius
+    cu.bevel_resolution = max(1, sides // 4)
+    sp = cu.splines.new("POLY")
+    sp.points.add(len(points) - 1)
+    for i, p in enumerate(points):
+        sp.points[i].co = (*p, 1.0)
+    ob = bpy.data.objects.new(name, cu)
+    bpy.context.collection.objects.link(ob)
+    bpy.ops.object.select_all(action="DESELECT")
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.convert(target="MESH")
+    ob = bpy.context.view_layer.objects.active
+    return _finish(ob, m, 0.0)
+
+def helix(start, end, radius, coils, steps_per_coil=14):
+    """Точки на спирала (спирален въздушен маркуч) между две точки."""
+    s, e = Vector(start), Vector(end)
+    d = (e - s)
+    axis = d.normalized()
+    ref = Vector((0, 0, 1)) if abs(axis.z) < 0.9 else Vector((1, 0, 0))
+    u = axis.cross(ref).normalized()
+    v = axis.cross(u).normalized()
+    pts = []
+    n = int(coils * steps_per_coil)
+    for i in range(n + 1):
+        t = i / n
+        a = 2 * math.pi * coils * t
+        p = s + d * t + (u * math.cos(a) + v * math.sin(a)) * radius
+        pts.append(tuple(p))
+    return pts
+
+def rot_apply(ob, rx=0.0, ry=0.0, rz=0.0, pivot=(0, 0, 0)):
+    """Завърта готов обект около точка и прилага завъртането."""
+    bpy.ops.object.select_all(action="DESELECT")
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    bpy.context.scene.cursor.location = pivot
+    bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
+    ob.rotation_euler = (rx, ry, rz)
+    bpy.ops.object.transform_apply(location=False, rotation=True)
+    bpy.context.scene.cursor.location = (0, 0, 0)
+    return ob
+
 # ------------------------------------------------------------------ колела
 
-def wheel(name, width, radius=0.55, dual=False, rim_r=0.36, rim_color="Chrome"):
+def tire(cx, width, radius, m, lugs=True):
+    """Гума: заоблен профил с канали на протектора + напречни блокове."""
+    h = width / 2
+    prof = [(radius * 0.66, cx - h * 0.92), (radius * 0.72, cx - h), (radius * 0.9, cx - h * 1.02),
+            (radius * 0.97, cx - h * 0.92), (radius, cx - h * 0.7), (radius, cx - h * 0.42),
+            (radius - 0.018, cx - h * 0.38), (radius - 0.018, cx - h * 0.3), (radius, cx - h * 0.26),
+            (radius, cx + h * 0.26), (radius - 0.018, cx + h * 0.3), (radius - 0.018, cx + h * 0.38),
+            (radius, cx + h * 0.42), (radius, cx + h * 0.7), (radius * 0.97, cx + h * 0.92),
+            (radius * 0.9, cx + h * 1.02), (radius * 0.72, cx + h), (radius * 0.66, cx + h * 0.92)]
+    lathe(prof, m, segs=48, name="tire")
+    for i in range(36 if lugs else 0):
+        a = 2 * math.pi * (i + 0.5) / 36
+        for side in (-1, 1):
+            b = box(cx + side * h * 0.45 - h * 0.2, cx + side * h * 0.45 + h * 0.2, -0.018, 0.018,
+                    radius - 0.012, radius + 0.008, m, name="lug")
+            rot_apply(b, rx=a)
+
+def rim(face_x, dish, m_rim, outward=1):
+    """Джанта: вдлъбнат диск с отвори, главина с капачки на болтовете. outward: +1 навън към +X."""
+    o = outward
+    prof = [(0.06, face_x - o * dish), (0.15, face_x - o * dish), (0.2, face_x - o * (dish - 0.01)),
+            (0.3, face_x - o * (dish * 0.4)), (0.345, face_x - o * 0.01), (0.37, face_x),
+            (0.385, face_x - o * 0.005), (0.385, face_x - o * 0.05), (0.36, face_x - o * 0.07)]
+    if o < 0:
+        prof = [(r, x) for (r, x) in prof]
+    lathe(prof, MATS[m_rim], segs=40, name="rim")
+    # вентилационни отвори в диска
+    for i in range(10):
+        a = 2 * math.pi * (i + 0.5) / 10
+        r = 0.255
+        cyl(0.034, 0.02, (face_x - o * dish * 0.62, math.cos(a) * r, math.sin(a) * r), "X",
+            MATS["DarkMetal"], verts=12)
+    # главина: купол и гайки
+    hub = face_x - o * dish
+    cyl(0.13, 0.05, (hub + o * 0.025, 0, 0), "X", MATS["Chrome"], verts=24, r2=0.11)
+    for i in range(10):
+        a = 2 * math.pi * i / 10
+        cyl(0.022, 0.07, (hub + o * 0.045, math.cos(a) * 0.105, math.sin(a) * 0.105), "X",
+            MATS["Chrome"], verts=6, r2=0.016)
+    cyl(0.06, 0.09, (hub + o * 0.05, 0, 0), "X", MATS["Chrome"], verts=20, r2=0.035)
+
+def wheel(name, width, radius=0.55, dual=False, rim_color="Chrome", dish=0.12):
     """Колело с ос по X, външната страна е +X, центрирано в (0,0,0)."""
     global PARTS
     PARTS = []
-    tires = [(-width * 0.52, width), (width * 0.52, width)] if dual else [(0.0, width)]
+    tires = [(-width * 0.53, width), (width * 0.53, width)] if dual else [(0.0, width)]
     for (cx, w) in tires:
-        cyl(radius, w, (cx, 0, 0), "X", MATS["Rubber"], verts=40, bevel=0.07, segs=4)
-        # протектор: тънки ребра по окръжността
-        for i in range(28):
-            a = 2 * math.pi * i / 28
-            b = box(cx - w * 0.42, cx + w * 0.42, -0.025, 0.025, radius - 0.02, radius + 0.012,
-                    MATS["Rubber"], name="tread")
-            b.rotation_euler = (a, 0, 0)
-            bpy.context.view_layer.objects.active = b
-            bpy.ops.object.select_all(action="DESELECT")
-            b.select_set(True)
-            bpy.ops.object.transform_apply(rotation=True)
-    outer = tires[-1][0] + tires[-1][1] / 2
-    # джанта: вдлъбнат диск, главина, болтове, отвори
-    cyl(rim_r, 0.03, (outer - 0.01, 0, 0), "X", MATS[rim_color], verts=40, bevel=0.01)
-    cyl(rim_r * 0.92, 0.06, (outer - 0.05, 0, 0), "X", MATS["DarkMetal"], verts=40)
-    cyl(0.16, 0.08, (outer + 0.02, 0, 0), "X", MATS[rim_color], verts=24, bevel=0.015, r2=0.13)
-    cyl(0.07, 0.06, (outer + 0.07, 0, 0), "X", MATS["DarkMetal"], verts=16)
-    for i in range(10):
-        a = 2 * math.pi * i / 10
-        cyl(0.022, 0.05, (outer + 0.045, math.cos(a) * 0.12, math.sin(a) * 0.12), "X", MATS["Chrome"], verts=6)
-        cyl(0.035, 0.04, (outer + 0.0, math.cos(a + 0.31) * 0.26, math.sin(a + 0.31) * 0.26), "X",
-            MATS["DarkMetal"], verts=12)
+        tire(cx, w, radius, MATS["Rubber"])
+        cyl(0.345, w * 0.5, (cx - w * 0.22, 0, 0), "X", MATS["DarkMetal"], verts=32)   # вътрешността на джантата
+    outer = tires[-1][0] + tires[-1][1] / 2 - 0.02
+    rim(outer, dish + (0.1 if dual else 0.0), rim_color)
     return join(name, PARTS)
 
 # ------------------------------------------------------------------ влекач
 # Габарити (съвпадат с физиката в truck.gd): колела x ±1.1, предна ос y=-2.5,
 # задни оси y=1.6 и 2.9, радиус 0.55; седло y=2.2, горна част z=1.235.
 
+RAKE = 0.065                       # наклон на предната стена назад
+
 def front_y(z):
-    """Предната стена на кабината е леко наклонена назад."""
-    return -3.6 + (z - 1.3) * 0.065
+    return -3.62 + (z - 1.3) * RAKE
 
-FRONT_TILT = math.atan(0.065)
+FRONT_TILT = math.atan(RAKE)
 
-def on_front(x0, x1, z0, z1, depth, out, m, bevel=0.0, name="front"):
+def on_front(x0, x1, z0, z1, depth, out, m, bevel=0.0, name="front", segs=2):
+    """Детайл, легнал върху наклонената предна стена (out: колко излиза пред нея)."""
     zc = (z0 + z1) / 2
     yc = front_y(zc) - out + depth / 2
-    b = box(x0, x1, yc - depth / 2, yc + depth / 2, z0, z1, m, bevel=bevel, name=name)
-    # завъртане около хоризонталната ос през центъра, за да легне на наклона
-    bpy.ops.object.select_all(action="DESELECT")
-    b.select_set(True)
-    bpy.context.view_layer.objects.active = b
-    bpy.context.scene.cursor.location = (0, yc, zc)
-    bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
-    b.rotation_euler = (-FRONT_TILT, 0, 0)
-    bpy.ops.object.transform_apply(location=False, rotation=True)
-    bpy.context.scene.cursor.location = (0, 0, 0)
-    return b
+    b = box(x0, x1, yc - depth / 2, yc + depth / 2, z0, z1, m, bevel=bevel, name=name, segs=segs)
+    return rot_apply(b, rx=-FRONT_TILT, pivot=(0, yc, zc))
+
+def cab_section(y_at, w, wt, z0, z1, r=0.2):
+    """Напречно сечение на кабината (затворен контур), y_at(z) дава y за всяка височина."""
+    pts2 = [(-w, z0), (w, z0), (w, z0 + 0.08), (w, z0 + (z1 - z0) * 0.55), (wt, z1 - r),
+            (wt - r * 0.9, z1), (-(wt - r * 0.9), z1), (-wt, z1 - r), (-w, z0 + (z1 - z0) * 0.55), (-w, z0 + 0.08)]
+    return [(x, y_at(z), z) for (x, z) in pts2]
+
+def build_cab():
+    P = MATS["Paint"]
+    secs = [
+        cab_section(lambda z: front_y(z), 1.17, 1.1, 1.32, 3.12, 0.16),
+        cab_section(lambda z: front_y(z) + 0.05, 1.215, 1.15, 1.3, 3.2, 0.2),
+        cab_section(lambda z: -3.3, 1.225, 1.16, 1.3, 3.78, 0.25),
+        cab_section(lambda z: -2.95, 1.225, 1.16, 1.3, 3.97, 0.25),
+        cab_section(lambda z: -1.32, 1.225, 1.16, 1.3, 3.97, 0.25),
+        cab_section(lambda z: -1.22, 1.2, 1.14, 1.32, 3.94, 0.22),
+    ]
+    return loft(secs, P, subdiv=2, inset=0.05, name="cab")
+
+def roof_z(cab, y, x=0.0):
+    """Височината на покрива на кабината (след заглаждането) около точка y."""
+    best = 0.0
+    for v in cab.data.vertices:
+        if abs(v.co.y - y) < 0.08 and abs(v.co.x - x) < 0.3:
+            best = max(best, v.co.z)
+    return best
 
 def build_tractor():
     global PARTS
     reset_scene()
     PARTS = []
     P, W = MATS["Paint"], MATS["PaintWhite"]
-    # --- кабина: профил отстрани (y, z), с дефлектор на покрива
-    prof = [(-3.6, 1.3), (front_y(3.12), 3.12), (-3.25, 3.95), (-1.2, 3.95), (-1.2, 1.3)]
-    prism(prof, -1.225, 1.225, P, bevel=0.07, x0_top=-1.16, top_z=3.9, name="cab", segs=4)
-    # странични удължители зад кабината
-    sym_box(1.16, 1.2, -1.22, -0.92, 1.55, 3.85, P, bevel=0.02)
-    # бяла лента отстрани
-    sym_box(1.2, 1.232, -3.45, -1.3, 2.05, 2.17, W, bevel=0.01)
-    sym_box(1.2, 1.232, -2.2, -1.3, 2.17, 2.45, W, bevel=0.01)
-    # --- отпред
-    on_front(-1.05, 1.05, 2.28, 3.06, 0.03, 0.012, MATS["Glass"], name="windshield")
-    on_front(-1.13, 1.13, 3.06, 3.2, 0.2, 0.16, MATS["Plastic"], bevel=0.02, name="visor")
-    for x in (-0.45, 0.45):
-        on_front(x - 0.4, x + 0.3, 2.3, 2.33, 0.02, 0.04, MATS["Plastic"], name="wiper")
-    on_front(-0.88, 0.88, 1.42, 2.16, 0.05, 0.02, MATS["Plastic"], bevel=0.02, name="grille")
-    for i, z in enumerate((1.5, 1.67, 1.84, 2.01)):
-        w = 0.82 - i * 0.02
-        on_front(-w, w, z, z + 0.06, 0.05, 0.06, MATS["Chrome"], bevel=0.012, name="slat")
-    on_front(-0.2, 0.2, 2.08, 2.14, 0.03, 0.07, MATS["Chrome"], bevel=0.01, name="badge")
+    PL, CH, DM = MATS["Plastic"], MATS["Chrome"], MATS["DarkMetal"]
+    cab = build_cab()
+    RZ = roof_z(cab, -3.0)
+    # странични удължители зад кабината и бели декоративни панели
     for s in (-1, 1):
-        x0, x1 = sorted((s * 0.9, s * 1.19))
-        on_front(x0, x1, 1.38, 1.64, 0.06, 0.04, MATS["Chrome"], bevel=0.02, name="lampframe")
-        on_front(x0 + 0.03, x1 - 0.03, 1.41, 1.61, 0.04, 0.07, MATS["HeadLight"], bevel=0.01, name="lamp")
-        a0, a1 = sorted((s * 1.05, s * 1.19))
-        on_front(a0, a1, 1.66, 1.72, 0.03, 0.04, MATS["Amber"], name="indicator")
-    # броня
-    box(-1.24, 1.24, -3.76, -3.48, 0.62, 1.34, MATS["Plastic"], bevel=0.05, segs=3)
-    box(-1.0, 1.0, -3.8, -3.6, 0.55, 0.66, MATS["Plastic"], bevel=0.03)
-    box(-0.27, 0.27, -3.785, -3.75, 0.8, 0.92, MATS["Plate"], bevel=0.005)
+        x0, x1 = sorted((s * 1.14, s * 1.19))
+        box(x0, x1, -1.25, -0.9, 1.6, 3.88, P, bevel=0.02)
+        wx0, wx1 = sorted((s * 1.215, s * 1.245))
+        box(wx0, wx1, -3.0, -1.35, 3.25, 3.4, W, bevel=0.015)                  # горна лента
+        box(wx0, wx1, -2.2, -1.35, 2.0, 2.12, W, bevel=0.015)                  # лента по вратата
+    # --- отпред: рамка на стъклото, стъкло, сенник, чистачки
+    on_front(-1.1, 1.1, 2.2, 3.12, 0.03, 0.006, PL, bevel=0.03, name="wsframe")
+    on_front(-1.03, 1.03, 2.26, 3.06, 0.02, 0.02, MATS["Glass"], bevel=0.02, name="windshield")
+    on_front(-1.14, 1.14, 3.08, 3.22, 0.22, 0.17, PL, bevel=0.03, name="visor", segs=3)
+    for x in (-0.5, 0.42):
+        on_front(x - 0.45, x + 0.35, 2.29, 2.31, 0.02, 0.035, PL, name="wiper")
+    # решетка: трапец от хоризонтални ламели + рамка
+    on_front(-0.92, 0.92, 1.4, 2.16, 0.04, 0.012, PL, bevel=0.03, name="grille_base")
+    for i in range(6):
+        z = 1.47 + i * 0.115
+        w = 0.88 - i * 0.025
+        on_front(-w, w, z, z + 0.055, 0.04, 0.05, CH if i in (0, 3, 5) else MATS["Alu"], bevel=0.015, name="slat")
+    on_front(-0.92, 0.92, 2.14, 2.19, 0.05, 0.04, CH, bevel=0.012, name="grille_top")
+    on_front(-0.16, 0.16, 1.96, 2.1, 0.03, 0.065, CH, bevel=0.02, name="badge")
+    on_front(-0.11, 0.11, 1.99, 2.07, 0.02, 0.08, PL, name="badge_in")
+    # фарове: корпус, рефлектори, LED дневни светлини, мигач
     for s in (-1, 1):
-        cyl(0.07, 0.05, (s * 0.95, -3.77, 0.82), "Y", MATS["HeadLight"], verts=16)
-        cyl(0.085, 0.04, (s * 0.95, -3.76, 0.82), "Y", MATS["Chrome"], verts=16)
-    # странични стъкла и врати
+        x0, x1 = sorted((s * 0.93, s * 1.2))
+        on_front(x0, x1, 1.36, 1.68, 0.06, 0.03, PL, bevel=0.03, name="lamp_house")
+        for k in (0.0, 0.11):
+            cx = s * (1.0 + k)
+            on_front(cx - 0.045, cx + 0.045, 1.45, 1.58, 0.03, 0.07, MATS["HeadLight"], bevel=0.02, name="lens")
+        on_front(*sorted((s * 0.95, s * 1.18)), 1.62, 1.65, 0.02, 0.07, MATS["DRL"], name="drl")
+        on_front(*sorted((s * 1.13, s * 1.19)), 1.4, 1.6, 0.02, 0.07, MATS["Amber"], name="ind")
+        # тъмни ъглови панели (A-колони) към страничните стъкла
+        on_front(*sorted((s * 1.1, s * 1.19)), 2.2, 3.1, 0.03, 0.005, PL, name="apillar")
+    # броня, стъпала в ъглите, фарове за мъгла, табела, въздухозаборник
+    box(-1.24, 1.24, -3.79, -3.5, 0.62, 1.33, PL, bevel=0.06, segs=3)
+    box(-0.8, 0.8, -3.81, -3.77, 0.98, 1.2, DM, bevel=0.01)
+    for i in range(4):
+        box(-0.76, 0.76, -3.83, -3.8, 1.0 + i * 0.05, 1.02 + i * 0.05, PL)
+    box(-0.27, 0.27, -3.82, -3.79, 0.72, 0.84, MATS["Plate"], bevel=0.005)
+    box(-1.0, 1.0, -3.84, -3.6, 0.55, 0.64, PL, bevel=0.03)
     for s in (-1, 1):
-        x0, x1 = sorted((s * 1.195, s * 1.225))
-        box(x0, x1, -3.33, -2.45, 2.32, 3.08, MATS["Glass"], bevel=0.01)
-        box(x0, x1, -2.42, -2.4, 1.35, 3.08, MATS["Plastic"])          # процеп на вратата
-        hx0, hx1 = sorted((s * 1.22, s * 1.25))
-        box(hx0, hx1, -2.62, -2.46, 1.95, 2.0, MATS["Chrome"], bevel=0.008)
-        # стъпала под вратата (зад предното колело)
-        for z in (0.75, 1.05):
-            sx0, sx1 = sorted((s * 0.95, s * 1.18))
-            box(sx0, sx1, -1.9, -1.35, z, z + 0.05, MATS["Alu"], bevel=0.01)
-        # огледала
-        ax0, ax1 = sorted((s * 1.2, s * 1.5))
-        box(ax0, ax1, -3.42, -3.38, 2.86, 2.9, MATS["Plastic"])
-        mx0, mx1 = sorted((s * 1.43, s * 1.62))
-        box(mx0, mx1, -3.48, -3.34, 2.35, 2.95, P, bevel=0.04, segs=3)
-        gx0, gx1 = sorted((s * 1.45, s * 1.6))
-        box(gx0, gx1, -3.34, -3.33, 2.4, 2.9, MATS["Mirror"])
-        # предни калници
-        arc(*sorted((s * 0.9, s * 1.235)), -2.5, 0.55, 0.62, 0.7, math.radians(0), math.radians(180),
-            MATS["Plastic"])
-    # светлини на покрива
-    cyl(0.025, 1.9, (0, -3.32, 4.06), "X", MATS["Chrome"], verts=12)
+        cyl(0.065, 0.04, (s * 0.98, -3.8, 0.8), "Y", MATS["HeadLight"], verts=20)
+        cyl(0.08, 0.035, (s * 0.98, -3.79, 0.8), "Y", CH, verts=20)
+        for z in (0.68, 1.0):
+            box(*sorted((s * 1.05, s * 1.24)), -3.86, -3.6, z, z + 0.04, MATS["Checker"], bevel=0.01)
+    # --- отстрани: стъкла на вратите, рамки, процепи, дръжки, огледала
+    for s in (-1, 1):
+        x0, x1 = sorted((s * 1.19, s * 1.232))
+        win = [(-3.42, 2.25), (-2.45, 2.25), (-2.45, 3.1), (-3.3, 3.1)]
+        box(x0, x1, -3.44, -2.43, 2.22, 3.13, PL, bevel=0.02)                   # гумена рамка
+        gx0, gx1 = sorted((s * 1.2, s * 1.238))
+        box(gx0, gx1, -3.4, -2.47, 2.26, 3.09, MATS["Glass"], bevel=0.015)
+        # процепи на вратата (вертикален отпред и отзад, хоризонтален долу)
+        sx0, sx1 = sorted((s * 1.222, s * 1.234))
+        box(sx0, sx1, -2.43, -2.41, 1.32, 3.13, PL)
+        box(sx0, sx1, -3.5, -3.48, 1.32, 2.2, PL)
+        box(sx0, sx1, -3.5, -2.41, 1.32, 1.34, PL)
+        hx0, hx1 = sorted((s * 1.225, s * 1.26))
+        box(hx0, hx1, -2.68, -2.5, 1.98, 2.03, CH, bevel=0.01)
+        # огледала: рамо, основно, широкоъгълно, бордюрно
+        ax0, ax1 = sorted((s * 1.2, s * 1.52))
+        box(ax0, ax1, -3.47, -3.43, 2.95, 2.99, PL, bevel=0.008)
+        box(ax0, ax1, -3.47, -3.43, 2.3, 2.34, PL, bevel=0.008)
+        mx0, mx1 = sorted((s * 1.45, s * 1.64))
+        box(mx0, mx1, -3.52, -3.38, 2.42, 2.98, P, bevel=0.05, segs=3)
+        box(*sorted((s * 1.47, s * 1.62)), -3.38, -3.37, 2.46, 2.94, MATS["Mirror"])
+        box(mx0, mx1, -3.52, -3.38, 2.1, 2.38, P, bevel=0.04, segs=3)
+        box(*sorted((s * 1.47, s * 1.62)), -3.38, -3.37, 2.13, 2.35, MATS["Mirror"])
+        # предни калници, калобран и стъпала
+        arc(*sorted((s * 0.92, s * 1.235)), -2.5, 0.55, 0.62, 0.69, math.radians(-10), math.radians(190), PL, segs=20)
+        box(*sorted((s * 0.92, s * 1.22)), -1.88, -1.84, 0.3, 0.95, MATS["Rubber"])
+        for z in (0.62, 0.92):
+            box(*sorted((s * 0.98, s * 1.2)), -1.85, -1.42, z, z + 0.045, MATS["Checker"], bevel=0.008)
+        box(*sorted((s * 1.15, s * 1.2)), -1.85, -1.42, 0.55, 1.3, PL, bevel=0.01)
+        # габаритни светлини отстрани
+        box(*sorted((s * 1.236, s * 1.25)), -3.5, -3.42, 1.45, 1.52, MATS["Amber"])
+    # покрив: светлини, антени, клаксони
+    LZ = RZ + 0.09
+    cyl(0.028, 1.95, (0, -3.02, LZ), "X", CH, verts=12)
+    for s in (-1, 1):
+        tube([(s * 0.97, -3.02, LZ), (s * 0.97, -2.8, roof_z(cab, -2.8, s * 0.9) - 0.02)], 0.022, CH)
     for i in range(6):
         x = -0.75 + i * 0.3
-        cyl(0.075, 0.1, (x, -3.36, 4.06), "Y", MATS["Chrome"], verts=16)
-        cyl(0.062, 0.02, (x, -3.42, 4.06), "Y", MATS["HeadLight"], verts=16)
+        cyl(0.075, 0.12, (x, -3.08, LZ), "Y", CH, verts=20, bevel=0.01)
+        cyl(0.063, 0.02, (x, -3.15, LZ), "Y", MATS["HeadLight"], verts=20)
     for s in (-1, 1):
-        cyl(0.012, 0.5, (s * 0.9, -1.6, 4.2), "Z", MATS["Plastic"], verts=6)
-    # --- шаси
-    sym_box(0.36, 0.5, -3.4, 3.55, 0.78, 1.08, MATS["DarkMetal"], bevel=0.01)
-    for y in (-0.8, 0.9, 2.2, 3.3):
-        box(-0.5, 0.5, y - 0.06, y + 0.06, 0.82, 1.02, MATS["DarkMetal"])
-    # резервоар (вдясно) и кутии (вляво)
-    cyl(0.32, 1.5, (0.92, -0.45, 0.78), "Y", MATS["Chrome"], verts=32, bevel=0.06, segs=3)
-    for y in (-1.0, 0.1):
-        cyl(0.335, 0.05, (0.92, y, 0.78), "Y", MATS["Plastic"], verts=32)
-    box(-1.18, -0.55, -1.2, 0.3, 0.45, 1.08, MATS["Plastic"], bevel=0.04)
-    cyl(0.16, 1.2, (-0.85, 0.85, 0.6), "Y", MATS["Alu"], verts=20, bevel=0.03)
-    # седло
-    cyl(0.68, 0.1, (0, 2.2, 1.18), "Z", MATS["DarkMetal"], verts=32, bevel=0.02)
-    box(-0.08, 0.08, 2.2, 2.9, 1.2, 1.24, MATS["Plastic"])
-    sym_box(0.3, 0.42, 1.9, 2.5, 1.0, 1.15, MATS["DarkMetal"])
-    # задни калници и калобрани
+        rz = roof_z(cab, -1.6, s * 0.9)
+        cyl(0.012, 0.55, (s * 0.9, -1.6, rz + 0.26), "Z", PL, verts=6)
+        cyl(0.045, 0.35, (s * 0.35, -1.7, roof_z(cab, -1.7, s * 0.35) + 0.03), "Y", CH, verts=12, r2=0.07)
+    # --- интериор (вижда се през стъклата)
+    box(-1.12, 1.12, -3.45, -3.05, 1.35, 2.25, MATS["Interior"], bevel=0.05)           # табло
+    tube([(x, -3.05, 2.18 + 0.0) for x in (-0.95, 0.95)], 0.02, MATS["Interior"])
+    lathe([(0.17, -0.02), (0.2, 0.0), (0.17, 0.02)], MATS["Interior"], segs=24, loc=(0, 0, 0), name="wheel_ring")
+    rot_apply(PARTS[-1], rz=math.pi / 2, rx=-0.9)
+    PARTS[-1].location = (-0.55, -2.9, 2.2)
+    bpy.ops.object.transform_apply(location=True)
     for s in (-1, 1):
-        x0, x1 = sorted((s * 0.82, s * 1.44))
-        box(x0, x1, 0.95, 3.55, 1.17, 1.22, MATS["Plastic"], bevel=0.015)
-        box(x0, x1, 3.5, 3.55, 0.28, 1.17, MATS["Rubber"])
-    # задна греда и стопове
-    box(-1.2, 1.2, 3.5, 3.62, 0.72, 0.95, MATS["DarkMetal"], bevel=0.01)
+        box(s * 0.55 - 0.27, s * 0.55 + 0.27, -2.55, -2.05, 1.35, 1.85, MATS["Seat"], bevel=0.06)
+        box(s * 0.55 - 0.26, s * 0.55 + 0.26, -2.05, -1.9, 1.75, 2.75, MATS["Seat"], bevel=0.06)
+    box(-1.15, 1.15, -1.5, -1.45, 1.35, 3.85, MATS["Curtain"])
+    box(-1.18, 1.18, -3.5, -1.3, 1.31, 1.35, MATS["Interior"])
+    # --- шаси: греди, траверси, мостове, окачване
     for s in (-1, 1):
-        x0, x1 = sorted((s * 0.75, s * 1.12))
-        box(x0, x1, 3.62, 3.66, 0.76, 0.91, MATS["TailLight"], bevel=0.01)
-    body = join("Body", PARTS)
+        box(*sorted((s * 0.36, s * 0.48)), -3.4, 3.55, 0.78, 1.08, DM, bevel=0.01)
+    for y in (-0.8, 0.9, 2.25, 3.3):
+        box(-0.48, 0.48, y - 0.05, y + 0.05, 0.8, 1.05, DM)
+    for y in (-2.5, 1.6, 2.9):
+        cyl(0.07, 1.9, (0, y, 0.55), "X", DM, verts=12)                               # ос / мост
+        if y > 0:
+            lathe([(0.0, -0.16), (0.2, -0.14), (0.24, 0.0), (0.2, 0.14), (0.0, 0.16)], DM, segs=20,
+                  loc=(0, y, 0.55), name="diff")
+            for s in (-1, 1):
+                cyl(0.12, 0.25, (s * 0.62, y, 0.9), "Z", MATS["Rubber"], verts=20, bevel=0.03)   # въздушна възглавница
+                tube([(s * 0.62, y + 0.2, 0.6), (s * 0.55, y + 0.25, 1.0)], 0.03, MATS["Alu"])  # амортисьор
+    tube([(0, -1.4, 0.7), (0, 1.3, 0.62)], 0.045, DM)                                     # кардан
+    tube([(0, 1.9, 0.62), (0, 2.75, 0.6)], 0.04, DM)
+    # дясно: резервоар с колани и капачка; AdBlue
+    lathe([(0.0, -0.75), (0.25, -0.75), (0.32, -0.7), (0.33, -0.6), (0.33, 0.6), (0.32, 0.7), (0.25, 0.75),
+           (0.0, 0.75)], CH, segs=32, name="tank")
+    rot_apply(PARTS[-1], rz=math.pi / 2)
+    PARTS[-1].location = (0.92, -0.45, 0.78)
+    bpy.ops.object.transform_apply(location=True)
+    for y in (-0.95, 0.05):
+        lathe([(0.335, -0.03), (0.345, 0.0), (0.335, 0.03)], PL, segs=32, loc=(0, 0, 0), name="strap")
+        rot_apply(PARTS[-1], rz=math.pi / 2)
+        PARTS[-1].location = (0.92, y, 0.78)
+        bpy.ops.object.transform_apply(location=True)
+    cyl(0.06, 0.05, (0.92, -0.6, 1.12), "Z", MATS["DarkMetal"], verts=16)
+    box(0.7, 1.12, 0.4, 0.75, 0.55, 0.98, MATS["PaintWhite"], bevel=0.05)
+    cyl(0.045, 0.04, (0.95, 0.58, 1.0), "Z", MATS["Blue"], verts=12)
+    # ляво: акумулатори, ауспух (шумозаглушител), въздушни балони
+    box(-1.18, -0.6, -1.25, -0.25, 0.48, 1.05, PL, bevel=0.04)
+    box(-1.19, -0.62, -1.2, -0.3, 1.02, 1.07, MATS["Checker"], bevel=0.01)
+    box(-1.15, -0.55, -0.2, 0.75, 0.48, 1.08, MATS["Alu"], bevel=0.06, segs=3)          # шумозаглушител
+    tube([(-0.85, 0.75, 0.7), (-0.85, 1.05, 0.55), (-0.85, 1.25, 0.42)], 0.05, DM)
+    for y in (0.95, 3.25):
+        cyl(0.13, 0.7, (-0.7, y, 0.62), "X", MATS["Alu"], verts=20, bevel=0.03)
+    # мостик зад кабината, спирални маркучи
+    box(-0.5, 0.5, -1.0, -0.5, 1.12, 1.16, MATS["Checker"], bevel=0.01)
+    tube(helix((0.25, -0.95, 2.6), (0.25, 1.4, 1.5), 0.07, 9), 0.014, MATS["HoseRed"])
+    tube(helix((0.1, -0.95, 2.55), (0.1, 1.4, 1.45), 0.07, 9), 0.014, MATS["HoseYellow"])
+    tube([(-0.05, -0.95, 2.5), (-0.05, -0.3, 2.0), (-0.05, 1.4, 1.5)], 0.018, PL)
+    box(-0.4, 0.4, -1.05, -0.95, 2.35, 2.75, DM, bevel=0.01)
+    # седло: плоча с рампи и челюсти
+    lathe([(0.0, -0.06), (0.68, -0.06), (0.7, -0.03), (0.7, 0.03), (0.0, 0.03)], DM, segs=36, name="fw")
+    rot_apply(PARTS[-1], ry=math.pi / 2)
+    PARTS[-1].location = (0, 2.2, 1.2)
+    bpy.ops.object.transform_apply(location=True)
+    box(-0.09, 0.09, 2.2, 2.92, 1.21, 1.245, PL)
+    for s in (-1, 1):
+        b = box(*sorted((s * 0.25, s * 0.6)), 2.75, 3.15, 1.12, 1.16, DM)
+        rot_apply(b, rx=0.35, pivot=(0, 2.75, 1.16))
+        box(*sorted((s * 0.3, s * 0.44)), 1.9, 2.5, 1.0, 1.16, DM)
+    cyl(0.03, 0.4, (0.55, 2.2, 1.15), "X", MATS["HoseRed"], verts=8)                       # лост
+    # задни калници с конзоли, калобрани, светлинна греда
+    for s in (-1, 1):
+        x0, x1 = sorted((s * 0.8, s * 1.45))
+        box(x0, x1, 0.95, 3.55, 1.17, 1.21, PL, bevel=0.015)
+        box(x0, x1, 0.95, 1.0, 0.95, 1.2, PL)
+        box(x0, x1, 3.52, 3.56, 0.28, 1.17, MATS["Rubber"])
+        tube([(s * 0.48, 2.25, 1.0), (s * 1.0, 2.25, 1.17)], 0.025, DM)
+    box(-1.2, 1.2, 3.5, 3.62, 0.72, 0.95, DM, bevel=0.01)
+    for s in (-1, 1):
+        x0, x1 = sorted((s * 0.62, s * 1.16))
+        box(x0, x1, 3.6, 3.64, 0.74, 0.93, PL, bevel=0.01)
+        box(*sorted((s * 0.98, s * 1.13)), 3.64, 3.67, 0.77, 0.9, MATS["TailLight"], bevel=0.008)
+        box(*sorted((s * 0.84, s * 0.96)), 3.64, 3.67, 0.77, 0.9, MATS["Amber"], bevel=0.008)
+        box(*sorted((s * 0.66, s * 0.82)), 3.64, 3.67, 0.77, 0.9, MATS["HeadLight"], bevel=0.008)
+        cyl(0.04, 0.02, (s * 1.0, 3.66, 0.67), "Y", MATS["Reflex"], verts=16)
+    box(-0.27, 0.27, 3.6, 3.63, 0.53, 0.68, MATS["Plate"])
+    join("Body", PARTS)
 
-    wf = wheel("WheelFront", 0.32)
-    wr = wheel("WheelRear", 0.28, dual=True)
-    for o in (wf, wr):
-        o.location = (0, 0, 0)
+    wheel("WheelFront", 0.32, dish=0.1)
+    wheel("WheelRear", 0.28, dual=True, dish=0.06)
     export(os.path.join(OUT, "tractor.glb"), ["Body", "WheelFront", "WheelRear"])
 
 # ------------------------------------------------------------------ полуремарке
@@ -346,71 +583,119 @@ def build_trailer():
     reset_scene()
     PARTS = []
     L0, L1 = -6.0, 6.0
-    C, A = MATS["Cargo"], MATS["Alu"]
-    # рама и под
-    box(-1.27, 1.27, L0, L1, 1.24, 1.44, MATS["DarkMetal"], bevel=0.02)
-    sym_box(0.4, 0.55, L0 + 0.3, L1 - 0.2, 0.95, 1.24, MATS["DarkMetal"])
-    box(-0.25, 0.25, -5.3, -4.7, 1.2, 1.24, MATS["DarkMetal"])     # плоча на шворца
-    # кутия: страни (цвят на товара), покрив, предна стена
-    box(-1.27, 1.27, L0 + 0.06, L1 - 0.06, 1.44, 4.0, C, bevel=0.03)
+    C, A, DM, PL = MATS["Cargo"], MATS["Alu"], MATS["DarkMetal"], MATS["Plastic"]
+    # рама и под: главни греди, напречни, странична греда
+    box(-1.27, 1.27, L0, L1, 1.24, 1.44, DM, bevel=0.02)
+    for s in (-1, 1):
+        box(*sorted((s * 0.42, s * 0.55)), L0 + 0.3, L1 - 0.2, 0.9, 1.24, DM)
+        box(*sorted((s * 0.42, s * 0.55)), L0 + 0.3, -3.0, 1.1, 1.24, DM)
+    for y in range(-5, 6):
+        box(-1.2, 1.2, y - 0.04, y + 0.04, 1.1, 1.24, DM)
+    box(-0.25, 0.25, -5.3, -4.7, 1.2, 1.24, DM)
+    cyl(0.045, 0.08, (0, -5.0, 1.16), "Z", MATS["Chrome"], verts=12)                       # шворц
+    # кутия
+    box(-1.27, 1.27, L0 + 0.06, L1 - 0.06, 1.44, 4.0, C, bevel=0.02)
     box(-1.29, 1.29, L0, L1, 3.98, 4.04, MATS["Roof"], bevel=0.015)
-    # алуминиеви ребра и рамка
-    for i in range(13):
-        y = L0 + 0.06 + i * (L1 - L0 - 0.12) / 12
-        sym_box(1.27, 1.3, y - 0.035, y + 0.035, 1.44, 3.98, A, bevel=0.008)
-    sym_box(1.27, 1.31, L0, L1, 1.4, 1.52, A, bevel=0.01)
-    sym_box(1.27, 1.31, L0, L1, 3.9, 4.0, A, bevel=0.01)
-    box(-1.3, 1.3, L0 - 0.04, L0 + 0.02, 1.44, 4.02, A, bevel=0.01)           # предна рамка
-    box(-1.22, 1.22, L0 - 0.05, L0 - 0.03, 1.5, 3.95, C)                       # предна стена
-    # задни врати
+    for i in range(25):
+        y = L0 + 0.06 + i * (L1 - L0 - 0.12) / 24
+        for s in (-1, 1):
+            box(*sorted((s * 1.27, s * 1.295)), y - 0.025, y + 0.025, 1.46, 3.97, A)
+    for s in (-1, 1):
+        box(*sorted((s * 1.27, s * 1.31)), L0, L1, 1.4, 1.52, A, bevel=0.01)
+        box(*sorted((s * 1.27, s * 1.31)), L0, L1, 3.9, 4.0, A, bevel=0.01)
+        # контурна маркировка: червено-бели сегменти долу и по ъглите
+        for k in range(24):
+            y = L0 + 0.15 + k * 0.49
+            box(*sorted((s * 1.31, s * 1.315)), y, y + 0.24, 1.43, 1.49, MATS["Reflex"] if k % 2 == 0 else MATS["ReflexWhite"])
+        for k in range(10):
+            z = 1.55 + k * 0.24
+            box(*sorted((s * 1.31, s * 1.315)), L1 - 0.18, L1 - 0.12, z, z + 0.12, MATS["Reflex"] if k % 2 == 0 else MATS["ReflexWhite"])
+        # ъглови елементи
+        for (y, z) in ((L0, 1.42), (L0, 3.94), (L1, 1.42), (L1, 3.94)):
+            box(*sorted((s * 1.2, s * 1.32)), y - 0.06, y + 0.06, z, z + 0.1, DM, bevel=0.01)
+        # габаритни светлини горе отпред/отзад
+        box(*sorted((s * 1.1, s * 1.2)), L0 - 0.06, L0 - 0.02, 4.0, 4.06, MATS["HeadLight"])
+        box(*sorted((s * 1.1, s * 1.2)), L1 + 0.02, L1 + 0.06, 4.0, 4.06, MATS["TailLight"])
+    box(-1.3, 1.3, L0 - 0.04, L0 + 0.02, 1.44, 4.02, A, bevel=0.01)
+    box(-1.22, 1.22, L0 - 0.05, L0 - 0.03, 1.5, 3.95, C)
+    # отпред: конектори и кутия
+    for i, c in enumerate(("HoseRed", "HoseYellow", "Plastic")):
+        cyl(0.055, 0.1, (-0.35 + i * 0.25, L0 - 0.1, 1.75), "Y", MATS[c], verts=16)
+    box(-0.5, 0.5, L0 - 0.07, L0 - 0.04, 1.6, 1.95, DM)
+    # задни врати: рамка, панели, панти, брави, уплътнение
     box(-1.3, 1.3, L1 - 0.02, L1 + 0.06, 1.4, 4.02, A, bevel=0.01)
     for s in (-1, 1):
         x0, x1 = sorted((s * 0.02, s * 1.22))
         box(x0, x1, L1 + 0.06, L1 + 0.09, 1.5, 3.95, MATS["Roof"], bevel=0.01)
-        for z in (1.8, 2.6, 3.4, 3.8):
-            hx0, hx1 = sorted((s * 1.08, s * 1.28))
-            box(hx0, hx1, L1 + 0.09, L1 + 0.12, z - 0.04, z + 0.04, MATS["Chrome"])
-        for xr in (0.35, 0.85):
-            cyl(0.025, 2.45, (s * xr, L1 + 0.13, 2.72), "Z", MATS["Chrome"], verts=10)
-            box(*sorted((s * (xr - 0.02), s * (xr + 0.18))), L1 + 0.12, L1 + 0.16, 2.0, 2.06, MATS["Chrome"])
-    # светлини отзад и броня
-    box(-1.25, 1.25, L1 - 0.1, L1 + 0.05, 0.98, 1.24, MATS["DarkMetal"])
+        box(*sorted((s * 0.0, s * 0.03)), L1 + 0.06, L1 + 0.1, 1.5, 3.95, PL)
+        for z in (1.75, 2.45, 3.15, 3.8):
+            box(*sorted((s * 1.08, s * 1.3)), L1 + 0.09, L1 + 0.12, z - 0.05, z + 0.05, MATS["Chrome"], bevel=0.008)
+        for xr in (0.3, 0.8):
+            cyl(0.024, 2.45, (s * xr, L1 + 0.14, 2.72), "Z", MATS["Chrome"], verts=10)
+            for z in (1.52, 3.92):
+                box(*sorted((s * (xr - 0.05), s * (xr + 0.05))), L1 + 0.09, L1 + 0.17, z - 0.03, z + 0.03, DM)
+            box(*sorted((s * (xr - 0.02), s * (xr + 0.2))), L1 + 0.12, L1 + 0.17, 2.0, 2.05, MATS["Chrome"])
+    # светлини отзад: греда, групи, табела, катафоти
+    box(-1.25, 1.25, L1 - 0.1, L1 + 0.05, 0.98, 1.24, DM)
     for s in (-1, 1):
-        x0, x1 = sorted((s * 0.75, s * 1.2))
-        box(x0, x1, L1 + 0.05, L1 + 0.08, 1.02, 1.2, MATS["TailLight"], bevel=0.01)
-        a0, a1 = sorted((s * 0.62, s * 0.74))
-        box(a0, a1, L1 + 0.05, L1 + 0.08, 1.02, 1.2, MATS["Amber"])
-    box(-1.15, 1.15, L1 - 0.15, L1 - 0.02, 0.45, 0.6, MATS["Alu"], bevel=0.02)       # задна защита
-    sym_box(0.6, 0.7, L1 - 0.15, L1 - 0.05, 0.6, 1.0, MATS["DarkMetal"])
-    # странична защита и габаритни светлини
+        x0, x1 = sorted((s * 0.6, s * 1.2))
+        box(x0, x1, L1 + 0.05, L1 + 0.08, 1.0, 1.22, PL, bevel=0.01)
+        box(*sorted((s * 1.02, s * 1.17)), L1 + 0.08, L1 + 0.1, 1.04, 1.18, MATS["TailLight"], bevel=0.01)
+        box(*sorted((s * 0.86, s * 1.0)), L1 + 0.08, L1 + 0.1, 1.04, 1.18, MATS["Amber"], bevel=0.01)
+        box(*sorted((s * 0.64, s * 0.84)), L1 + 0.08, L1 + 0.1, 1.04, 1.18, MATS["HeadLight"], bevel=0.01)
+        box(*sorted((s * 0.75, s * 1.15)), L1 + 0.05, L1 + 0.08, 0.9, 0.96, MATS["Reflex"])
+    box(-0.27, 0.27, L1 + 0.05, L1 + 0.08, 1.02, 1.17, MATS["Plate"])
+    box(-1.15, 1.15, L1 - 0.15, L1 - 0.02, 0.45, 0.6, A, bevel=0.02)
+    for s in (-1, 1):
+        box(*sorted((s * 0.6, s * 0.7)), L1 - 0.15, L1 - 0.05, 0.6, 1.0, DM)
+    # странична защита, кутия за инструменти, резервна гума, палетник
     for s in (-1, 1):
         x0, x1 = sorted((s * 1.2, s * 1.26))
         for z in (0.62, 0.92):
-            box(x0, x1, -2.0, 1.4, z, z + 0.1, A, bevel=0.01)
+            box(x0, x1, -2.0, 1.35, z, z + 0.1, A, bevel=0.01)
         for y in (-1.9, -0.6, 0.7):
-            box(x0, x1, y, y + 0.08, 0.62, 1.24, MATS["DarkMetal"])
-        for y in (-5.5, -3.0, -0.5, 2.0, 5.5):
-            mx0, mx1 = sorted((s * 1.3, s * 1.32))
-            box(mx0, mx1, y, y + 0.1, 1.46, 1.52, MATS["Amber"])
-        # калници над трите оси
-        fx0, fx1 = sorted((s * 0.85, s * 1.32))
-        box(fx0, fx1, 1.45, 5.35, 1.15, 1.2, MATS["Plastic"], bevel=0.01)
-        box(fx0, fx1, 5.3, 5.35, 0.3, 1.15, MATS["Rubber"])
-    # конектори отпред
-    for i, c in enumerate(("Amber", "TailLight")):
-        cyl(0.05, 0.08, (-0.3 + i * 0.2, L0 - 0.08, 1.75), "Y", MATS[c], verts=12)
-    body = join("Body", PARTS)
+            box(x0, x1, y, y + 0.08, 0.62, 1.24, DM)
+        for y in (-5.5, -3.0, -0.5, 1.7, 5.4):
+            box(*sorted((s * 1.3, s * 1.33)), y, y + 0.1, 1.45, 1.52, MATS["Amber"])
+        fx0, fx1 = sorted((s * 0.8, s * 1.33))
+        box(fx0, fx1, 1.45, 5.35, 1.15, 1.2, PL, bevel=0.01)
+        box(fx0, fx1, 5.3, 5.34, 0.3, 1.15, MATS["Rubber"])
+        box(fx0, fx1, 1.42, 1.46, 0.55, 1.15, MATS["Rubber"])
+    box(-1.15, -0.55, -1.7, -0.9, 0.7, 1.15, PL, bevel=0.03)                               # инструменти
+    box(0.3, 1.15, -1.8, -0.2, 0.65, 1.12, MATS["Alu"], bevel=0.02)                         # палетник
+    for k in range(6):
+        box(0.3, 1.16, -1.8 + k * 0.3, -1.78 + k * 0.3, 0.66, 1.11, DM)
+    n0 = len(PARTS)
+    tire(0.0, 0.3, 0.5, MATS["Rubber"], lugs=False)                                        # резервна гума
+    cyl(0.33, 0.25, (0, 0, 0), "X", MATS["DarkMetal"], verts=24)
+    for o in PARTS[n0:]:
+        rot_apply(o, ry=math.pi / 2)
+        o.location = (0, 0.6, 0.85)
+        bpy.ops.object.select_all(action="DESELECT")
+        o.select_set(True)
+        bpy.ops.object.transform_apply(location=True)
+    # оси с въздушно окачване
+    for y in (2.1, 3.4, 4.7):
+        cyl(0.065, 2.0, (0, y, 0.55), "X", DM, verts=12)
+        for s in (-1, 1):
+            cyl(0.13, 0.28, (s * 0.5, y + 0.25, 0.92), "Z", MATS["Rubber"], verts=20, bevel=0.03)
+            box(*sorted((s * 0.42, s * 0.58)), y - 0.5, y + 0.3, 0.6, 0.7, DM, bevel=0.01)
+            tube([(s * 0.62, y - 0.15, 0.62), (s * 0.55, y - 0.3, 1.05)], 0.028, MATS["Alu"])
+    join("Body", PARTS)
 
+    # опорни крака с манивела
     PARTS = []
     for s in (-1, 1):
-        cyl(0.07, 1.25, (s * 0.85, -2.4, 0.6), "Z", MATS["DarkMetal"], verts=12)
-        box(s * 0.85 - 0.08, s * 0.85 + 0.08, -2.48, -2.32, 0.6, 1.24, MATS["DarkMetal"])
-        box(s * 0.85 - 0.2, s * 0.85 + 0.2, -2.6, -2.2, 0.0, 0.04, MATS["DarkMetal"])
-    cyl(0.03, 1.7, (0, -2.4, 0.95), "X", MATS["DarkMetal"], verts=8)
-    box(0.85, 1.05, -2.45, -2.35, 0.9, 1.0, MATS["DarkMetal"])
+        box(s * 0.85 - 0.08, s * 0.85 + 0.08, -2.48, -2.32, 0.55, 1.24, DM, bevel=0.01)
+        box(s * 0.85 - 0.06, s * 0.85 + 0.06, -2.46, -2.34, 0.08, 0.7, MATS["Alu"])
+        box(s * 0.85 - 0.18, s * 0.85 + 0.18, -2.58, -2.22, 0.0, 0.06, DM, bevel=0.01)
+        tube([(s * 0.85, -2.4, 1.15), (s * 0.3, -1.6, 1.22)], 0.025, DM)
+    cyl(0.03, 1.7, (0, -2.4, 0.95), "X", DM, verts=8)
+    box(0.93, 1.05, -2.45, -2.35, 0.9, 1.0, DM)
+    tube([(1.05, -2.4, 0.95), (1.12, -2.4, 0.95), (1.12, -2.4, 0.7), (1.18, -2.4, 0.7)], 0.02, DM)
     join("Legs", PARTS)
 
-    wheel("WheelTrailer", 0.4, rim_color="Alu")
+    wheel("WheelTrailer", 0.4, rim_color="Alu", dish=0.08)
     export(os.path.join(OUT, "trailer.glb"), ["Body", "Legs", "WheelTrailer"])
 
 
