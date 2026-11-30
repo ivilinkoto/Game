@@ -1,7 +1,10 @@
 name: Godot Android APK
 
-# Изгражда APK на собствената игра (папка godot/) при всяка промяна в нея.
-# Готовият файл е в раздела Artifacts на съответното изпълнение.
+# Изгражда APK на играта (папка godot/) при всяка промяна в нея и го публикува като GitHub Release.
+# Хранилището е публично, затова файловете от последната версия са достъпни за всички на:
+#   https://github.com/ivilinkoto/Game/releases/latest/download/cargostate.apk
+#   https://github.com/ivilinkoto/Game/releases/latest/download/version.json
+# Играта проверява version.json при пускане и предлага обновяване; VPS-ът пази копие за сайта.
 
 on:
   push:
@@ -10,10 +13,14 @@ on:
       - '.github/workflows/godot-android.yml'
   workflow_dispatch:
 
+permissions:
+  contents: write        # за създаване на Release
+
 env:
   GODOT_VERSION: 4.3
   EXPORT_NAME: cargostate
   PROJECT_PATH: godot
+  VERSION_BASE: "0.5"
 
 jobs:
   android:
@@ -30,21 +37,87 @@ jobs:
           mv /root/.config/godot ~/.config/godot
           mv /root/.local/share/godot/export_templates/${GODOT_VERSION}.stable ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
 
+      - name: Номер на версията
+        id: ver
+        run: |
+          BUILD=$((100 + ${{ github.run_number }}))
+          VERSION="${VERSION_BASE}.${BUILD}"
+          echo "BUILD=$BUILD" >> "$GITHUB_ENV"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          cd $PROJECT_PATH
+          sed -i "s/^version\/code=.*/version\/code=$BUILD/; s/^version\/name=.*/version\/name=\"$VERSION\"/" export_presets.cfg
+          sed -i "s/^config\/version=.*/config\/version=\"$VERSION\"\nconfig\/build=$BUILD/" project.godot
+          grep -n "version\|build" project.godot export_presets.cfg | head
+
       - name: Import
         run: |
           cd $PROJECT_PATH
           godot --headless --import || true
 
-      - name: Android debug export
+      - name: Android export
         run: |
           mkdir -v -p build/android
           EXPORT_DIR="$(readlink -f build)"
           cd $PROJECT_PATH
-          godot --headless --verbose --export-debug "Android Debug" "$EXPORT_DIR/android/$EXPORT_NAME-debug.apk" 2>&1 | tee export.log
-          test -f "$EXPORT_DIR/android/$EXPORT_NAME-debug.apk"
+          godot --headless --verbose --export-debug "Android Debug" "$EXPORT_DIR/android/$EXPORT_NAME.apk" 2>&1 | tee export.log
+          test -f "$EXPORT_DIR/android/$EXPORT_NAME.apk"
           ls -la "$EXPORT_DIR/android"
 
       - uses: actions/upload-artifact@v4
         with:
           name: cargostate-apk
           path: build/android
+
+    outputs:
+      build: ${{ steps.ver.outputs.build }}
+      version: ${{ steps.ver.outputs.version }}
+
+  publish:
+    needs: android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cargostate-apk
+          path: out
+
+      - name: version.json
+        env:
+          BUILD: ${{ needs.android.outputs.build }}
+          VERSION: ${{ needs.android.outputs.version }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          msg = (os.environ.get("COMMIT_MSG") or "").splitlines()
+          b = os.environ["BUILD"]
+          json.dump({"build": int(b), "version": os.environ["VERSION"],
+                     "size": os.path.getsize("out/cargostate.apk"),
+                     "notes": msg[0] if msg else "",
+                     "apk": "https://github.com/%s/releases/download/build-%s/cargostate.apk" % (os.environ["GITHUB_REPOSITORY"], b)},
+                    open("out/version.json", "w"), ensure_ascii=False, indent=1)
+          PY
+          cat out/version.json
+
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ needs.android.outputs.build }}
+          name: CARGO STATE ${{ needs.android.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          body: ${{ github.event.head_commit.message }}
+          files: |
+            out/cargostate.apk
+            out/version.json
+
+      - name: Изтриване на старите версии (пазят се последните 5)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for tag in $(gh release list -R "$GITHUB_REPOSITORY" --limit 100 --json tagName -q '.[].tagName' | grep '^build-' | sort -t- -k2 -n -r | tail -n +6); do
+            echo "изтривам $tag"
+            gh release delete "$tag" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag
+          done

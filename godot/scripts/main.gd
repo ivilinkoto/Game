@@ -112,6 +112,7 @@ func _ready() -> void:
 	menu.set_fields(nick, server_address)
 	menu.play_online.connect(_on_menu_online)
 	menu.play_solo.connect(_on_menu_solo)
+	add_child(preload("res://scripts/updater.gd").new())
 	_show_menu(true)
 
 

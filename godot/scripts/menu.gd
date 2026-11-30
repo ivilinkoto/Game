@@ -115,6 +115,16 @@ func _ready() -> void:
 	status_label.add_theme_color_override("font_color", Color(0.75, 0.8, 0.88))
 	box.add_child(status_label)
 
+	var ver := Label.new()
+	ver.text = "Версия %s" % ProjectSettings.get_setting("application/config/version", "")
+	ver.add_theme_font_size_override("font_size", 16)
+	ver.add_theme_color_override("font_color", Color(1, 1, 1, 0.45))
+	ver.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	ver.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	ver.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	ver.position -= Vector2(16, 12)
+	add_child(ver)
+
 	online_btn.pressed.connect(func(): _online(false))
 	reg_btn.pressed.connect(func(): _online(true))
 	pass_edit.text_submitted.connect(func(_t): _online(false))
