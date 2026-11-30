@@ -155,8 +155,14 @@ setup_web() {
             echo "    ВНИМАНИЕ: грешка в настройките на nginx:"
             nginx -t || true
         fi
-        if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
-            ufw allow 80/tcp >/dev/null
+    fi
+    # 80 – сайтът; 443 се отказва веднага (без домейн няма https), иначе браузърите,
+    # които първо опитват https://, чакат до изтичане на времето вместо да минат на http://
+    if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
+        ufw status | grep -q "^80/tcp .*ALLOW" || ufw allow 80/tcp >/dev/null
+        if ! ufw status | grep -q "^443/tcp .*REJECT"; then
+            CHANGED=1
+            ufw reject 443/tcp >/dev/null && echo "==> Порт 443 отказва веднага (браузърите минават на http://)"
         fi
     fi
     systemctl is-active --quiet nginx || systemctl start nginx || true
