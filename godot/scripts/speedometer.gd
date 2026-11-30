@@ -11,6 +11,9 @@ var lights := false
 var handbrake := false
 var trailer := false
 var reverse := false
+var fuel := 1.0          # 0..1
+var damage := 0.0        # 0..1
+var cargo := -1.0        # щети по товара (0..1), -1 = без товар
 
 
 func _ready() -> void:
@@ -78,3 +81,35 @@ func _draw() -> void:
 		var tw := font.get_string_size(ic[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 		draw_string(font, Vector2(x + 19 - tw / 2.0, c.y + r * 0.86), ic[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, col)
 		x += 39.0
+	_side_gauges(c, r)
+
+
+## Отстрани: гориво (вляво) и щети (вдясно) като вертикални ленти
+func _side_gauges(c: Vector2, r: float) -> void:
+	var font := ThemeDB.fallback_font
+	var h := r * 1.25
+	var w := 12.0
+	for side in [-1, 1]:
+		var x: float = c.x + side * (r + 26.0) - w / 2.0
+		var top := c.y - h / 2.0
+		draw_rect(Rect2(x - 3, top - 3, w + 6, h + 6), Color(0.05, 0.07, 0.1, 0.72))
+		draw_rect(Rect2(x, top, w, h), Color(1, 1, 1, 0.1))
+		var v: float = fuel if side < 0 else damage
+		var col: Color
+		if side < 0:
+			col = Color(0.45, 0.9, 0.55) if v > 0.3 else (Color(1.0, 0.75, 0.25) if v > 0.15 else Color(1.0, 0.35, 0.3))
+		else:
+			col = Color(0.45, 0.9, 0.55) if v < 0.2 else (Color(1.0, 0.75, 0.25) if v < 0.5 else Color(1.0, 0.35, 0.3))
+		var fill := clampf(v, 0.0, 1.0) * h
+		draw_rect(Rect2(x, top + h - fill, w, fill), col)
+		var label := "ГОР" if side < 0 else "ЩЕТ"
+		var tw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		draw_string(font, Vector2(x + w / 2.0 - tw / 2.0, top + h + 16), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1, 0.65))
+		var val := "%d%%" % int(round(v * 100))
+		var vw := font.get_string_size(val, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		draw_string(font, Vector2(x + w / 2.0 - vw / 2.0, top - 7), val, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, col)
+	if cargo >= 0.0:
+		var t := "Товар: %d%% щети" % int(round(cargo * 100))
+		var tw2 := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		draw_string(font, Vector2(c.x - tw2 / 2.0, c.y - r - 2), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
+			Color(1.0, 0.75, 0.3) if cargo > 0.01 else Color(1, 1, 1, 0.5))

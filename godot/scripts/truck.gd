@@ -35,6 +35,14 @@ var cluster_mat: StandardMaterial3D
 var nav_mat: StandardMaterial3D
 var cab_light: OmniLight3D
 var throttle := 0.0
+
+# Гориво и щети
+const GD := preload("res://scripts/game_data.gd")
+signal impact(strength: float)           # удар (м/с загубена скорост)
+var fuel := GD.FUEL_CAPACITY
+var damage := 0.0                         # 0..1
+var prev_vel := Vector3.ZERO
+var fuel_dist := 0.0
 var controlled := true            # false: камионът не слуша клавиатурата/бутоните (меню, чат)
 var remote := false               # чужд камион в мултиплейъра: само се показва
 
@@ -336,6 +344,11 @@ func _physics_process(delta: float) -> void:
 		steer_in = Input.get_action_strength("steer_left") - Input.get_action_strength("steer_right")
 	var v := forward_speed()
 	var kmh := absf(v) * 3.6
+	_consume_fuel(delta, kmh, gas)
+	_detect_impact(delta)
+	if fuel <= 0.0:
+		gas = 0.0                                   # празен резервоар – двигателят не тегли
+	var power_k := 1.0 - 0.55 * damage             # повреденият камион е по-слаб
 
 	var force := 0.0
 	var brake_force := 0.0
@@ -343,7 +356,7 @@ func _physics_process(delta: float) -> void:
 		if v < -0.5:
 			brake_force = BRAKE_POWER * gas          # движи се назад, натиснат газ -> спира
 		elif kmh < (MAX_SPEED_LOADED_KMH if has_trailer else MAX_SPEED_KMH):
-			force = (ENGINE_POWER_LOADED if has_trailer else ENGINE_POWER) * gas
+			force = (ENGINE_POWER_LOADED if has_trailer else ENGINE_POWER) * gas * power_k
 	if brk > 0.0:
 		if v > 0.5:
 			brake_force = BRAKE_POWER * brk
@@ -412,3 +425,25 @@ func _process(_delta: float) -> void:
 		var from := global_transform * (center + Vector3(0, 0, -0.05))
 		var to := global_transform * (center + Vector3(side * 1.1, -0.45, -14.0))
 		cam.global_transform = Transform3D(Basis.looking_at(to - from, global_transform.basis.y), from)
+
+
+## Разход: според изминатия път (повече с ремарке и при газ) + на празен ход
+func _consume_fuel(delta: float, kmh: float, gas: float) -> void:
+	if fuel <= 0.0:
+		return
+	var km := kmh / 3600.0 * delta
+	var per_km := GD.FUEL_PER_KM_LOADED if has_trailer else GD.FUEL_PER_KM_EMPTY
+	var use := km * per_km * (0.7 + 0.5 * gas) + GD.FUEL_IDLE_PER_MIN / 60.0 * delta
+	fuel = maxf(0.0, fuel - use)
+
+
+## Удар: рязка загуба на скорост, каквато спирачките не могат да дадат (>1.6 м/с за един кадър)
+func _detect_impact(delta: float) -> void:
+	var v := linear_velocity
+	var lost := Vector2(prev_vel.x, prev_vel.z).length() - Vector2(v.x, v.z).length()
+	var jolt := (Vector2(prev_vel.x, prev_vel.z) - Vector2(v.x, v.z)).length()
+	prev_vel = v
+	if jolt > 1.6 and lost > 0.8 and delta < 0.05:
+		var strength := jolt - 1.0
+		damage = clampf(damage + strength * strength * 0.0015 + strength * 0.004, 0.0, 1.0)
+		impact.emit(strength)

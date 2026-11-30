@@ -19,11 +19,12 @@ signal offers_changed(offers: Array)
 signal job_answer(ok: bool, text: String)
 signal delivery_answer(ok: bool, text: String, pay: int)
 signal time_changed(offset: float)
+signal service_answer(ok: bool, text: String, profile: Dictionary)
 
 const PORT := 7780
 const MAX_PLAYERS := 64
 const SEND_INTERVAL := 1.0 / 15.0
-const PROTOCOL := "cs-0.5"
+const PROTOCOL := "cs-0.6"
 const STATE_SIZE := 19
 const OFFER_RESPAWN := 20.0        # секунди до нова поръчка на базата
 const MAX_SPEED := 32.0            # м/с (~115 км/ч) – по-бърза доставка е невъзможна
@@ -100,9 +101,22 @@ func start_server(port: int, data_dir: String) -> bool:
 	return true
 
 
-func _process(_delta: float) -> void:
+var save_timer := 30.0
+
+
+func _process(delta: float) -> void:
 	if not is_server:
 		return
+	save_timer -= delta
+	if save_timer <= 0.0:
+		save_timer = 30.0
+		var dirty := false
+		for k in accounts.accounts:
+			if accounts.accounts[k].get("dirty", false):
+				accounts.accounts[k].erase("dirty")
+				dirty = true
+		if dirty:
+			accounts.save()
 	var now := _now()
 	var changed := false
 	for d in depot_timer.keys():
@@ -151,6 +165,8 @@ func _on_peer_left(id: int) -> void:
 	if not sessions.has(id):
 		return
 	var nick: String = players[id]["name"]
+	accounts.accounts[sessions[id]].erase("dirty")
+	accounts.save()
 	sessions.erase(id)
 	players.erase(id)
 	player_left.rpc(id)
@@ -167,7 +183,8 @@ func _profile(id: int) -> Dictionary:
 	var acc: Dictionary = accounts.accounts[sessions[id]]
 	var lvl := int(acc.get("admin", 0))
 	return {"name": acc["name"], "money": int(acc["money"]), "deliveries": int(acc["deliveries"]),
-		"admin": lvl, "rank": Accounts.rank_name(lvl)}
+		"admin": lvl, "rank": Accounts.rank_name(lvl),
+		"fuel": float(acc.get("fuel", GameData.FUEL_CAPACITY)), "damage": float(acc.get("damage", 0.0))}
 
 
 func _kick(id: int, text: String) -> void:
@@ -256,8 +273,17 @@ func request_job(offer_id: int) -> void:
 	take_offer.rpc_id(1, offer_id)
 
 
-func request_delivery() -> void:
-	complete_job.rpc_id(1)
+func request_delivery(cargo_damage := 0.0) -> void:
+	complete_job.rpc_id(1, cargo_damage)
+
+
+func report_truck(fuel: float, damage: float) -> void:
+	if online:
+		truck_report.rpc_id(1, fuel, damage)
+
+
+func request_service(kind: String) -> void:
+	buy_service.rpc_id(1, kind)
 
 
 # ================================================================ RPC: вход
@@ -476,7 +502,7 @@ func job_result(ok: bool, text: String) -> void:
 
 
 @rpc("any_peer", "reliable")
-func complete_job() -> void:
+func complete_job(cargo_damage := 0.0) -> void:
 	if not is_server:
 		return
 	var id := multiplayer.get_remote_sender_id()
@@ -500,11 +526,12 @@ func complete_job() -> void:
 		return
 	jobs.erase(id)
 	var acc: Dictionary = accounts.accounts[sessions[id]]
-	acc["money"] = int(acc["money"]) + int(job["pay"])
+	var paid := GameData.damaged_pay(int(job["pay"]), cargo_damage)
+	acc["money"] = int(acc["money"]) + paid
 	acc["deliveries"] = int(acc["deliveries"]) + 1
 	accounts.save()
-	delivery_result.rpc_id(id, true, "", int(job["pay"]), _profile(id))
-	_log("%s достави поръчка ($%d), пари: %d" % [players[id]["name"], job["pay"], acc["money"]])
+	delivery_result.rpc_id(id, true, "", paid, _profile(id))
+	_log("%s достави поръчка ($%d от $%d, товар %d%%), пари: %d" % [players[id]["name"], paid, job["pay"], int(cargo_damage * 100), acc["money"]])
 
 
 @rpc("authority", "reliable")
@@ -606,3 +633,88 @@ func player_level(id: int, level: int) -> void:
 	if players.has(id):
 		players[id]["level"] = level
 		players_changed.emit(players.size())
+
+
+# ================================================================ гориво, щети, бензиностанции
+
+## Играта съобщава горивото и щетите (смятат се от физиката на устройството).
+## Сървърът приема само намаляване на горивото и увеличаване на щетите –
+## да напълниш резервоара или да ремонтираш може само срещу пари (buy_service).
+@rpc("any_peer", "unreliable_ordered")
+func truck_report(fuel: float, damage: float) -> void:
+	if not is_server:
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not sessions.has(id):
+		return
+	var acc: Dictionary = accounts.accounts[sessions[id]]
+	var f := float(acc.get("fuel", GameData.FUEL_CAPACITY))
+	var d := float(acc.get("damage", 0.0))
+	acc["fuel"] = clampf(minf(fuel, f), 0.0, GameData.FUEL_CAPACITY)
+	acc["damage"] = clampf(maxf(damage, d), 0.0, 1.0)
+	acc["dirty"] = true
+
+
+@rpc("any_peer", "reliable")
+func buy_service(kind: String) -> void:
+	if not is_server:
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not sessions.has(id):
+		return
+	var acc: Dictionary = accounts.accounts[sessions[id]]
+	var st: Dictionary = last_state.get(id, {})
+	var pos: Vector3 = st.get("truck", Vector3.INF)
+	var station := GameData.station_at(pos) if pos != Vector3.INF else -1
+	var money := int(acc["money"])
+	var fuel := float(acc.get("fuel", GameData.FUEL_CAPACITY))
+	var damage := float(acc.get("damage", 0.0))
+	var ok := false
+	var text := ""
+	match kind:
+		"fuel":
+			if station < 0:
+				text = "Не си на бензиностанция"
+			else:
+				var liters := minf(GameData.FUEL_CAPACITY - fuel, maxf(0.0, money) / GameData.FUEL_PRICE)
+				if liters < 1.0:
+					text = "Нямаш достатъчно пари" if fuel < GameData.FUEL_CAPACITY - 1.0 else "Резервоарът е пълен"
+				else:
+					var cost := int(ceil(liters * GameData.FUEL_PRICE))
+					acc["money"] = money - cost
+					acc["fuel"] = fuel + liters
+					ok = true
+					text = "Заредени %d л  ·  −$%d" % [int(liters), cost]
+		"repair":
+			if not GameData.has_service(station):
+				text = "Тук няма автосервиз"
+			else:
+				var full := GameData.repair_cost(damage)
+				var part := clampf(float(money) / maxf(full, 1), 0.0, 1.0)
+				if full <= 0:
+					text = "Камионът е изправен"
+				elif part <= 0.0:
+					text = "Нямаш достатъчно пари"
+				else:
+					var cost := int(ceil(full * part))
+					acc["money"] = money - cost
+					acc["damage"] = damage * (1.0 - part)
+					ok = true
+					text = "Ремонт  ·  −$%d" % cost
+		"rescue":
+			if fuel > 1.0:
+				text = "Имаш гориво"
+			else:
+				acc["money"] = money - GameData.RESCUE_PRICE        # може и на минус – да не останеш блокиран
+				acc["fuel"] = fuel + GameData.RESCUE_LITERS
+				ok = true
+				text = "Аварийна помощ: %d л гориво  ·  −$%d" % [int(GameData.RESCUE_LITERS), GameData.RESCUE_PRICE]
+	if ok:
+		accounts.save()
+		_log("%s: %s" % [players[id]["name"], text])
+	service_result.rpc_id(id, ok, text, _profile(id))
+
+
+@rpc("authority", "reliable")
+func service_result(ok: bool, text: String, profile: Dictionary) -> void:
+	service_answer.emit(ok, text, profile)

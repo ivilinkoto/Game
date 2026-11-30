@@ -3,6 +3,7 @@ extends CanvasLayer
 
 signal chat_submitted(text: String)
 signal lights_pressed
+signal service_pressed(kind: String)
 const Icons := preload("res://scripts/icons.gd")
 
 const ACCENT := Color(0.95, 0.66, 0.23)
@@ -85,6 +86,7 @@ func _ready() -> void:
 	_build_toast()
 	_build_chat()
 	_build_players()
+	_build_service()
 
 
 # ---------------------------------------------------------------- профил
@@ -269,9 +271,9 @@ func _build_speedo() -> void:
 	speedo.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	speedo.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	speedo.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	speedo.custom_minimum_size = Vector2(220, 220)
-	speedo.offset_left = -110
-	speedo.offset_right = 110
+	speedo.custom_minimum_size = Vector2(300, 220)
+	speedo.offset_left = -150
+	speedo.offset_right = 150
 	speedo.offset_top = -228
 	speedo.offset_bottom = -8
 	root.add_child(speedo)
@@ -328,6 +330,8 @@ func is_on_ui(pos: Vector2) -> bool:
 	if speedo_menu.visible and speedo_menu.get_global_rect().grow(6).has_point(pos):
 		return true
 	if players_panel.visible and players_panel.get_global_rect().has_point(pos):
+		return true
+	if service_panel.visible and service_panel.get_global_rect().grow(6).has_point(pos):
 		return true
 	return false
 
@@ -539,3 +543,91 @@ func update_players(list: Dictionary, my_id: int, online: bool) -> void:
 		chip.add_child(rl)
 		row.add_child(chip)
 		players_box.add_child(row)
+
+
+# ---------------------------------------------------------------- гориво, щети, бензиностанция
+
+var service_panel: PanelContainer
+var service_title: Label
+var service_info: Label
+var btn_fuel: Button
+var btn_repair: Button
+var service_key := ""
+
+
+func set_truck_state(fuel_frac: float, damage: float, cargo: float) -> void:
+	speedo.fuel = fuel_frac
+	speedo.damage = damage
+	speedo.cargo = cargo
+
+
+func _service_button(color: Color) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(250, 58)
+	b.add_theme_font_size_override("font_size", 20)
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var c := color
+		if st == "hover":
+			c = color.lightened(0.12)
+		elif st == "pressed":
+			c = color.darkened(0.15)
+		elif st == "disabled":
+			c = Color(0.25, 0.28, 0.32)
+		var sb := _style(c, 12, Color(0, 0, 0, 0), 6)
+		sb.shadow_size = 0
+		b.add_theme_stylebox_override(st, sb)
+	b.add_theme_color_override("font_color", Color(0.08, 0.08, 0.1))
+	b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.5))
+	return b
+
+
+func _build_service() -> void:
+	service_panel = PanelContainer.new()
+	service_panel.add_theme_stylebox_override("panel", _style(Color(0.05, 0.07, 0.1, 0.92), 18, Color(0.35, 0.75, 1.0), 14))
+	service_panel.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	service_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	service_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	service_panel.position.x -= 150
+	service_panel.visible = false
+	root.add_child(service_panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 10)
+	service_panel.add_child(col)
+	service_title = _label(22, Color(0.55, 0.85, 1.0))
+	col.add_child(service_title)
+	service_info = _label(16, Color(0.8, 0.85, 0.9))
+	col.add_child(service_info)
+	btn_fuel = _service_button(Color(0.45, 0.85, 0.5))
+	btn_fuel.pressed.connect(func(): service_pressed.emit(btn_fuel.get_meta("kind", "fuel")))
+	col.add_child(btn_fuel)
+	btn_repair = _service_button(Color(0.95, 0.66, 0.23))
+	btn_repair.pressed.connect(func(): service_pressed.emit("repair"))
+	col.add_child(btn_repair)
+
+
+## Прозорецът на бензиностанцията (или аварийна помощ при празен резервоар)
+func show_service(title: String, fuel: float, fuel_cost: int, damage: float, repair_cost: int, rescue: bool) -> void:
+	var key := "%s|%d|%d|%d|%s" % [title, int(fuel), fuel_cost, repair_cost, rescue]
+	service_panel.visible = true
+	if key == service_key:
+		return
+	service_key = key
+	service_title.text = title
+	service_info.text = "Гориво: %d / 400 л   ·   Щети: %d%%" % [int(fuel), int(round(damage * 100))]
+	if rescue:
+		btn_fuel.text = "АВАРИЙНА ПОМОЩ  ·  $%d" % fuel_cost
+		btn_fuel.set_meta("kind", "rescue")
+		btn_fuel.disabled = false
+	else:
+		btn_fuel.set_meta("kind", "fuel")
+		btn_fuel.text = "ЗАРЕДИ ДО ПЪЛНО  ·  $%d" % fuel_cost if fuel_cost > 0 else "РЕЗЕРВОАРЪТ Е ПЪЛЕН"
+		btn_fuel.disabled = fuel_cost <= 0
+	btn_repair.visible = repair_cost >= 0
+	if repair_cost >= 0:
+		btn_repair.text = "РЕМОНТ  ·  $%d" % repair_cost if repair_cost > 0 else "КАМИОНЪТ Е ИЗПРАВЕН"
+		btn_repair.disabled = repair_cost <= 0
+
+
+func hide_service() -> void:
+	service_panel.visible = false
+	service_key = ""

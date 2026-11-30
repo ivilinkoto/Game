@@ -15,6 +15,7 @@ var pay := 0
 var delivered := false
 var offer_id := -1           # онлайн: номерът на поръчката на сървъра
 var confirmed := false       # онлайн: сървърът потвърди, че поръчката е моя
+var cargo_damage := 0.0      # 0..1 – намалява заплащането
 
 var legs_shape: CollisionShape3D
 var legs_mesh: Node3D

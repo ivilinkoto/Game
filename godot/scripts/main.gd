@@ -22,6 +22,11 @@ var money := 500                     # показаните пари (онлай
 var deliveries := 0
 var solo_money := 500                # парите в режим „сам“ (пазят се на устройството)
 var solo_deliveries := 0
+var solo_fuel := GameData.FUEL_CAPACITY
+var solo_damage := 0.0
+var report_timer := 0.0
+var low_fuel_warned := false
+var pending_service := false
 var online_mode := false
 var pending_job: TrailerScript = null      # чакаме сървъра да потвърди поръчката
 var pending_delivery := false              # чакаме сървъра да плати
@@ -106,6 +111,9 @@ func _ready() -> void:
 	net.chat_received.connect(func(n, t): hud.add_chat(n, t))
 	hud.chat_submitted.connect(_on_chat)
 	hud.lights_pressed.connect(_toggle_lights)
+	hud.service_pressed.connect(_buy_service)
+	net.service_answer.connect(_on_service_answer)
+	truck.impact.connect(_on_impact)
 
 	menu = preload("res://scripts/menu.gd").new()
 	add_child(menu)
@@ -173,6 +181,9 @@ func _apply_profile(profile: Dictionary) -> void:
 	money = int(profile["money"])
 	deliveries = int(profile["deliveries"])
 	hud.set_money(money, deliveries)
+	if profile.has("fuel"):
+		truck.fuel = float(profile["fuel"])
+		truck.damage = float(profile["damage"])
 	hud.set_profile(profile["name"], profile.get("rank", ""), int(profile.get("admin", 0)))
 
 
@@ -201,6 +212,8 @@ func _set_mode(online: bool) -> void:
 	else:
 		money = solo_money
 		deliveries = solo_deliveries
+		truck.fuel = solo_fuel
+		truck.damage = solo_damage
 		daynight.time_offset = 0.0
 		hud.set_profile(nick if nick != "" else "Шофьор", "", 0)
 		for d in DEPOTS.size():
@@ -242,6 +255,90 @@ func _auto_upright(delta: float) -> void:
 			hud.toast("Камионът е изправен", Color(0.7, 0.85, 1.0))
 	else:
 		flipped_time = 0.0
+
+
+# ---------------------------------------------------------------- гориво, щети, бензиностанции
+
+func _on_impact(strength: float) -> void:
+	if attached != null and not attached.delivered:
+		attached.cargo_damage = clampf(attached.cargo_damage + strength * strength * 0.002 + strength * 0.005, 0.0, 1.0)
+	if strength > 3.0:
+		var txt := "Удар! Щети по камиона: %d%%" % int(truck.damage * 100)
+		if attached != null and not attached.delivered:
+			txt += "  ·  товар: %d%%" % int(attached.cargo_damage * 100)
+		hud.toast(txt, Color(1, 0.45, 0.35))
+
+
+func _update_service(delta: float) -> void:
+	hud.set_truck_state(truck.fuel / GameData.FUEL_CAPACITY, truck.damage,
+		attached.cargo_damage if attached != null and not attached.delivered else -1.0)
+	# предупреждение при малко гориво
+	if truck.fuel < GameData.FUEL_CAPACITY * 0.15:
+		if not low_fuel_warned:
+			low_fuel_warned = true
+			hud.toast("Малко гориво! Зареди на бензиностанция (виж миникартата)", Color(1, 0.7, 0.3))
+	else:
+		low_fuel_warned = false
+	# онлайн: сървърът пази горивото и щетите
+	if online_mode:
+		report_timer -= delta
+		if report_timer <= 0.0:
+			report_timer = 5.0
+			net.report_truck(truck.fuel, truck.damage)
+	# прозорец на бензиностанцията / аварийна помощ
+	var stopped: bool = truck.speed_kmh() < 3.0
+	var st := GameData.station_at(truck.global_position)
+	if stopped and st >= 0 and not pending_service:
+		var fuel_cost := GameData.refuel_cost(truck.fuel)
+		var rep_cost := GameData.repair_cost(truck.damage) if GameData.has_service(st) else -1
+		hud.show_service(GameData.STATIONS[st]["name"], truck.fuel, fuel_cost, truck.damage, rep_cost, false)
+	elif stopped and truck.fuel <= 0.5 and not pending_service:
+		hud.show_service("Празен резервоар", truck.fuel, GameData.RESCUE_PRICE, truck.damage, -1, true)
+	else:
+		hud.hide_service()
+
+
+func _buy_service(kind: String) -> void:
+	if online_mode:
+		if not pending_service:
+			pending_service = true
+			net.report_truck(truck.fuel, truck.damage)
+			net.request_service(kind)
+		return
+	# сам: всичко на устройството
+	var cost := 0
+	match kind:
+		"fuel":
+			var liters := minf(GameData.FUEL_CAPACITY - truck.fuel, maxf(0.0, solo_money) / GameData.FUEL_PRICE)
+			cost = int(ceil(liters * GameData.FUEL_PRICE))
+			truck.fuel += liters
+			if liters < 1.0:
+				hud.toast("Нямаш достатъчно пари", Color(1, 0.5, 0.4))
+				return
+			hud.toast("Заредени %d л  ·  −$%d" % [int(liters), cost], Color(0.6, 0.9, 1.0))
+		"repair":
+			var full := GameData.repair_cost(truck.damage)
+			var part := clampf(float(solo_money) / maxf(full, 1), 0.0, 1.0)
+			if part <= 0.0:
+				hud.toast("Нямаш достатъчно пари", Color(1, 0.5, 0.4))
+				return
+			cost = int(ceil(full * part))
+			truck.damage *= (1.0 - part)
+			hud.toast("Ремонт  ·  −$%d" % cost, Color(0.6, 0.9, 1.0))
+		"rescue":
+			cost = GameData.RESCUE_PRICE
+			truck.fuel += GameData.RESCUE_LITERS
+			hud.toast("Аварийна помощ: %d л гориво  ·  −$%d" % [int(GameData.RESCUE_LITERS), cost], Color(1, 0.8, 0.4))
+	solo_money -= cost
+	money = solo_money
+	hud.set_money(money, deliveries)
+	_save()
+
+
+func _on_service_answer(ok: bool, text: String, profile: Dictionary) -> void:
+	pending_service = false
+	_apply_profile(profile)
+	hud.toast(text, Color(0.6, 0.9, 1.0) if ok else Color(1, 0.5, 0.4))
 
 
 func _toggle_lights() -> void:
@@ -516,18 +613,22 @@ func _detach() -> void:
 		# Сървърът проверява и плаща; откачаме чак след отговора
 		if not pending_delivery:
 			pending_delivery = true
-			net.request_delivery()
+			net.request_delivery(tr.cargo_damage)
 			hud.toast("Предаване на товара…", Color(0.7, 0.85, 1.0))
 		return
 	_release_joint()
 	tr.brake = 30.0
 	if not online_mode and at_target:
 		_mark_delivered(tr)
-		solo_money += tr.pay
+		var paid := GameData.damaged_pay(tr.pay, tr.cargo_damage)
+		solo_money += paid
 		solo_deliveries += 1
 		money = solo_money
 		deliveries = solo_deliveries
-		hud.toast("Доставено!  + $%d" % tr.pay)
+		if paid < tr.pay:
+			hud.toast("Доставено!  + $%d  (товарът е повреден: −$%d)" % [paid, tr.pay - paid], Color(1, 0.8, 0.4))
+		else:
+			hud.toast("Доставено!  + $%d" % paid)
 		hud.set_money(money, deliveries)
 		_save()
 	else:
@@ -550,7 +651,10 @@ func _on_delivery_answer(ok: bool, text: String, pay: int) -> void:
 		_release_joint()
 		tr.brake = 30.0
 		_mark_delivered(tr)
-	hud.toast("Доставено!  + $%d" % pay)
+	if tr != null and pay < tr.pay:
+		hud.toast("Доставено!  + $%d  (товарът е повреден: −$%d)" % [pay, tr.pay - pay], Color(1, 0.8, 0.4))
+	else:
+		hud.toast("Доставено!  + $%d" % pay)
 
 
 func _interact() -> void:
@@ -659,6 +763,8 @@ func _process(delta: float) -> void:
 		respawn_timer = 1.0
 		_maintain_trailers()
 
+	_update_service(delta)
+
 	var btn := ""
 	if attached != null and truck.speed_kmh() < 3.0 and pending_job == null and not pending_delivery:
 		btn = "ОТКАЧИ"
@@ -692,6 +798,11 @@ func _save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("player", "money", solo_money)
 	cfg.set_value("player", "deliveries", solo_deliveries)
+	if not online_mode and truck != null:
+		solo_fuel = truck.fuel
+		solo_damage = truck.damage
+	cfg.set_value("player", "fuel", solo_fuel)
+	cfg.set_value("player", "damage", solo_damage)
 	cfg.set_value("settings", "name", nick)
 	cfg.set_value("settings", "server", server_address)
 	cfg.save(SAVE_PATH)
@@ -702,6 +813,8 @@ func _load() -> void:
 	if cfg.load(SAVE_PATH) == OK:
 		solo_money = cfg.get_value("player", "money", solo_money)
 		solo_deliveries = cfg.get_value("player", "deliveries", solo_deliveries)
+		solo_fuel = cfg.get_value("player", "fuel", solo_fuel)
+		solo_damage = cfg.get_value("player", "damage", solo_damage)
 		nick = cfg.get_value("settings", "name", "")
 		server_address = cfg.get_value("settings", "server", "")
 

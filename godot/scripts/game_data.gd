@@ -57,6 +57,45 @@ const CARGO := [
 ]
 
 
+# ---------------------------------------------------------------- гориво и щети
+# Разходът е „игрови“ (картата е съкратена): пълен резервоар стига за ~4 курса.
+const FUEL_CAPACITY := 400.0          # литри
+const FUEL_PRICE := 2.4               # $ за литър
+const FUEL_PER_KM_EMPTY := 18.0       # л/км без ремарке
+const FUEL_PER_KM_LOADED := 30.0      # л/км с ремарке
+const FUEL_IDLE_PER_MIN := 0.6        # л/мин на място
+const REPAIR_PRICE_PER_PCT := 35      # $ за 1 % щети
+const RESCUE_LITERS := 60.0           # аварийна помощ при празен резервоар
+const RESCUE_PRICE := 450
+const STATION_RADIUS := 22.0
+
+
+## Номерът на бензиностанцията, в чийто двор е точката (или -1)
+static func station_at(pos: Vector3) -> int:
+	for i in STATIONS.size():
+		var p: Vector3 = STATIONS[i]["pos"]
+		if Vector2(pos.x - p.x, pos.z - p.z).length() < STATION_RADIUS:
+			return i
+	return -1
+
+
+static func has_service(st: int) -> bool:
+	return st >= 0 and STATIONS[st]["kind"] == "service"
+
+
+static func refuel_cost(fuel: float) -> int:
+	return int(ceil(maxf(0.0, FUEL_CAPACITY - fuel) * FUEL_PRICE))
+
+
+static func repair_cost(damage: float) -> int:
+	return int(ceil(clampf(damage, 0.0, 1.0) * 100.0 * REPAIR_PRICE_PER_PCT))
+
+
+## Заплащане за доставка с повреден товар (до -80%)
+static func damaged_pay(pay: int, cargo_damage: float) -> int:
+	return int(round(pay * (1.0 - clampf(cargo_damage, 0.0, 0.8)) / 10.0)) * 10
+
+
 static func depot_pos(d: int) -> Vector3:
 	return DEPOTS[d]["pos"]
 

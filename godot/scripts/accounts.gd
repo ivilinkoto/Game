@@ -92,6 +92,8 @@ func register(nick: String, password: String) -> String:
 		"iter": ITERATIONS,
 		"money": START_MONEY,
 		"deliveries": 0,
+		"fuel": 400.0,
+		"damage": 0.0,
 		"created": Time.get_datetime_string_from_system(true),
 		"admin": 0,
 	}
