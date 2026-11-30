@@ -35,6 +35,7 @@ var cluster_mat: StandardMaterial3D
 var nav_mat: StandardMaterial3D
 var cab_light: OmniLight3D
 var throttle := 0.0
+var engine_rpm := 0.0             # от звука (truck_audio.gd) – за оборотомера
 
 # Гориво и щети
 const GD := preload("res://scripts/game_data.gd")
@@ -288,6 +289,8 @@ func _update_needles(kmh: float) -> void:
 	var rpm := 600.0 + fmod(kmh, 22.0) / 22.0 * 1150.0 + throttle * 250.0
 	if kmh < 3.0:
 		rpm = 600.0 + throttle * 900.0
+	if engine_rpm > 0.0:
+		rpm = engine_rpm                           # истинските обороти от скоростната кутия
 	for nname in needles:
 		var t := clampf(kmh / 120.0, 0.0, 1.0) if nname == "NeedleSpeed" else clampf(rpm / 2500.0, 0.0, 1.0)
 		var nd: Node3D = needles[nname][0]

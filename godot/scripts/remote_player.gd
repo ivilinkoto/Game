@@ -15,6 +15,9 @@ var color := Color.WHITE
 var player_name := ""
 
 var t_pos := Vector3.ZERO
+var engine: AudioStreamPlayer3D
+var est_speed := 0.0
+var prev_pos := Vector3.ZERO
 var t_rot := Quaternion.IDENTITY
 var r_pos := Vector3.ZERO
 var r_rot := Quaternion.IDENTITY
@@ -69,6 +72,16 @@ func _ready() -> void:
 	name_label.visibility_range_end = 250.0
 	name_label.no_depth_test = true
 	add_child(name_label)
+	# двигателят на другия камион – чува се отблизо (важно за конвоите)
+	engine = AudioStreamPlayer3D.new()
+	engine.stream = load("res://assets/audio/engine_1000_on.wav")
+	engine.bus = "Engine"
+	engine.unit_size = 9.0
+	engine.max_distance = 160.0
+	engine.attenuation_filter_cutoff_hz = 3000.0
+	engine.volume_db = -6.0
+	truck.add_child(engine)
+	engine.play()
 
 
 func _make_trailer(cargo_color: Color) -> void:
@@ -112,6 +125,21 @@ func apply_state(data: PackedFloat32Array) -> void:
 		truck.visible = true
 
 
+## Скорост от последните две позиции – за оборотите на чуждия двигател
+func _update_engine(delta: float) -> void:
+	if engine == null:
+		return
+	var p := truck.global_position
+	if delta > 0.0:
+		est_speed = lerpf(est_speed, p.distance_to(prev_pos) / delta, clampf(delta * 3.0, 0.0, 1.0))
+	prev_pos = p
+	var kmh := est_speed * 3.6
+	# приблизителни обороти: празен ход стоейки, „триъгълник“ по предавките при движение
+	var rpm := 620.0 if kmh < 2.0 else 1000.0 + fmod(kmh, 14.0) / 14.0 * 600.0
+	engine.pitch_scale = clampf(rpm / 1000.0, 0.5, 2.0)
+	engine.volume_db = -8.0 + clampf(kmh / 60.0, 0.0, 1.0) * 4.0
+
+
 func _set_solid(body: CollisionObject3D, on: bool) -> void:
 	body.collision_layer = 1 if on else 0
 	body.collision_mask = 1 if on else 0
@@ -132,3 +160,4 @@ func _physics_process(delta: float) -> void:
 		var rq := trailer.global_transform.basis.get_rotation_quaternion().slerp(r_rot, k)
 		trailer.global_transform = Transform3D(Basis(rq), trailer.global_position.lerp(r_pos, k))
 	name_label.global_position = truck.global_position + Vector3(0, 5.2, 0)
+	_update_engine(delta)

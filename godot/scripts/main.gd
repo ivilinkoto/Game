@@ -147,6 +147,10 @@ func _ready() -> void:
 	add_child(traffic_view)
 	net.traffic_received.connect(func(d): if online_mode: traffic_view.apply(d))
 	truck.impact.connect(_on_impact)
+	truck_audio = preload("res://scripts/truck_audio.gd").new()
+	truck_audio.truck = truck
+	add_child(truck_audio)
+	truck.impact.connect(truck_audio.impact)
 
 	menu = preload("res://scripts/menu.gd").new()
 	add_child(menu)
@@ -205,6 +209,9 @@ func _apply_menu_state(on: bool) -> void:
 	if not on:
 		showcase.stop()
 		cam.current = true
+		truck_audio.start_engine()
+	else:
+		truck_audio.stop_engine()
 
 
 func _on_menu_online(n: String, password: String, address: String, register_new: bool) -> void:
@@ -284,6 +291,7 @@ var nav_vp: SubViewport
 var traffic_view: Node3D
 var stations: Node3D
 var showcase: Camera3D
+var truck_audio: Node
 var local_traffic: RefCounted = null        # симулация при „сам“ (онлайн я прави сървърът)
 var local_traffic_t := 0.0
 var nav_map: Control
@@ -821,6 +829,7 @@ func _process(delta: float) -> void:
 	hud.chat_log.position.y = hud.minimap_slot.y + 330
 	_auto_upright(delta)
 	var in_cab: bool = cam.mode == cam.CAB_MODE
+	truck_audio.set_cab(in_cab)
 	truck.set_mirror_views(in_cab)
 	if in_cab and nav_vp == null:
 		_make_nav_screen()
