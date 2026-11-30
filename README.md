@@ -57,6 +57,7 @@
 - Модели: `blender --background --python models/src/build_models.py -- models`
 - Коли за трафика: `blender --background --python models/src/build_traffic.py -- models/traffic`
 - Бензиностанции: `blender --background --python models/src/build_station.py -- models/stations`
+- Музика и звуци (синтез, собствени): `python3 tools/make_audio.py assets/audio`
 - Иконки за картата (по желание): `assets/icons/map_fuel.png`, `map_service.png`, `map_depot.png` – ако ги няма, се рисуват векторни
 - Карта: `python3 tools/make_textures.py && godot --headless --import && xvfb-run godot --rendering-driver opengl3 -s res://tools/build_world.gd`
 - Текстури и небе: `python3 tools/fetch_assets.py`

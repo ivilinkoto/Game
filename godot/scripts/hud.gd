@@ -284,6 +284,7 @@ func _build_speedo() -> void:
 	lights_btn = TextureButton.new()
 	lights_btn.texture_normal = Icons.button("lights", 64)
 	lights_btn.pressed.connect(func():
+		Audio.sfx("click", -4.0)
 		lights_pressed.emit()
 		menu_time = 3.0)
 	row.add_child(lights_btn)
@@ -355,6 +356,8 @@ func _build_toast() -> void:
 
 
 func toast(text: String, color := Color(0.55, 1.0, 0.6)) -> void:
+	if visible:
+		Audio.sfx("notify", -8.0)
 	toast_label.text = text
 	toast_label.add_theme_color_override("font_color", color)
 	(toast_box.get_theme_stylebox("panel") as StyleBoxFlat).border_color = color
@@ -614,6 +617,7 @@ func _build_service() -> void:
 	col.add_child(btn_fuel)
 	btn_repair = _service_button(Color(0.95, 0.66, 0.23))
 	btn_repair.pressed.connect(func(): service_pressed.emit("repair"))
+	Audio.hook_buttons(service_panel)
 	col.add_child(btn_repair)
 
 

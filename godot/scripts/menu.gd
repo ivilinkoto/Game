@@ -30,6 +30,8 @@ var left_col: VBoxContainer
 var card: PanelContainer
 var backdrop: TextureRect          # картина, докато светът се зареди / ако няма 3D
 var pulse_tw: Tween
+var sound_btn: Button
+var sound_icon: Control
 
 
 func _ready() -> void:
@@ -185,6 +187,30 @@ func _ready() -> void:
 	ver.position -= Vector2(24, 14)
 	root.add_child(ver)
 
+	# звук: вкл./изкл. (горе вдясно)
+	sound_btn = Button.new()
+	sound_btn.custom_minimum_size = Vector2(64, 64)
+	var sbs := StyleBoxFlat.new()
+	sbs.bg_color = Color(0.03, 0.045, 0.07, 0.7)
+	sbs.set_corner_radius_all(32)
+	sbs.border_color = Color(1, 1, 1, 0.15)
+	sbs.set_border_width_all(2)
+	for st in ["normal", "hover", "pressed", "focus"]:
+		sound_btn.add_theme_stylebox_override(st, sbs)
+	sound_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	sound_btn.offset_left = -96
+	sound_btn.offset_right = -32
+	sound_btn.offset_top = 28
+	sound_btn.offset_bottom = 92
+	sound_icon = UI.icon("mute" if Audio.muted else "sound", 32.0, Color(1, 1, 1, 0.85))
+	sound_icon.position = Vector2(16, 16)
+	sound_btn.add_child(sound_icon)
+	sound_btn.pressed.connect(func():
+		Audio.set_muted(not Audio.muted)
+		sound_icon.kind = "mute" if Audio.muted else "sound"
+		sound_icon.queue_redraw())
+	root.add_child(sound_btn)
+
 	fade = ColorRect.new()
 	fade.color = Color(0, 0, 0, 0)
 	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -198,6 +224,10 @@ func _ready() -> void:
 	name_edit.text_changed.connect(func(t): solo_name.text = t)
 	solo_name.text_changed.connect(func(t): name_edit.text = t)
 	_select(true)
+	for tb in [tab_online, tab_solo]:
+		tb.set_meta("snd", true)                          # разделите имат свой звук
+		tb.pressed.connect(func(): Audio.sfx("tab", -4.0))
+	Audio.hook_buttons(self)
 	visibility_changed.connect(func(): if visible: _intro())
 	_intro()
 
@@ -336,6 +366,7 @@ func _intro() -> void:
 
 ## Кратко затъмнение при смяна на кадъра отзад
 func cut_flash() -> void:
+	Audio.sfx("whoosh", -16.0)
 	fade.color.a = 0.85
 	create_tween().tween_property(fade, "color:a", 0.0, 0.7).set_trans(Tween.TRANS_SINE)
 
@@ -347,6 +378,8 @@ func show_live_backdrop() -> void:
 
 ## Преход към играта: затъмнение, cb() (превключва към играта), после изсветляване
 func leave(cb: Callable) -> void:
+	Audio.sfx("start", -2.0)
+	Audio.stop_music(1.4)
 	var tw := create_tween()
 	tw.tween_property(fade, "color:a", 1.0, 0.35)
 	tw.tween_callback(func():

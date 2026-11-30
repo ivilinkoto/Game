@@ -200,3 +200,13 @@ class IconDraw extends Control:
 					draw_line(c - Vector2(0, s * 0.28), c + Vector2(0, s * 0.28), color, w * 1.4)
 			"dot":
 				draw_circle(c, s * 0.3, color)
+			"sound", "mute":
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.38, -s * 0.12), c + Vector2(-s * 0.2, -s * 0.12),
+					c + Vector2(s * 0.02, -s * 0.34), c + Vector2(s * 0.02, s * 0.34), c + Vector2(-s * 0.2, s * 0.12),
+					c + Vector2(-s * 0.38, s * 0.12)]), color)
+				if kind == "sound":
+					draw_arc(c + Vector2(s * 0.04, 0), s * 0.18, -0.9, 0.9, 10, color, w, true)
+					draw_arc(c + Vector2(s * 0.04, 0), s * 0.34, -0.9, 0.9, 12, color, w, true)
+				else:
+					draw_line(c + Vector2(s * 0.14, -s * 0.16), c + Vector2(s * 0.42, s * 0.16), color, w * 1.2, true)
+					draw_line(c + Vector2(s * 0.14, s * 0.16), c + Vector2(s * 0.42, -s * 0.16), color, w * 1.2, true)

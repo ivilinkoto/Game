@@ -13,6 +13,10 @@ boot_splash/image="res://branding/splash.png"
 boot_splash/fullsize=true
 boot_splash/use_filter=true
 
+[autoload]
+
+Audio="*res://scripts/audio.gd"
+
 [display]
 
 window/size/viewport_width=1280

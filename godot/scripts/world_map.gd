@@ -64,10 +64,12 @@ func _button(icon_kind: String, pos: Vector2, cb: Callable) -> void:
 	b.offset_top = pos.y
 	b.offset_bottom = pos.y + 62
 	b.pressed.connect(cb)
+	b.pressed.connect(func(): Audio.sfx("click", -4.0))
 	add_child(b)
 
 
 func open() -> void:
+	Audio.sfx("whoosh", -6.0)
 	visible = true
 	follow = true
 	touches.clear()

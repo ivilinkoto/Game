@@ -190,6 +190,7 @@ func _show_menu(on: bool) -> void:
 		daynight.time_offset = fposmod((18.2 - now) / 24.0 * day, day)
 		showcase.start()
 		menu.show_live_backdrop()
+		Audio.play_music()
 	elif menu.visible:
 		menu.leave(func(): _apply_menu_state(false))
 	else:
