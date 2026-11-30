@@ -17,3 +17,9 @@
 - ambientCG – DiamondPlate009 (https://ambientcg.com/view?id=DiamondPlate009)
 - ambientCG – Carpet016 (https://ambientcg.com/view?id=Carpet016)
 - Poly Haven – HDRI kloofendal_48d_partly_cloudy_puresky (https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky)
+
+## Шрифт
+- Exo 2 (Natanael Gama) – SIL Open Font License 1.1, `assets/fonts/OFL.txt`
+
+## Иконки за картата
+- `assets/icons/map_*.png` – направени в Scenario за играта

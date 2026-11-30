@@ -56,6 +56,7 @@ func _ready() -> void:
 		_run_server()
 		return
 
+	preload("res://scripts/ui_theme.gd").install()        # шрифтът на цялата игра
 	_setup_input()
 	add_child(load("res://world/world.scn").instantiate())
 	daynight = preload("res://scripts/daynight.gd").new()
@@ -89,12 +90,15 @@ func _ready() -> void:
 	minimap.truck = truck
 	hud.add_child(minimap)
 	minimap.position = hud.minimap_slot
-	clock_label = Label.new()
-	clock_label.add_theme_font_size_override("font_size", 20)
-	clock_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	clock_label.add_theme_constant_override("outline_size", 5)
-	clock_label.position = Vector2(90, 222)
-	minimap.add_child(clock_label)
+	# часовник под миникартата – в малко скосено „хапче“
+	var clock_pill := PanelContainer.new()
+	var UI = preload("res://scripts/ui_theme.gd")
+	clock_pill.add_theme_stylebox_override("panel", UI.chip(Color(0.035, 0.05, 0.075, 0.86), 6))
+	clock_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clock_label = UI.label(20, UI.TEXT, 800, true)
+	clock_pill.add_child(clock_label)
+	clock_pill.position = Vector2(72, 224)
+	minimap.add_child(clock_pill)
 	# натискане на миникартата отваря голямата карта
 	world_map = preload("res://scripts/world_map.gd").new()
 	world_map.truck = truck
@@ -146,6 +150,11 @@ func _ready() -> void:
 
 	menu = preload("res://scripts/menu.gd").new()
 	add_child(menu)
+	showcase = preload("res://scripts/showcase_camera.gd").new()
+	showcase.truck = truck
+	showcase.traffic = traffic_view
+	add_child(showcase)
+	showcase.cut.connect(menu.cut_flash)
 	menu.set_fields(nick, server_address)
 	menu.play_online.connect(_on_menu_online)
 	menu.play_solo.connect(_on_menu_solo)
@@ -172,11 +181,29 @@ func _run_server() -> void:
 
 
 func _show_menu(on: bool) -> void:
-	menu.visible = on
+	if on:
+		menu.visible = true
+		_apply_menu_state(true)
+		# в менюто: златен час и кинематографична камера над истинския свят
+		var day: float = daynight.DAY_SECONDS
+		var now := fmod(Time.get_unix_time_from_system(), day) / day * 24.0
+		daynight.time_offset = fposmod((18.2 - now) / 24.0 * day, day)
+		showcase.start()
+		menu.show_live_backdrop()
+	elif menu.visible:
+		menu.leave(func(): _apply_menu_state(false))
+	else:
+		_apply_menu_state(false)
+
+
+func _apply_menu_state(on: bool) -> void:
 	playing = not on
 	truck.controlled = not on
 	touch.visible = not on and DisplayServer.is_touchscreen_available()
 	hud.visible = not on
+	if not on:
+		showcase.stop()
+		cam.current = true
 
 
 func _on_menu_online(n: String, password: String, address: String, register_new: bool) -> void:
@@ -255,6 +282,7 @@ var flipped_time := 0.0
 var nav_vp: SubViewport
 var traffic_view: Node3D
 var stations: Node3D
+var showcase: Camera3D
 var local_traffic: RefCounted = null        # симулация при „сам“ (онлайн я прави сървърът)
 var local_traffic_t := 0.0
 var nav_map: Control
@@ -307,6 +335,10 @@ func _update_traffic(delta: float) -> void:
 	if attached != null:
 		obs.append([attached.global_position, attached.linear_velocity, 13.0])
 	local_traffic.step(local_traffic_t, local_traffic.obstacles_from(obs))
+	if not playing and showcase != null and showcase.active:
+		local_traffic_t = 0.0
+		traffic_view.apply(local_traffic.pack_near(showcase.global_position, 900.0))
+		return
 	local_traffic_t = 0.0
 	traffic_view.apply(local_traffic.pack_near(truck.global_position, 900.0))
 

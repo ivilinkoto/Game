@@ -6,8 +6,9 @@ signal lights_pressed
 signal service_pressed(kind: String)
 const Icons := preload("res://scripts/icons.gd")
 
-const ACCENT := Color(0.95, 0.66, 0.23)
-const PANEL := Color(0.05, 0.07, 0.1, 0.78)
+const UI := preload("res://scripts/ui_theme.gd")
+const ACCENT := UI.ACCENT
+const PANEL := UI.GLASS
 const Speedo := preload("res://scripts/speedometer.gd")
 
 var root: Control
@@ -45,29 +46,11 @@ var players_title: Label
 
 
 func _style(color: Color, radius := 14, border := Color(1, 1, 1, 0.08), margin := 12) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = color
-	sb.set_corner_radius_all(radius)
-	sb.border_color = border
-	sb.set_border_width_all(1)
-	sb.shadow_color = Color(0, 0, 0, 0.35)
-	sb.shadow_size = 6
-	sb.content_margin_left = margin + 4
-	sb.content_margin_right = margin + 4
-	sb.content_margin_top = margin
-	sb.content_margin_bottom = margin
-	return sb
+	return UI.glass(radius, color, border, margin)
 
 
-func _label(size: int, color := Color.WHITE, outline := true) -> Label:
-	var l := Label.new()
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
-	if outline:
-		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
-		l.add_theme_constant_override("outline_size", 3)
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return l
+func _label(size: int, color := Color.WHITE, outline := true, weight := 600, italic := false) -> Label:
+	return UI.label(size, color, weight, italic, outline)
 
 
 func _ignore(c: Control) -> Control:
@@ -103,12 +86,16 @@ func _build_profile() -> void:
 	# аватар: кръг с първата буква
 	var av := _ignore(PanelContainer.new())
 	var avs := StyleBoxFlat.new()
-	avs.bg_color = ACCENT
-	avs.set_corner_radius_all(28)
+	avs.bg_color = Color(0.1, 0.07, 0.03)
+	avs.set_corner_radius_all(30)
+	avs.border_color = ACCENT
+	avs.set_border_width_all(3)
+	avs.shadow_color = Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.35)
+	avs.shadow_size = 8
 	av.add_theme_stylebox_override("panel", avs)
-	av.custom_minimum_size = Vector2(56, 56)
+	av.custom_minimum_size = Vector2(60, 60)
 	av.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	avatar_label = _label(28, Color(0.08, 0.08, 0.1), false)
+	avatar_label = _label(30, ACCENT, false, 900, true)
 	avatar_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	avatar_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	avatar_label.text = "C"
@@ -119,27 +106,24 @@ func _build_profile() -> void:
 	row.add_child(col)
 	var top := _ignore(HBoxContainer.new())
 	top.add_theme_constant_override("separation", 8)
-	name_label = _label(18, Color(0.85, 0.88, 0.92))
+	name_label = _label(18, UI.TEXT, true, 700)
 	name_label.text = "CARGO STATE"
 	top.add_child(name_label)
 	rank_chip = _ignore(PanelContainer.new())
-	var rs := _style(Color(0.2, 0.25, 0.3), 8, Color(1, 1, 1, 0.0), 1)
-	rs.content_margin_left = 8
-	rs.content_margin_right = 8
-	rs.shadow_size = 0
+	var rs := UI.chip(Color(0.2, 0.25, 0.3), 4)
 	rank_chip.add_theme_stylebox_override("panel", rs)
-	rank_label = _label(13, Color.WHITE, false)
+	rank_label = _label(13, Color.WHITE, false, 800, true)
 	rank_chip.add_child(rank_label)
 	rank_chip.visible = false
 	top.add_child(rank_chip)
 	col.add_child(top)
-	money_label = _label(30, Color(0.55, 1.0, 0.6))
+	money_label = _label(32, UI.GOOD, true, 900, true)
 	col.add_child(money_label)
 	var bottom := _ignore(HBoxContainer.new())
 	bottom.add_theme_constant_override("separation", 14)
-	deliveries_label = _label(15, Color(0.75, 0.8, 0.86))
+	deliveries_label = _label(15, UI.MUTED, true, 600)
 	bottom.add_child(deliveries_label)
-	online_label = _label(15, Color(0.5, 0.95, 0.6))
+	online_label = _label(15, UI.GOOD, true, 700)
 	online_label.visible = false
 	bottom.add_child(online_label)
 	col.add_child(bottom)
@@ -177,7 +161,7 @@ func _thousands(n: int) -> String:
 
 func set_online(count: int) -> void:
 	online_label.visible = count > 0
-	online_label.text = "● онлайн %d" % count
+	online_label.text = "ОНЛАЙН  %d" % count
 
 
 # ---------------------------------------------------------------- поръчка
@@ -194,7 +178,7 @@ func _build_job() -> void:
 	row.add_theme_constant_override("separation", 14)
 	job_card.add_child(row)
 	job_stripe = _ignore(ColorRect.new())
-	job_stripe.custom_minimum_size = Vector2(6, 0)
+	job_stripe.custom_minimum_size = Vector2(5, 0)
 	job_stripe.color = Color(0.4, 0.45, 0.5)
 	row.add_child(job_stripe)
 	var col := _ignore(VBoxContainer.new())
@@ -202,21 +186,20 @@ func _build_job() -> void:
 	col.add_theme_constant_override("separation", 4)
 	row.add_child(col)
 	var head := _ignore(HBoxContainer.new())
-	job_label = _label(22)
+	job_label = _label(23, UI.TEXT, true, 800, true)
 	job_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	job_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	head.add_child(job_label)
 	pay_chip = _ignore(PanelContainer.new())
-	var ps := _style(Color(0.18, 0.45, 0.25), 10, Color(1, 1, 1, 0.0), 2)
-	ps.shadow_size = 0
+	var ps := UI.chip(Color(0.16, 0.55, 0.3), 6)
 	pay_chip.add_theme_stylebox_override("panel", ps)
 	pay_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	pay_label = _label(18, Color.WHITE, false)
+	pay_label = _label(19, Color.WHITE, false, 900, true)
 	pay_chip.add_child(pay_label)
 	pay_chip.visible = false
 	head.add_child(pay_chip)
 	col.add_child(head)
-	hint_label = _label(16, Color(0.75, 0.8, 0.88))
+	hint_label = _label(16, UI.MUTED, true, 500)
 	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(hint_label)
 	var prow := _ignore(HBoxContainer.new())
@@ -224,19 +207,25 @@ func _build_job() -> void:
 	progress = ProgressBar.new()
 	progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	progress.show_percentage = false
-	progress.custom_minimum_size = Vector2(0, 8)
+	progress.custom_minimum_size = Vector2(0, 10)
 	progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	progress.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(1, 1, 1, 0.1)
-	bg.set_corner_radius_all(4)
+	bg.bg_color = Color(1, 1, 1, 0.08)
+	bg.set_corner_radius_all(5)
+	bg.skew = Vector2(UI.SKEW, 0)
 	var fg := StyleBoxFlat.new()
 	fg.bg_color = ACCENT
-	fg.set_corner_radius_all(4)
+	fg.set_corner_radius_all(5)
+	fg.skew = Vector2(UI.SKEW, 0)
+	fg.border_color = UI.ACCENT2
+	fg.border_width_bottom = 3
+	fg.shadow_color = Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.4)
+	fg.shadow_size = 6
 	progress.add_theme_stylebox_override("background", bg)
 	progress.add_theme_stylebox_override("fill", fg)
 	prow.add_child(progress)
-	progress_label = _label(15, Color(0.85, 0.88, 0.92))
+	progress_label = _label(17, UI.TEXT, true, 800, true)
 	prow.add_child(progress_label)
 	prow.visible = false
 	col.add_child(prow)
@@ -271,11 +260,11 @@ func _build_speedo() -> void:
 	speedo.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	speedo.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	speedo.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	speedo.custom_minimum_size = Vector2(300, 220)
-	speedo.offset_left = -150
-	speedo.offset_right = 150
-	speedo.offset_top = -228
-	speedo.offset_bottom = -8
+	speedo.custom_minimum_size = Vector2(380, 290)
+	speedo.offset_left = -190
+	speedo.offset_right = 190
+	speedo.offset_top = -296
+	speedo.offset_bottom = -6
 	root.add_child(speedo)
 	speedo.mouse_filter = Control.MOUSE_FILTER_STOP
 	speedo.gui_input.connect(func(ev: InputEvent):
@@ -287,7 +276,7 @@ func _build_speedo() -> void:
 	speedo_menu.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	speedo_menu.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	speedo_menu.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	speedo_menu.offset_bottom = -238
+	speedo_menu.offset_bottom = -300
 	speedo_menu.visible = false
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
@@ -298,8 +287,8 @@ func _build_speedo() -> void:
 		lights_pressed.emit()
 		menu_time = 3.0)
 	row.add_child(lights_btn)
-	var lbl := _label(16, Color(0.85, 0.88, 0.92))
-	lbl.text = "Фарове"
+	var lbl := _label(18, UI.TEXT, true, 800, true)
+	lbl.text = "ФАРОВЕ"
 	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(lbl)
 	root.add_child(speedo_menu)
@@ -348,11 +337,17 @@ func set_indicators(lights: bool, handbrake: bool, trailer: bool, reverse: bool)
 
 func _build_toast() -> void:
 	toast_box = _ignore(PanelContainer.new())
-	toast_box.add_theme_stylebox_override("panel", _style(Color(0.05, 0.07, 0.1, 0.88), 22, ACCENT, 10))
+	var ts := UI.glass(12, UI.GLASS_HI, ACCENT, 10)
+	ts.skew = Vector2(UI.SKEW * 0.6, 0)
+	ts.set_border_width_all(0)
+	ts.border_width_left = 6
+	ts.content_margin_left = 26
+	ts.content_margin_right = 30
+	toast_box.add_theme_stylebox_override("panel", ts)
 	toast_box.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	toast_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	toast_box.position.y = 170
-	toast_label = _label(26)
+	toast_label = _label(26, UI.TEXT, true, 800, true)
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_box.add_child(toast_label)
 	toast_box.modulate.a = 0.0
@@ -395,8 +390,9 @@ func _build_chat() -> void:
 
 func add_chat(nick: String, text: String) -> void:
 	var pill := _ignore(PanelContainer.new())
-	var st := _style(Color(0.04, 0.06, 0.09, 0.6), 10, Color(1, 1, 1, 0.0), 3)
+	var st := _style(Color(0.03, 0.045, 0.07, 0.62), 10, Color(1, 1, 1, 0.0), 4)
 	st.shadow_size = 0
+	st.border_width_top = 0
 	pill.add_theme_stylebox_override("panel", st)
 	var l := _label(17, Color(0.75, 0.85, 1.0) if nick == "" else Color.WHITE)
 	l.text = text if nick == "" else "%s: %s" % [nick, text]
@@ -467,7 +463,7 @@ func _build_players() -> void:
 	var col := _ignore(VBoxContainer.new())
 	col.add_theme_constant_override("separation", 10)
 	players_panel.add_child(col)
-	players_title = _label(24, ACCENT)
+	players_title = _label(26, ACCENT, true, 900, true)
 	players_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(players_title)
 	var sep := _ignore(ColorRect.new())
@@ -523,14 +519,13 @@ func update_players(list: Dictionary, my_id: int, online: bool) -> void:
 		dot.custom_minimum_size = Vector2(14, 14)
 		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(dot)
-		var name_l := _label(20, Color.WHITE if id != my_id else ACCENT)
+		var name_l := _label(20, Color.WHITE if id != my_id else ACCENT, true, 700)
 		name_l.text = String(p["name"]) + ("  (ти)" if id == my_id else "")
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(name_l)
 		var lvl := int(p.get("level", 0))
 		var chip := PanelContainer.new()
-		var cs := _style(Color(0.25, 0.3, 0.36), 8, Color(1, 1, 1, 0.0), 2)
-		cs.shadow_size = 0
+		var cs := UI.chip(Color(0.25, 0.3, 0.36), 4)
 		if lvl >= 5:
 			cs.bg_color = Color(0.85, 0.62, 0.12)
 		elif lvl >= 2:
@@ -538,7 +533,7 @@ func update_players(list: Dictionary, my_id: int, online: bool) -> void:
 		elif lvl >= 1:
 			cs.bg_color = Color(0.2, 0.45, 0.8)
 		chip.add_theme_stylebox_override("panel", cs)
-		var rl := _label(14, Color.WHITE, false)
+		var rl := _label(14, Color.WHITE, false, 800, true)
 		rl.text = RANKS[clampi(lvl, 0, RANKS.size() - 1)]
 		chip.add_child(rl)
 		row.add_child(chip)
@@ -553,6 +548,7 @@ var service_info: Label
 var btn_fuel: Button
 var btn_repair: Button
 var service_key := ""
+var service_icon: TextureRect
 
 
 func set_truck_state(fuel_frac: float, damage: float, cargo: float) -> void:
@@ -564,7 +560,8 @@ func set_truck_state(fuel_frac: float, damage: float, cargo: float) -> void:
 func _service_button(color: Color) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(250, 58)
-	b.add_theme_font_size_override("font_size", 20)
+	b.add_theme_font_size_override("font_size", 21)
+	b.add_theme_font_override("font", UI.font(800, true))
 	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 		var c := color
 		if st == "hover":
@@ -573,8 +570,14 @@ func _service_button(color: Color) -> Button:
 			c = color.darkened(0.15)
 		elif st == "disabled":
 			c = Color(0.25, 0.28, 0.32)
-		var sb := _style(c, 12, Color(0, 0, 0, 0), 6)
-		sb.shadow_size = 0
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = c
+		sb.set_corner_radius_all(10)
+		sb.skew = Vector2(UI.SKEW, 0)
+		sb.border_color = c.darkened(0.3)
+		sb.border_width_bottom = 0 if st == "disabled" else 4
+		sb.content_margin_left = 18
+		sb.content_margin_right = 18
 		b.add_theme_stylebox_override(st, sb)
 	b.add_theme_color_override("font_color", Color(0.08, 0.08, 0.1))
 	b.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.5))
@@ -593,9 +596,18 @@ func _build_service() -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
 	service_panel.add_child(col)
-	service_title = _label(22, Color(0.55, 0.85, 1.0))
-	col.add_child(service_title)
-	service_info = _label(16, Color(0.8, 0.85, 0.9))
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	service_icon = TextureRect.new()
+	service_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	service_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	service_icon.custom_minimum_size = Vector2(52, 52)
+	head.add_child(service_icon)
+	service_title = _label(23, UI.TEXT, true, 800, true)
+	service_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(service_title)
+	col.add_child(head)
+	service_info = _label(16, UI.MUTED, true, 600)
 	col.add_child(service_info)
 	btn_fuel = _service_button(Color(0.45, 0.85, 0.5))
 	btn_fuel.pressed.connect(func(): service_pressed.emit(btn_fuel.get_meta("kind", "fuel")))
@@ -613,6 +625,9 @@ func show_service(title: String, fuel: float, fuel_cost: int, damage: float, rep
 		return
 	service_key = key
 	service_title.text = title
+	var ic := "res://assets/icons/map_%s.png" % ("service" if repair_cost >= 0 else "fuel")
+	service_icon.texture = load(ic) if ResourceLoader.exists(ic) and not rescue else null
+	service_icon.visible = service_icon.texture != null
 	service_info.text = "Гориво: %d / 400 л   ·   Щети: %d%%" % [int(fuel), int(round(damage * 100))]
 	if rescue:
 		btn_fuel.text = "АВАРИЙНА ПОМОЩ  ·  $%d" % fuel_cost

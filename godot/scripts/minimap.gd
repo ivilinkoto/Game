@@ -45,7 +45,10 @@ func _draw() -> void:
 		return
 	var r := size_px / 2.0
 	var mid := Vector2(r, r)
-	draw_circle(mid, r, Color(0.06, 0.09, 0.12, 0.78))
+	for k in 5:
+		draw_circle(mid, r + 10.0 - k * 2.0, Color(0, 0, 0, 0.07))
+	draw_circle(mid, r, Color(0.035, 0.05, 0.075, 0.86))
+	draw_arc(mid, r * 0.5, 0, TAU, 48, Color(1, 1, 1, 0.04), 1.0, true)
 	var center := Vector2(truck.global_position.x, truck.global_position.z)
 	var fwd := truck.global_transform.basis.z
 	var rot := -PI / 2.0 - atan2(fwd.z, fwd.x)      # посоката на движение сочи нагоре
@@ -85,4 +88,11 @@ func _draw() -> void:
 		draw_arc(q, 9, 0, TAU, 20, Color(0, 0, 0, 0.6), 2)
 	# камионът в центъра: стрелка нагоре
 	draw_colored_polygon(PackedVector2Array([mid + Vector2(0, -11), mid + Vector2(8, 8), mid + Vector2(0, 3), mid + Vector2(-8, 8)]), Color(1, 1, 1))
-	draw_arc(mid, r - 1, 0, TAU, 64, Color(1, 1, 1, 0.35), 2, true)
+	draw_arc(mid, r - 1, 0, TAU, 64, Color(1, 1, 1, 0.18), 3, true)
+	# север: оранжев знак по ръба
+	var north := Vector2(0, -1).rotated(rot)
+	var np := mid + north * (r - 1)
+	draw_circle(np, 11, Color(0.035, 0.05, 0.075))
+	draw_arc(np, 11, 0, TAU, 20, Color(1.0, 0.62, 0.16), 2.0, true)
+	var nf := preload("res://scripts/ui_theme.gd").font(900, true)
+	draw_string(nf, np + Vector2(-5.5, 5.5), "С", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.62, 0.16))

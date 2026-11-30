@@ -5,6 +5,7 @@ extends CanvasLayer
 
 const GameData := preload("res://scripts/game_data.gd")
 const MapIcons := preload("res://scripts/map_icons.gd")
+const UI := preload("res://scripts/ui_theme.gd")
 
 signal closed
 
@@ -32,20 +33,25 @@ func _ready() -> void:
 	canvas.draw.connect(_draw_map)
 	canvas.gui_input.connect(_on_input)
 	add_child(canvas)
-	_button("✕", Vector2(-86, 24), func(): close())
-	_button("+", Vector2(-86, 120), func(): _zoom_at(1.5, _screen_center()))
-	_button("−", Vector2(-86, 200), func(): _zoom_at(1.0 / 1.5, _screen_center()))
-	_button("◎", Vector2(-86, 280), func(): follow = true)
+	_button("close", Vector2(-86, 24), func(): close())
+	_button("plus", Vector2(-86, 120), func(): _zoom_at(1.5, _screen_center()))
+	_button("minus", Vector2(-86, 200), func(): _zoom_at(1.0 / 1.5, _screen_center()))
+	_button("target", Vector2(-86, 280), func(): follow = true)
+	var title := UI.label(30, UI.TEXT, 900, true)
+	title.text = "КАРТА"
+	title.position = Vector2(32, 22)
+	add_child(title)
 
 
-func _button(text: String, pos: Vector2, cb: Callable) -> void:
+func _button(icon_kind: String, pos: Vector2, cb: Callable) -> void:
 	var b := Button.new()
-	b.text = text
-	b.add_theme_font_size_override("font_size", 30)
+	var ic := UI.icon(icon_kind, 30.0, Color(1, 1, 1, 0.9))
+	ic.position = Vector2(16, 16)
+	b.add_child(ic)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.05, 0.07, 0.1, 0.9)
 	sb.set_corner_radius_all(31)
-	sb.border_color = Color(1, 1, 1, 0.25)
+	sb.border_color = UI.ACCENT
 	sb.set_border_width_all(2)
 	for st in ["normal", "hover", "pressed", "focus"]:
 		b.add_theme_stylebox_override(st, sb)
@@ -135,7 +141,7 @@ func _on_input(ev: InputEvent) -> void:
 func _draw_map() -> void:
 	var c := canvas
 	var sz := c.size
-	var font := ThemeDB.fallback_font
+	var font := UI.font(800, true)
 	c.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.1, 0.14, 0.12, 1.0))
 	# мрежа на всеки 500 м
 	var step := 500.0
@@ -230,5 +236,5 @@ func _draw_map() -> void:
 
 func _tag(p: Vector2, text: String, col: Color) -> void:
 	var font := ThemeDB.fallback_font
-	canvas.draw_string_outline(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 5, Color(0, 0, 0, 0.8))
-	canvas.draw_string(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, col)
+	canvas.draw_string_outline(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, 5, Color(0, 0, 0, 0.8))
+	canvas.draw_string(font, p, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, col)
