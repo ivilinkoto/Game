@@ -117,6 +117,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # стари издания, които не са на играта
+          for tag in client-dev; do
+            gh release delete "$tag" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag 2>/dev/null && echo "изтрит $tag" || true
+          done
           for tag in $(gh release list -R "$GITHUB_REPOSITORY" --limit 100 --json tagName -q '.[].tagName' | grep '^build-' | sort -t- -k2 -n -r | tail -n +6); do
             echo "изтривам $tag"
             gh release delete "$tag" -R "$GITHUB_REPOSITORY" --yes --cleanup-tag

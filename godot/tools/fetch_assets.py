@@ -70,7 +70,7 @@ def main():
         print("ambientCG:", aid); sys.stdout.flush()
         credits.append(ambientcg(name, aid))
     hd = json.loads(get("https://api.polyhaven.com/files/" + HDRI))
-    save(os.path.join(ROOT, "hdri", "sky.hdr"), get(hd["hdri"]["2k"]["hdr"]["url"]))
+    save(os.path.join(ROOT, "hdri", "sky.hdr"), get(hd["hdri"]["1k"]["hdr"]["url"]))
     credits.append("Poly Haven – HDRI %s (https://polyhaven.com/a/%s)" % (HDRI, HDRI))
     with open(os.path.join(ROOT, "CREDITS.md"), "w", encoding="utf-8") as f:
         f.write("# Външни материали\n\nВсички са с лиценз CC0 (обществено достояние) – свободни и за търговски игри.\n\n")
