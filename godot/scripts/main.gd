@@ -262,11 +262,8 @@ func _auto_upright(delta: float) -> void:
 func _on_impact(strength: float) -> void:
 	if attached != null and not attached.delivered:
 		attached.cargo_damage = clampf(attached.cargo_damage + strength * strength * 0.002 + strength * 0.005, 0.0, 1.0)
-	if strength > 3.0:
-		var txt := "Удар! Щети по камиона: %d%%" % int(truck.damage * 100)
-		if attached != null and not attached.delivered:
-			txt += "  ·  товар: %d%%" % int(attached.cargo_damage * 100)
-		hud.toast(txt, Color(1, 0.45, 0.35))
+	if strength > 1.0:
+		hud.speedo.flash()                 # лентите за щети и товар мигат
 
 
 func _update_service(delta: float) -> void:
@@ -274,9 +271,7 @@ func _update_service(delta: float) -> void:
 		attached.cargo_damage if attached != null and not attached.delivered else -1.0)
 	# предупреждение при малко гориво
 	if truck.fuel < GameData.FUEL_CAPACITY * 0.15:
-		if not low_fuel_warned:
-			low_fuel_warned = true
-			hud.toast("Малко гориво! Зареди на бензиностанция (виж миникартата)", Color(1, 0.7, 0.3))
+		low_fuel_warned = true              # лентата за гориво мига сама (виж speedometer.gd)
 	else:
 		low_fuel_warned = false
 	# онлайн: сървърът пази горивото и щетите
