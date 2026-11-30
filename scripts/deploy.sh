@@ -127,14 +127,14 @@ setup_web() {
     root /var/www/cargostate;
     index index.html;
 
-    types { application/vnd.android.package-archive apk; }
-
     location = /downloads/version.json {
         add_header Cache-Control "no-cache";
         default_type application/json;
     }
-    location /downloads/ {
-        add_header Content-Disposition "attachment";
+    location ~ \.apk$ {
+        types { }
+        default_type application/vnd.android.package-archive;
+        add_header Content-Disposition "attachment; filename=cargostate.apk";
     }
     location / {
         try_files $uri $uri/ =404;
