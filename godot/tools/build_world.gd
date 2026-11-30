@@ -263,7 +263,7 @@ func _distance_field() -> void:
 		_stamp(Vector2(p.x, p.z) - Vector2(dir.x, dir.z) * 45.0, 35.0)
 	for s in GD.STATIONS:
 		var p: Vector3 = s["pos"]
-		_stamp(Vector2(p.x, p.z), 35.0)
+		_stamp(Vector2(p.x, p.z), 50.0 if s["kind"] == "service" else 35.0)
 	_stamp(Vector2(2520, 690), 60.0)          # пристанището
 
 
@@ -829,24 +829,14 @@ func _stations() -> void:
 		var p: Vector3 = s["pos"]
 		var dir: Vector3 = s["dir"]
 		var rot := atan2(dir.x, dir.z)
-		_yard(p, dir, 46.0)
-		# навес на 4 колони
-		for c in [Vector2(-9, -5), Vector2(9, -5), Vector2(-9, 5), Vector2(9, 5)]:
-			var q: Vector3 = p + Basis(Vector3.UP, rot) * Vector3(c.x, 0, c.y)
-			building(q.x, q.z, 0.6, 0.6, 6, "white", "", rot, true)
-		building(p.x, p.z, 24, 14, 0.8, "fascia", "white", rot, false, 6.0)
-		for k in [-4.5, 4.5]:
-			var q: Vector3 = p + Basis(Vector3.UP, rot) * Vector3(k, 0, 0)
-			building(q.x, q.z, 1.2, 4.0, 1.7, "white", "fascia", rot, true)
-		var shop := p - dir * 19.0
-		building(shop.x, shop.z, 18, 9, 4.5, "glass_shop", "roof", rot)
+		_yard(p, dir, 78.0 if s["kind"] == "service" else 52.0)
+		# самата станция (навес, колонки, магазин, сервиз) е модел от Blender: models/stations/,
+		# поставя се от играта (main.gd) – тук остават само площадката и надписите
 		if s["kind"] == "service":
 			var g := p + Basis(Vector3.UP, rot) * Vector3(28, 0, -14)
-			building(g.x, g.z, 16, 14, 7, "warehouse", "roof", rot)
 			_label("АВТОСЕРВИЗ", g + Vector3(0, 10, 0), 120, Color(0.7, 0.9, 1.0))
 		var pole := p + Basis(Vector3.UP, rot) * Vector3(-16, 0, 14)
-		building(pole.x, pole.z, 0.5, 0.5, 9, "post", "", rot, true)
-		_label(s["name"], pole + Vector3(0, 11, 0), 110, Color(0.4, 1.0, 0.6))
+		_label(s["name"], pole + Vector3(0, 10.5, 0), 110, Color(0.4, 1.0, 0.6))
 
 
 # ================================================================ дървета

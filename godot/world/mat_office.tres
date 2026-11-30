@@ -1,16 +1,16 @@
 [gd_resource type="StandardMaterial3D" load_steps=3 format=3]
 
-[ext_resource type="Texture2D" path="res://world/tex/office.png" id="1_05sjb"]
-[ext_resource type="Texture2D" path="res://world/tex/office_lit.png" id="2_7kwva"]
+[ext_resource type="Texture2D" path="res://world/tex/office.png" id="1_mppqi"]
+[ext_resource type="Texture2D" path="res://world/tex/office_lit.png" id="2_0oanq"]
 
 [resource]
-albedo_texture = ExtResource("1_05sjb")
+albedo_texture = ExtResource("1_mppqi")
 roughness = 0.85
 emission_enabled = true
 emission = Color(1, 1, 1, 1)
 emission_energy_multiplier = 0.0
 emission_operator = 1
-emission_texture = ExtResource("2_7kwva")
+emission_texture = ExtResource("2_0oanq")
 uv1_scale = Vector3(0.111111, 0.111111, 0.111111)
 uv1_triplanar = true
 uv1_world_triplanar = true

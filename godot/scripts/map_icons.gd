@@ -1,0 +1,51 @@
+extends RefCounted
+## Иконки за картите (миникарта и голяма карта).
+## Ако има картинки в assets/icons/ (map_fuel.png, map_service.png, map_depot.png) – ползват се те,
+## иначе се рисуват векторни иконки.
+
+static var tex := {}
+
+
+static func _tex(name: String) -> Texture2D:
+	if not tex.has(name):
+		var path := "res://assets/icons/map_%s.png" % name
+		tex[name] = load(path) if ResourceLoader.exists(path) else null
+	return tex[name]
+
+
+## Бензиностанция (kind "fuel") или бензиностанция с автосервиз ("service")
+static func station(ci: CanvasItem, p: Vector2, kind: String, r: float) -> void:
+	var t := _tex(kind)
+	if t != null:
+		ci.draw_texture_rect(t, Rect2(p - Vector2(r, r) * 1.25, Vector2(r, r) * 2.5), false)
+		return
+	ci.draw_circle(p, r + 1.5, Color(0, 0, 0, 0.55))
+	ci.draw_circle(p, r, Color(0.18, 0.62, 0.42) if kind == "fuel" else Color(0.2, 0.5, 0.85))
+	var s := r / 9.0
+	var w := Color(1, 1, 1)
+	# колонка
+	var ox := -1.5 * s if kind == "fuel" else -3.2 * s
+	ci.draw_rect(Rect2(p + Vector2(ox - 3.5 * s, -4.5 * s), Vector2(6 * s, 9 * s)), w)
+	ci.draw_rect(Rect2(p + Vector2(ox - 2.3 * s, -3.4 * s), Vector2(3.6 * s, 2.6 * s)), Color(0.1, 0.2, 0.15))
+	ci.draw_polyline(PackedVector2Array([p + Vector2(ox + 2.5 * s, -2 * s), p + Vector2(ox + 4.5 * s, -0.5 * s),
+		p + Vector2(ox + 4.5 * s, 3 * s), p + Vector2(ox + 3.2 * s, 3.8 * s)]), w, maxf(1.2, 1.2 * s), true)
+	if kind != "fuel":
+		# гаечен ключ отдясно
+		var c := p + Vector2(4.2 * s, 0)
+		ci.draw_line(c + Vector2(-1.5 * s, 4 * s), c + Vector2(1.2 * s, -1.5 * s), w, maxf(1.5, 1.8 * s), true)
+		ci.draw_arc(c + Vector2(1.6 * s, -2.4 * s), 2.0 * s, deg_to_rad(-200), deg_to_rad(80), 10, w, maxf(1.2, 1.4 * s), true)
+
+
+## База (склад)
+static func depot(ci: CanvasItem, p: Vector2, r: float) -> void:
+	var t := _tex("depot")
+	if t != null:
+		ci.draw_texture_rect(t, Rect2(p - Vector2(r, r) * 1.25, Vector2(r, r) * 2.5), false)
+		return
+	ci.draw_rect(Rect2(p - Vector2(r, r) - Vector2(1.5, 1.5), Vector2(r, r) * 2 + Vector2(3, 3)), Color(0, 0, 0, 0.55))
+	ci.draw_rect(Rect2(p - Vector2(r, r), Vector2(r, r) * 2), Color(0.3, 0.7, 1.0))
+	var s := r / 9.0
+	# склад: покрив и врата
+	ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-6 * s, -1 * s), p + Vector2(0, -6 * s), p + Vector2(6 * s, -1 * s)]), Color.WHITE)
+	ci.draw_rect(Rect2(p + Vector2(-5 * s, -1 * s), Vector2(10 * s, 6 * s)), Color.WHITE)
+	ci.draw_rect(Rect2(p + Vector2(-2.5 * s, 1 * s), Vector2(5 * s, 4 * s)), Color(0.15, 0.35, 0.55))

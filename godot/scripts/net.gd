@@ -20,17 +20,23 @@ signal job_answer(ok: bool, text: String)
 signal delivery_answer(ok: bool, text: String, pay: int)
 signal time_changed(offset: float)
 signal service_answer(ok: bool, text: String, profile: Dictionary)
+signal traffic_received(data: PackedFloat32Array)
 
 const PORT := 7780
 const MAX_PLAYERS := 64
 const SEND_INTERVAL := 1.0 / 15.0
-const PROTOCOL := "cs-0.6"
+const PROTOCOL := "cs-0.7"
 const STATE_SIZE := 19
 const OFFER_RESPAWN := 20.0        # секунди до нова поръчка на базата
 const MAX_SPEED := 32.0            # м/с (~115 км/ч) – по-бърза доставка е невъзможна
 const RemotePlayer := preload("res://scripts/remote_player.gd")
 const GameData := preload("res://scripts/game_data.gd")
 const Accounts := preload("res://scripts/accounts.gd")
+const TrafficSim := preload("res://scripts/traffic_sim.gd")
+const TRAFFIC_DT := 0.1
+const TRAFFIC_RADIUS := 900.0
+var traffic: TrafficSim
+var traffic_timer := 0.0
 
 var is_server := false
 var online := false                # влязъл в профила си
@@ -107,6 +113,7 @@ var save_timer := 30.0
 func _process(delta: float) -> void:
 	if not is_server:
 		return
+	_traffic_tick(delta)
 	save_timer -= delta
 	if save_timer <= 0.0:
 		save_timer = 30.0
@@ -420,10 +427,18 @@ func push_state(data: PackedFloat32Array) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if not sessions.has(id) or data.size() != STATE_SIZE:
 		return
+	var prev: Dictionary = last_state.get(id, {})
+	var now := _now()
+	var tpos := Vector3(data[0], data[1], data[2])
+	var vel := Vector3.ZERO
+	if not prev.is_empty() and now - float(prev["t"]) > 0.01:
+		vel = (tpos - (prev["truck"] as Vector3)) / (now - float(prev["t"]))
 	last_state[id] = {
-		"truck": Vector3(data[0], data[1], data[2]),
+		"truck": tpos,
 		"has": data[7] > 0.5,
 		"trailer": Vector3(data[8], data[9], data[10]),
+		"vel": vel,
+		"t": now,
 	}
 	for pid in sessions:
 		if pid != id:
@@ -718,3 +733,34 @@ func buy_service(kind: String) -> void:
 @rpc("authority", "reliable")
 func service_result(ok: bool, text: String, profile: Dictionary) -> void:
 	service_answer.emit(ok, text, profile)
+
+
+# ================================================================ движение по пътищата (общо за всички)
+
+func _traffic_tick(delta: float) -> void:
+	if traffic == null:
+		traffic = TrafficSim.new()
+	traffic_timer += delta
+	if traffic_timer < TRAFFIC_DT:
+		return
+	var dt := traffic_timer
+	traffic_timer = 0.0
+	var obs := []
+	for id in sessions:
+		var st: Dictionary = last_state.get(id, {})
+		if st.is_empty():
+			continue
+		obs.append([st["truck"], st.get("vel", Vector3.ZERO), 8.0])
+		if st["has"]:
+			obs.append([st["trailer"], st.get("vel", Vector3.ZERO), 13.0])
+	traffic.step(dt, TrafficSim.obstacles_from(obs))
+	for id in sessions:
+		var st: Dictionary = last_state.get(id, {})
+		if st.is_empty():
+			continue
+		traffic_update.rpc_id(id, traffic.pack_near(st["truck"], TRAFFIC_RADIUS))
+
+
+@rpc("authority", "unreliable_ordered")
+func traffic_update(data: PackedFloat32Array) -> void:
+	traffic_received.emit(data)

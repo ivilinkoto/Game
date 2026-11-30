@@ -2,6 +2,7 @@ extends Control
 ## Миникарта: пътищата около камиона, базите и целта. Върти се с посоката на камиона.
 
 const GameData := preload("res://scripts/game_data.gd")
+const MapIcons := preload("res://scripts/map_icons.gd")
 const RADIUS_M := 450.0        # колко метра се виждат до ръба
 
 var roads := []
@@ -69,14 +70,13 @@ func _draw() -> void:
 		var p: Vector3 = d["pos"]
 		var q := _to_map(Vector2(p.x, p.z), center, rot)
 		if q.distance_to(mid) < r - 6:
-			draw_rect(Rect2(q - Vector2(5, 5), Vector2(10, 10)), Color(0.3, 0.7, 1.0))
+			MapIcons.depot(self, q, 7.0)
 	for st in GameData.STATIONS:
 		var sp: Vector3 = st["pos"]
 		var q := _to_map(Vector2(sp.x, sp.z), center, rot)
 		if q.distance_to(mid) > r - 8:
 			q = mid + (q - mid).normalized() * (r - 8)        # на ръба, за да се знае посоката
-		draw_circle(q, 7, Color(0.3, 0.85, 0.45))
-		draw_string(ThemeDB.fallback_font, q + Vector2(-4, 5), "Б" if st["kind"] == "fuel" else "С", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.05, 0.1, 0.05))
+		MapIcons.station(self, q, st["kind"], 9.0)
 	if target != Vector3.INF:
 		var q := _to_map(Vector2(target.x, target.z), center, rot)
 		if q.distance_to(mid) > r - 10:

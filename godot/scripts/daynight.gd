@@ -25,7 +25,9 @@ func setup(parent: Node3D) -> void:
 	sky.sky_material = sky_mat
 	sky.radiance_size = Sky.RADIANCE_SIZE_128
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY   # небето осветява сцената
+	# светлината от небето (на сянка). При мобилния рендер небето почти не осветява сенките –
+	# затова задаваме цвета ѝ изрично според часа (виж _update), иначе всичко на сянка е черно.
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY   # и се отразява в хрома и стъклата
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 0.95
@@ -71,7 +73,8 @@ func _update() -> void:
 	# небето по-тъмно нощем и по-топло по залез
 	var sky_e := lerpf(1.0, 0.025, night) * lerpf(1.0, 0.7, dusk * (1.0 - night))
 	sky_mat.energy_multiplier = sky_e
-	env.ambient_light_energy = lerpf(0.8, 0.35, night)
+	env.ambient_light_color = Color(0.6, 0.68, 0.8).lerp(Color(0.85, 0.62, 0.5), dusk * (1.0 - night)).lerp(Color(0.16, 0.2, 0.32), night)
+	env.ambient_light_energy = lerpf(1.0, 0.22, night)
 	var haze := Color(0.66, 0.74, 0.84).lerp(Color(0.95, 0.6, 0.38), dusk * (1.0 - night)).lerp(Color(0.02, 0.03, 0.06), night)
 	env.fog_light_color = haze
 	env.tonemap_exposure = lerpf(0.95, 1.6, night)

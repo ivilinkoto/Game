@@ -39,6 +39,8 @@ var respawn_timer := 0.0
 var net: Node
 var daynight: Node
 var minimap: Control
+var world_map: CanvasLayer
+var touch_was_visible := false
 var clock_label: Label
 var menu: CanvasLayer
 var nick := ""
@@ -80,7 +82,7 @@ func _ready() -> void:
 	touch = preload("res://scripts/touch_controls.gd").new()
 	touch.visible = DisplayServer.is_touchscreen_available()
 	add_child(touch)
-	cam.is_blocked = func(pos: Vector2) -> bool: return not playing or touch.is_on_button(pos) or hud.is_on_ui(pos)
+	cam.is_blocked = func(pos: Vector2) -> bool: return not playing or touch.is_on_button(pos) or hud.is_on_ui(pos) or (world_map != null and world_map.visible) or minimap.get_global_rect().has_point(pos)
 	cam.far = 3000.0
 
 	minimap = preload("res://scripts/minimap.gd").new()
@@ -93,6 +95,28 @@ func _ready() -> void:
 	clock_label.add_theme_constant_override("outline_size", 5)
 	clock_label.position = Vector2(90, 222)
 	minimap.add_child(clock_label)
+	# натискане на миникартата отваря голямата карта
+	world_map = preload("res://scripts/world_map.gd").new()
+	world_map.truck = truck
+	world_map.others = func() -> Array:
+		var out := []
+		if online_mode:
+			for id in net.remotes:
+				var rp = net.remotes[id]
+				if is_instance_valid(rp) and rp.truck != null:
+					out.append([rp.truck.global_position, rp.color, rp.player_name])
+		return out
+	world_map.closed.connect(func(): touch.visible = touch_was_visible)
+	add_child(world_map)
+	minimap.mouse_filter = Control.MOUSE_FILTER_STOP
+	minimap.gui_input.connect(func(ev: InputEvent):
+		if world_map.visible:
+			return
+		if (ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT) or (ev is InputEventScreenTouch and ev.pressed):
+			touch_was_visible = touch.visible
+			touch.visible = false
+			world_map.target = minimap.target
+			world_map.open())
 
 	_load()
 	_set_mode(false)
@@ -113,6 +137,11 @@ func _ready() -> void:
 	hud.lights_pressed.connect(_toggle_lights)
 	hud.service_pressed.connect(_buy_service)
 	net.service_answer.connect(_on_service_answer)
+	stations = preload("res://scripts/stations.gd").new(); stations.name = "Stations"; add_child(stations)
+	traffic_view = preload("res://scripts/traffic_view.gd").new()
+	traffic_view.name = "Traffic"
+	add_child(traffic_view)
+	net.traffic_received.connect(func(d): if online_mode: traffic_view.apply(d))
 	truck.impact.connect(_on_impact)
 
 	menu = preload("res://scripts/menu.gd").new()
@@ -224,6 +253,10 @@ func _set_mode(online: bool) -> void:
 ## Слага камиона точно пред ремаркето с поръчка на дадена база (само дай назад)
 var flipped_time := 0.0
 var nav_vp: SubViewport
+var traffic_view: Node3D
+var stations: Node3D
+var local_traffic: RefCounted = null        # симулация при „сам“ (онлайн я прави сървърът)
+var local_traffic_t := 0.0
 var nav_map: Control
 
 
@@ -258,6 +291,25 @@ func _auto_upright(delta: float) -> void:
 
 
 # ---------------------------------------------------------------- гориво, щети, бензиностанции
+
+func _update_traffic(delta: float) -> void:
+	traffic_view.set_night(daynight.night)
+	stations.set_night(daynight.night)
+	if online_mode:
+		local_traffic = null
+		return
+	if local_traffic == null:
+		local_traffic = preload("res://scripts/traffic_sim.gd").new()
+	local_traffic_t += delta
+	if local_traffic_t < 0.1:
+		return
+	var obs := [[truck.global_position, truck.linear_velocity, 8.0]]
+	if attached != null:
+		obs.append([attached.global_position, attached.linear_velocity, 13.0])
+	local_traffic.step(local_traffic_t, local_traffic.obstacles_from(obs))
+	local_traffic_t = 0.0
+	traffic_view.apply(local_traffic.pack_near(truck.global_position, 900.0))
+
 
 func _on_impact(strength: float) -> void:
 	if attached != null and not attached.delivered:
@@ -759,6 +811,7 @@ func _process(delta: float) -> void:
 		_maintain_trailers()
 
 	_update_service(delta)
+	_update_traffic(delta)
 
 	var btn := ""
 	if attached != null and truck.speed_kmh() < 3.0 and pending_job == null and not pending_delivery:
@@ -783,6 +836,7 @@ func _process(delta: float) -> void:
 		arrow.look_at(flat, Vector3.UP)
 	beacon.global_position = Vector3(t.x, 30, t.z)
 	minimap.target = t if t != truck.global_position else Vector3.INF
+	world_map.target = minimap.target
 	clock_label.text = daynight.clock_text()
 	beacon.visible = truck.global_position.distance_to(t) > 25.0
 
