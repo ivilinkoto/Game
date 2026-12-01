@@ -246,6 +246,12 @@ func _on_menu_online(n: String, password: String, address: String, register_new:
 
 
 func _on_net_status(text: String) -> void:
+	# Ръчно въведен сървър, който не отговаря (напр. сгрешен адрес): връщаме официалния
+	if text == "Няма връзка със сървъра" and server_address != "" and server_address != menu.DEFAULT_SERVER:
+		server_address = ""
+		menu.set_fields(nick, "")
+		_save()
+		text = "Няма връзка с този сървър – върнах официалния. Опитай пак."
 	menu.set_status(text)
 	if playing:
 		hud.toast(text, Color(0.7, 0.85, 1.0))
