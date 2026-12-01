@@ -99,7 +99,7 @@ func _make(kind: int, color: int) -> Dictionary:
 				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 				m.albedo_color = Color(0.9, 0.92, 0.95, 0.15)
 				m.roughness = 0.02
-			"CarBulb", "HeadLight", "DRL":
+			"CarBulb", "HeadLight", "DRL", "CarHead":
 				if not head_mats.has(m):
 					head_mats.append(m)
 	var wheels := []
@@ -108,10 +108,43 @@ func _make(kind: int, color: int) -> Dictionary:
 			wheels.append(n)
 			for mi in n.find_children("*", "MeshInstance3D", true, false) + ([n] if n is MeshInstance3D else []):
 				(mi as MeshInstance3D).visibility_range_end = 160.0      # далеч не се виждат – пестим от видеокартата
+	# мека сянка под колата (тя „стъпва“ на пътя)
+	var sh := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(aabb.size.x * 1.25, aabb.size.z * 1.12)
+	q.orientation = PlaneMesh.FACE_Y
+	sh.mesh = q
+	sh.material_override = _shadow_mat()
+	sh.position = Vector3(aabb.get_center().x, 0.02, aabb.get_center().z)
+	sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(sh)
 	body.visible = false
 	return {"node": body, "kind": kind, "wheels": wheels, "wheel_r": 0.33 if kind < 5 else 0.48, "tail": tail,
 		"dir": 1, "s": 0.0, "lat": 0.0, "target_s": 0.0, "target_lat": 0.0, "v": 0.0, "braking": false, "spin": 0.0,
 		"seen": Time.get_ticks_msec()}
+
+
+var shadow_mat: StandardMaterial3D
+
+
+func _shadow_mat() -> StandardMaterial3D:
+	if shadow_mat == null:
+		var g := Gradient.new()
+		g.colors = PackedColorArray([Color(0, 0, 0, 0.62), Color(0, 0, 0, 0.35), Color(0, 0, 0, 0.0)])
+		g.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+		var gt := GradientTexture2D.new()
+		gt.gradient = g
+		gt.fill = GradientTexture2D.FILL_RADIAL
+		gt.fill_from = Vector2(0.5, 0.5)
+		gt.fill_to = Vector2(1.0, 0.5)
+		gt.width = 64
+		gt.height = 64
+		shadow_mat = StandardMaterial3D.new()
+		shadow_mat.albedo_texture = gt
+		shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		shadow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		shadow_mat.render_priority = -1
+	return shadow_mat
 
 
 func _paint(kind: int, color: int, base: StandardMaterial3D) -> StandardMaterial3D:

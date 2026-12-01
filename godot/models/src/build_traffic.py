@@ -44,6 +44,7 @@ def car_materials():
     except Exception:
         pass
     mat("Reverse", (0.95, 0.95, 0.95), 0.0, 0.1)
+    mat("CarHead", (0.72, 0.75, 0.8), 0.9, 0.1, emission=(1.0, 0.96, 0.88), strength=0.2)
     mat("CarInterior", (0.05, 0.05, 0.055), 0.0, 0.8)
 
 
@@ -103,11 +104,22 @@ def body_shell(spec):
         roof_frac = interp(spec["roof_w"], y)
         crown = spec.get("crown", 0.04) if zt - zs > 0.12 else 0.03
         secs.append(section(y, half, zb, zs, zt, roof_frac, crown))
-    ob = loft(secs, MATS["Paint"], subdiv=2, inset=0.03, name="shell")
+    # краищата: вместо плоска „тапа“ – стесняващи се пръстени, леко издути навън
+    # (заоблени брони; светлините могат да се изрисуват и по тях)
+    def shrink(sec, k, dy):
+        cz = sum(p[2] for p in sec) / len(sec)
+        return [(x * k, y + dy, cz + (z - cz) * k) for (x, y, z) in sec]
+    bulge = spec.get("bulge", 0.06)
+    front = [shrink(secs[0], k, -bulge * math.sin((1 - k) * math.pi / 2 + 0.0) * 1.0) for k in (0.25, 0.5, 0.72, 0.88)]
+    rear = [shrink(secs[-1], k, bulge * math.sin((1 - k) * math.pi / 2)) for k in (0.88, 0.72, 0.5, 0.25)]
+    secs = front + secs + rear
+    ob = loft(secs, MATS["Paint"], subdiv=2, inset=0.0, name="shell")
+    cut_body(ob, spec)
     ob.data.materials.append(MATS["CarGlass"])
     ob.data.materials.append(MATS["CarTrim"])
     # стъкла: горната част между двете стъклени граници, без покрива и колоните
     g0, g1 = spec["glass_y"]
+    ws_end, bl_start, xr = roof_bounds(spec)
     pillars = spec.get("pillars", [])
     for f in ob.data.polygons:
         c, nrm = f.center, f.normal
@@ -115,11 +127,14 @@ def body_shell(spec):
         belt = interp(spec["belt"], c.y)
         if not (g0 <= c.y <= g1) or c.z < belt + 0.035:
             continue
-        roof_top = nrm.z > 0.8 and c.z > zt - spec.get("roof_band", 0.09)
-        if roof_top:
-            continue
         side = abs(nrm.x) > 0.55
+        if not side and ws_end <= c.y <= bl_start and c.z > zt - spec.get("roof_band", 0.09) - 0.02:
+            continue                                            # покривът
+        if not side and abs(c.x) > xr:
+            continue                                            # рамка/колона около предното и задното стъкло
         if side and any(p0 <= c.y <= p1 for (p0, p1) in pillars):
+            if pillars and pillars[0][0] <= c.y <= pillars[0][1] and spec["name"] not in ("van", "coach"):
+                f.material_index = 2                            # черна B-колона
             continue
         if side and c.z > zt - spec.get("side_top", 0.07):
             continue                                            # тънка ивица боя над страничните стъкла
@@ -147,8 +162,200 @@ def body_shell(spec):
         for s in (-1, 1):
             arc(*sorted((s * (W / 2 - 0.22), s * (W / 2 - 0.02))), wy, wr, wr + 0.04, wr + 0.06,
                 math.radians(-5), math.radians(185), MATS["CarTrim"], segs=24)
+    paint_regions(ob, spec)
     PARTS.append(ob)
+    door_gaps(ob, spec)
     return ob
+
+
+def roof_bounds(spec):
+    """Покривът: от края на предното до началото на задното стъкло (където горната линия е най-висока),
+    и половината ширина на стъклата отпред/отзад."""
+    top = spec["top"]
+    zmax = max(z for _, z in top)
+    flat = [y for y, z in top if z >= zmax - 0.03]
+    ws_end, bl_start = min(flat), max(flat)
+    xr = spec["W"] / 2 * min(f for _, f in spec["roof_w"]) * 0.9
+    return ws_end, bl_start, xr
+
+
+def light_zones(spec):
+    """Височините и ширините на светлините/черните части (общи за срязването и оцветяването)."""
+    name = spec["name"]
+    L, W = spec["L"], spec["W"]
+    yf, yr = -L / 2, L / 2
+    if name == "coach":
+        h0, h1 = 0.78, 0.98
+    elif name == "van":
+        h0, h1 = 0.88, 1.02
+    else:
+        hz = interp(spec["top"], yf + 0.3)
+        h0, h1 = hz - 0.17, hz - 0.035
+    return dict(h0=h0, h1=h1, zbf=interp(spec["bottom"], yf + 0.05), tz=interp(spec["belt"], yr - 0.15),
+                zbr=interp(spec["bottom"], yr - 0.05), grille_w=W * (0.3 if name in ("suv", "van", "coach") else 0.17))
+
+
+def cut_body(ob, spec):
+    """Срязва каросерията с равнини по всички граници (стъкла, колони, светлини, черни части) –
+    така ръбовете са прави и точни, а не „на стъпала“ по многоъгълниците."""
+    from mathutils import Vector
+    me = ob.data
+    name = spec["name"]
+    L, W = spec["L"], spec["W"]
+    yf = -L / 2
+    z = light_zones(spec)
+    big = name in ("van", "coach")
+    planes = []
+    slope = Vector((0, -0.22, 1)).normalized()
+    planes += [(Vector((0, yf + 0.08, z["h0"])), slope), (Vector((0, yf + 0.08, z["h0"] + 0.024)), slope)]
+    planes += [(Vector((0, 0, v)), Vector((0, 0, 1))) for v in (z["h1"], z["h0"] - 0.04, z["h1"] - 0.01, z["zbf"] + 0.05, z["zbf"] + 0.17,
+               z["tz"] - 0.21, z["tz"] - 0.05, z["tz"] - 0.12, z["tz"] - 0.095, z["zbr"] + 0.16)]
+    for xx in (z["grille_w"], W * 0.33, W * 0.2, W * 0.27):
+        planes += [(Vector((xx, 0, 0)), Vector((1, 0, 0))), (Vector((-xx, 0, 0)), Vector((1, 0, 0)))]
+    if big:
+        planes += [(Vector((0, 0, v)), Vector((0, 0, 1))) for v in (0.55, 0.72, 1.45)]
+        planes += [(Vector((sx * W * 0.42, 0, 0)), Vector((1, 0, 0))) for sx in (-1, 1)]
+    # стъкла: краищата по дължина, колоните, линията под прозорците, ивицата под покрива
+    g0, g1 = spec["glass_y"]
+    for yv in [g0, g1] + [v for p in spec.get("pillars", []) for v in p]:
+        planes.append((Vector((0, yv, 0)), Vector((0, 1, 0))))
+    def curve_planes(keys, off):
+        out = []
+        for (y0, z0), (y1, z1) in zip(keys, keys[1:]):
+            if y1 - y0 < 1e-4:
+                continue
+            nrm = Vector((0, -(z1 - z0), y1 - y0)).normalized()
+            out.append((Vector((0, y0, z0 + off)), nrm))
+        return out
+    planes += curve_planes(spec["belt"], 0.035)
+    planes += curve_planes(spec["top"], -spec.get("side_top", 0.07))
+    planes += curve_planes(spec["top"], -spec.get("roof_band", 0.09))
+    ws_end, bl_start, xr = roof_bounds(spec)
+    planes += [(Vector((0, ws_end, 0)), Vector((0, 1, 0))), (Vector((0, bl_start, 0)), Vector((0, 1, 0))),
+               (Vector((xr, 0, 0)), Vector((1, 0, 0))), (Vector((-xr, 0, 0)), Vector((1, 0, 0)))]
+    planes += curve_planes(spec["bottom"], 0.17 if name == "suv" else 0.075)
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    for co, no in planes:
+        geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=co, plane_no=no, dist=0.0005)
+    bm.to_mesh(me)
+    bm.free()
+
+
+def paint_regions(ob, spec):
+    """Светлините, решетката и черните части са „изрисувани“ върху самата каросерия –
+    като на истинските коли фаровете и стоповете следват формата и обхващат ъглите."""
+    me = ob.data
+    for m in ("CarHead", "DRL", "CarTail", "Reverse"):
+        me.materials.append(MATS[m])
+    M = {m.name: i for i, m in enumerate(me.materials)}
+    name = spec["name"]
+    L, W = spec["L"], spec["W"]
+    yf, yr = -L / 2, L / 2
+    big = name in ("van", "coach")
+    zz = light_zones(spec)
+    h0, h1, zbf, tz, zbr, grille_w = zz["h0"], zz["h1"], zz["zbf"], zz["tz"], zz["zbr"], zz["grille_w"]
+    for f in me.polygons:
+        if f.material_index != 0 or f.area > 0.03:
+            continue
+        c, n = f.center, f.normal
+        ax = abs(c.x)
+        # ---- отпред
+        if c.y < yf + 0.5:
+            front = n.y < -0.2
+            corner = abs(n.x) > 0.45 and c.y < yf + 0.4
+            lo = h0 + max(0.0, c.y - yf - 0.08) * 0.22          # фарът се „изтегля“ назад и нагоре по ъгъла
+            if (front or corner) and ax > grille_w and ax < W * 0.5 and lo <= c.z <= h1:
+                f.material_index = M["DRL"] if c.z < lo + 0.024 else M["CarHead"]
+                continue
+            if n.y < -0.5 and ax <= grille_w and h0 - 0.04 <= c.z <= h1 - 0.01:
+                f.material_index = M["CarTrim"]                # решетка
+                continue
+            if n.y < -0.55 and ax < W * 0.33 and zbf + 0.05 <= c.z <= zbf + 0.17:
+                f.material_index = M["CarTrim"]                # долен въздухозаборник
+                continue
+        # ---- отзад
+        if c.y > yr - 0.55:
+            back = n.y > 0.25
+            corner = abs(n.x) > 0.45 and c.y > yr - 0.38
+            if big:
+                if (back or corner) and ax > W * 0.42 and 0.55 <= c.z <= 1.45:
+                    f.material_index = M["Reverse"] if c.z < 0.72 else M["CarTail"]
+                    continue
+            else:
+                t0, t1 = tz - 0.21, tz - 0.05
+                if (back or corner) and ax > W * 0.2 and t0 <= c.z <= t1:
+                    f.material_index = M["Reverse"] if (ax < W * 0.27 and back) else M["CarTail"]
+                    continue
+                if back and ax <= W * 0.2 and name in ("sedan", "suv") and tz - 0.12 <= c.z <= tz - 0.095:
+                    f.material_index = M["CarTail"]            # светеща лента между стоповете
+                    continue
+            if n.y > 0.5 and c.z < zbr + 0.16:
+                f.material_index = M["CarTrim"]                # дифузьор
+                continue
+        # ---- долна черна ивица по праговете (при джипа – по-висока, като пластмасова защита)
+        if abs(n.x) > 0.6 and c.z < interp(spec["bottom"], c.y) + (0.17 if name == "suv" else 0.075):
+            f.material_index = M["CarTrim"]
+
+
+def door_gaps(ob, spec):
+    """Фуги на вратите: тънки тъмни линии точно по повърхността (лъч към каросерията)."""
+    from mathutils.bvhtree import BVHTree
+    from mathutils import Vector
+    name = spec["name"]
+    if name == "coach" or len(spec["wheels"]) < 2 or name not in ("sedan", "hatch", "estate", "suv", "van"):
+        return
+    dg = bpy.context.evaluated_depsgraph_get()
+    bvh = BVHTree.FromObject(ob, dg)
+    g0 = spec["glass_y"][0]
+    pil = spec.get("pillars", [])
+    rear_w = spec["wheels"][1]
+    ys = [g0 + 0.03]
+    if pil and name != "van":
+        ys.append((pil[0][0] + pil[0][1]) / 2)
+        if name != "hatch":
+            ys.append(rear_w[0] - rear_w[1] - 0.12)
+        else:
+            ys.append(pil[1][0] - 0.05)
+    elif name == "van":
+        ys += [spec["L"] / -2 + 1.55, spec["L"] / -2 + 2.45]
+    bm = bmesh.new()
+    for y in ys:
+        z0 = interp(spec["bottom"], y) + 0.1
+        z1 = interp(spec["belt"], y) + 0.01
+        for sx in (-1, 1):
+            prev = None
+            z = z0
+            while z <= z1 + 1e-6:
+                hit, nrm, _, _ = bvh.ray_cast(Vector((sx * 3.0, y, z)), Vector((-sx, 0, 0)))
+                if hit is not None:
+                    p = hit + nrm * 0.0025
+                    t = Vector((0, 1, 0)).cross(nrm).cross(nrm).normalized() * 0.0035
+                    t = Vector((0, 0.0035, 0))
+                    a = bm.verts.new(p - t)
+                    b = bm.verts.new(p + t)
+                    if prev is not None:
+                        f = bm.faces.new((prev[0], prev[1], b, a) if sx > 0 else (prev[1], prev[0], a, b))
+                    prev = (a, b)
+                z += 0.035
+    me = bpy.data.meshes.new("gaps")
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new("gaps", me)
+    bpy.context.collection.objects.link(o)
+    me.materials.append(MATS["CarTrim"])
+    PARTS.append(o)
+    # прожектори във фаровете (лъч отпред)
+    if name in ("van", "coach"):
+        return
+    hz = interp(spec["top"], -spec["L"] / 2 + 0.3)
+    for sx in (-1, 1):
+        for k, xx in enumerate((0.3, 0.4)):
+            x = sx * spec["W"] * xx
+            hit, nrm, _, _ = bvh.ray_cast(Vector((x, -5.0, hz - 0.09)), Vector((0, 1, 0)))
+            if hit is not None:
+                cyl(0.034, 0.012, tuple(hit + nrm * 0.004), "Y", MATS["CarBulb"], verts=14, r2=0.03)
 
 
 def lamp(center, w, h, depth, yaw, m, frame="CarTrim"):
@@ -346,26 +553,6 @@ def build_vehicle(spec, style):
     half = W / 2
     name = spec["name"]
     big = name in ("van", "coach")
-    # фарове и стопове
-    hz = interp(spec["top"], yf + 0.08) - 0.12
-    if name == "coach":
-        hz = 0.95
-    for s in (-1, 1):
-        x = s * (half * 0.66)
-        lamp((x, yf + 0.02, hz), 0.42 if big else 0.36, 0.14 if not big else 0.18, 0.05, s * 0.18, "HeadLight")
-        tb = interp(spec["top"], yr - 0.05) - (0.18 if not big else 0.35)
-        if name == "coach":
-            tb = 1.3
-        lamp((x * 1.08, yr - 0.02, tb), 0.32, 0.13 if not big else 0.32, 0.04, math.pi - s * 0.18, "TailLight")
-        # LED дневна светлина и габарити
-        box(x - 0.15, x + 0.15, yf + 0.0, yf + 0.02, hz - 0.1, hz - 0.085, MATS["DRL"])
-    # решетка и долен въздухозаборник
-    gz = hz - (0.02 if not big else 0.0)
-    gw = W * (0.38 if name != "coach" else 0.6)
-    box(-gw / 2, gw / 2, yf + 0.02, yf + 0.05, gz - 0.07, gz + 0.07, MATS["CarTrim"], bevel=0.02)
-    for k in range(3):
-        box(-gw / 2 + 0.02, gw / 2 - 0.02, yf + 0.01, yf + 0.025, gz - 0.05 + k * 0.045, gz - 0.04 + k * 0.045,
-            MATS["Chrome"] if spec.get("chrome") else MATS["CarTrim"])
     # ауспух под задната броня
     rb = interp(spec["bottom"], yr - 0.35)
     cyl(0.035, 0.3, (W * 0.3, yr - 0.32, rb - 0.03), "Y", MATS["Chrome"], verts=16)
@@ -446,11 +633,13 @@ def export(path, names):
     """Олекотяване за телефона: колелата и купето се опростяват (Decimate), формата остава."""
     for n in names:
         ob = bpy.data.objects[n]
+        if not PARKED and not n.startswith("Wheel_"):
+            continue                       # каросерията остава точна (играта сама опростява отдалеч)
         m = ob.modifiers.new("lite", "DECIMATE")
         if PARKED:
             m.ratio = 0.06 if n.startswith("Wheel_") else 0.08
         else:
-            m.ratio = 0.3 if n.startswith("Wheel_") else 0.55
+            m.ratio = 0.3 if n.startswith("Wheel_") else 1.0
         m.use_collapse_triangulate = True
         bpy.context.view_layer.objects.active = ob
         bpy.ops.object.modifier_apply(modifier="lite")
