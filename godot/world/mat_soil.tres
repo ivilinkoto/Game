@@ -1,0 +1,20 @@
+[gd_resource type="StandardMaterial3D" load_steps=5 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/pbr/soil/albedo.jpg" id="1_u3bvv"]
+[ext_resource type="Texture2D" path="res://assets/pbr/soil/ao.jpg" id="2_xipba"]
+[ext_resource type="Texture2D" path="res://assets/pbr/soil/normal.jpg" id="3_woog5"]
+[ext_resource type="Texture2D" path="res://assets/pbr/soil/rough.jpg" id="4_s57ri"]
+
+[resource]
+albedo_texture = ExtResource("1_u3bvv")
+roughness_texture = ExtResource("4_s57ri")
+normal_enabled = true
+normal_texture = ExtResource("3_woog5")
+ao_enabled = true
+ao_light_affect = 0.4
+ao_texture = ExtResource("2_xipba")
+uv1_scale = Vector3(0.166667, 0.166667, 0.166667)
+uv1_triplanar = true
+uv1_triplanar_sharpness = 4.0
+uv1_world_triplanar = true
+texture_filter = 5

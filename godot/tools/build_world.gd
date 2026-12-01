@@ -25,6 +25,7 @@ var roads := []
 var junctions := PackedVector2Array()
 var tool_cache := {}            # материал -> SurfaceTool (обединяване на сградите)
 var city_body: StaticBody3D
+var city                         # tools/city_gen.gd
 
 
 func _initialize() -> void:
@@ -39,6 +40,8 @@ func _initialize() -> void:
 	_materials()
 	roads = GD.all_roads()
 	_find_junctions()
+	city = preload("res://tools/city_gen.gd").new(self)
+	city.plan()
 	_distance_field()
 	_heights()
 	_terrain()
@@ -53,6 +56,7 @@ func _initialize() -> void:
 	_depots()
 	_stations()
 	_flush_buildings()
+	city.build()
 	_trees()
 	_signs()
 	_own(wroot, wroot)
@@ -177,6 +181,92 @@ void fragment() {
 	_std("sign_green", "", Color(0.0, 0.42, 0.22), 0.5)
 	_std("sign_blue", "", Color(0.05, 0.25, 0.6), 0.5)
 	_std("glass_shop", "", Color(0.3, 0.45, 0.55), 0.1, 0.5)
+	# ---- сгради и декор (models/city, models/props): имената са като в Blender, с малки букви
+	var facade := Pbr.make("plaster", 3.0, Color(1.45, 1.42, 1.38), "world", 0.6)
+	facade.vertex_color_use_as_albedo = true             # всяка сграда има свой цвят
+	_save_mat("bfacade", facade)
+	_save_mat("btrim", Pbr.make("plaster", 3.0, Color(1.55, 1.55, 1.52), "world", 0.4))
+	_save_mat("bbase", Pbr.make("concrete", 3.0, Color(0.62, 0.62, 0.62), "world"))
+	_save_mat("bframe", _std("bframe", "", Color(0.15, 0.16, 0.17), 0.5, 0.4))
+	_save_mat("broof", Pbr.make("concrete", 4.0, Color(0.42, 0.42, 0.43), "world"))
+	_save_mat("btiles", Pbr.make("roof_tiles", 2.5, Color.WHITE, "world"))
+	_save_mat("bmetal", Pbr.make("corrugated", 2.0, Color(0.95, 0.97, 1.0), "world"))
+	_save_mat("bconcrete", Pbr.make("concrete", 3.0, Color(1.05, 1.05, 1.03), "world"))
+	_save_mat("bstone", Pbr.make("stone", 2.5, Color.WHITE, "world"))
+	_save_mat("bwood", Pbr.make("wood", 2.0, Color(0.75, 0.62, 0.5), "world"))
+	_save_mat("bbrick", Pbr.make("brick", 3.0, Color.WHITE, "world"))
+	_save_mat("bsign", _std("bsign", "", Color(0.92, 0.38, 0.1), 0.5))
+	_save_mat("bcopper", _std("bcopper", "", Color(0.35, 0.6, 0.5), 0.4, 0.6))
+	_save_mat("bgold", mats["gold"])
+	_save_mat("paving", Pbr.make("paving", 3.0, Color(1.05, 1.05, 1.05), "world"))
+	_save_mat("cobble", Pbr.make("stone", 1.5, Color(0.85, 0.82, 0.78), "world"))
+	_save_mat("soil", Pbr.make("soil", 6.0, Color.WHITE, "world"))
+	# прозорци: денем тъмно стъкло, нощем светят на случаен принцип (по положение в света)
+	var wsh := Shader.new()
+	wsh.code = """
+shader_type spatial;
+// Прозорци: отразяващо стъкло; нощем част от тях светят (всеки прозорец сам решава по мястото си).
+uniform float night = 0.0;
+uniform vec3 glass : source_color = vec3(0.2, 0.26, 0.32);
+varying vec3 wpos;
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+float hash(vec3 p) {
+	p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419));
+	p *= 17.0;
+	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+void fragment() {
+	vec3 cell = floor(wpos / vec3(1.7, 2.9, 1.7));
+	float h = hash(cell);
+	float sky = clamp(NORMAL.y * 0.5 + 0.5, 0.0, 1.0);
+	ALBEDO = glass * (0.8 + 0.4 * hash(cell + 3.0));
+	METALLIC = 0.7;
+	ROUGHNESS = 0.06;
+	float lit = step(h, 0.36) * night;
+	vec3 warm = mix(vec3(1.0, 0.72, 0.42), vec3(0.78, 0.86, 1.0), step(0.72, fract(h * 7.0)));
+	EMISSION = warm * lit * (0.6 + 1.4 * fract(h * 13.0));
+}
+"""
+	ResourceSaver.save(wsh, "res://world/window.gdshader")
+	wsh.take_over_path("res://world/window.gdshader")
+	var wm := ShaderMaterial.new()
+	wm.shader = wsh
+	_save_mat("window", wm)
+	mats["bglass"] = wm
+	var leaf := _std("pleaf", "", Color(0.2, 0.33, 0.13), 0.9)
+	leaf.vertex_color_use_as_albedo = true
+	ResourceSaver.save(leaf, "res://world/mat_pleaf.tres")
+	var leafd := _std("pleafdark", "", Color(0.12, 0.24, 0.12), 0.9)
+	leafd.vertex_color_use_as_albedo = true
+	ResourceSaver.save(leafd, "res://world/mat_pleafdark.tres")
+	_save_mat("pbark", Pbr.make("wood", 1.0, Color(0.5, 0.4, 0.32), "world"))
+	_std("psteel", "", Color(0.6, 0.62, 0.65), 0.45, 0.7)
+	_std("pdark", "", Color(0.08, 0.08, 0.09), 0.5, 0.3)
+	_std("pwhite", "", Color(0.93, 0.94, 0.95), 0.5)
+	var lampm := _std("plamp", "", Color(1.0, 0.96, 0.85), 0.3)
+	lampm.emission_enabled = true
+	lampm.emission = Color(1.0, 0.85, 0.6)
+	lampm.emission_energy_multiplier = 0.0              # нощем се включва от играта
+	ResourceSaver.save(lampm, "res://world/mat_plamp.tres")
+	for k in [["pred", Color(0.9, 0.1, 0.08)], ["pamber", Color(1.0, 0.6, 0.05)], ["pgreenl", Color(0.1, 0.9, 0.3)]]:
+		var lm := _std(k[0], "", k[1], 0.3)
+		lm.emission_enabled = true
+		lm.emission = k[1]
+		lm.emission_energy_multiplier = 1.5
+		ResourceSaver.save(lm, "res://world/mat_%s.tres" % k[0])
+	_std("phay", "", Color(0.82, 0.7, 0.36), 0.95)
+	var bb := _std("pbillboard", "", Color.WHITE, 0.5)
+	bb.vertex_color_use_as_albedo = true                # всеки билборд е различна „реклама“ (цвят)
+	ResourceSaver.save(bb, "res://world/mat_pbillboard.tres")
+	var cp := StandardMaterial3D.new()
+	cp.vertex_color_use_as_albedo = true                # паркираните коли са в различни цветове
+	cp.metallic = 0.3
+	cp.roughness = 0.25
+	cp.clearcoat_enabled = true
+	cp.clearcoat = 0.8
+	_save_mat("car_paint", cp)
+	_std("car_glass", "", Color(0.04, 0.05, 0.06), 0.05, 0.7)
+
 	var water := StandardMaterial3D.new()
 	water.albedo_color = Color(0.08, 0.28, 0.42, 0.88)
 	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -265,6 +355,8 @@ func _distance_field() -> void:
 		var p: Vector3 = s["pos"]
 		_stamp(Vector2(p.x, p.z), 50.0 if s["kind"] == "service" else 35.0)
 	_stamp(Vector2(2520, 690), 60.0)          # пристанището
+	for st in city.stamps:                     # новите сгради (предградия, ферми)
+		_stamp(st[0], st[1])
 
 
 func _base_h(x: float, z: float) -> float:
@@ -649,19 +741,6 @@ func _block_pad(x0: float, x1: float, z0: float, z1: float) -> void:
 
 func _cities() -> void:
 	for c in GD.CITIES:
-		var xs: Array = c["xs"]
-		var zs: Array = c["zs"]
-		var kind: String = c["kind"]
-		for i in xs.size() - 1:
-			for j in zs.size() - 1:
-				var x0 := float(xs[i]) + 6.0
-				var x1 := float(xs[i + 1]) - 6.0
-				var z0 := float(zs[j]) + 6.0
-				var z1 := float(zs[j + 1]) - 6.0
-				if j == 0:
-					z0 += 12.0           # по-далеч от магистралата
-				_block_pad(x0, x1, z0, z1)
-				_fill_block(kind, x0 + 4, x1 - 4, z0 + 4, z1 - 4, i, j, xs.size() - 1, zs.size() - 1)
 		var cen: Vector2 = c["center"]
 		_label(c["name"], Vector3(cen.x, 70, cen.y), 600, Color(1, 1, 1, 0.9))
 	_sofia_cathedral(Vector2(-2240, -280))

@@ -57,6 +57,8 @@
 - Модели: `blender --background --python models/src/build_models.py -- models`
 - Коли за трафика: `blender --background --python models/src/build_traffic.py -- models/traffic`
 - Бензиностанции: `blender --background --python models/src/build_station.py -- models/stations`
+- Сгради: `blender --background --python models/src/build_city.py -- models/city`
+- Декор (дървета, лампи, далекопровод…): `blender --background --python models/src/build_props.py -- models/props`
 - Музика и звуци (синтез, собствени): `python3 tools/make_audio.py assets/audio`
 - Звук на камиона (двигател, въздух, гуми): `python3 tools/make_engine_audio.py assets/audio`
 - Иконки за картата (по желание): `assets/icons/map_fuel.png`, `map_service.png`, `map_depot.png` – ако ги няма, се рисуват векторни

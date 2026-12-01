@@ -1,19 +1,19 @@
 [gd_resource type="ShaderMaterial" load_steps=8 format=3]
 
-[ext_resource type="Shader" path="res://world/terrain.gdshader" id="1_6n74n"]
-[ext_resource type="Texture2D" path="res://assets/pbr/grass/normal.jpg" id="2_3jui8"]
-[ext_resource type="Texture2D" path="res://assets/pbr/grass/albedo.jpg" id="3_eiucq"]
-[ext_resource type="Texture2D" path="res://assets/pbr/rock/normal.jpg" id="4_0v0xc"]
-[ext_resource type="Texture2D" path="res://assets/pbr/rock/albedo.jpg" id="5_ar5xh"]
-[ext_resource type="Texture2D" path="res://assets/pbr/sand/normal.jpg" id="6_77mtq"]
-[ext_resource type="Texture2D" path="res://assets/pbr/sand/albedo.jpg" id="7_vxpcy"]
+[ext_resource type="Shader" path="res://world/terrain.gdshader" id="1_dj2k5"]
+[ext_resource type="Texture2D" path="res://assets/pbr/grass/normal.jpg" id="2_64xcs"]
+[ext_resource type="Texture2D" path="res://assets/pbr/grass/albedo.jpg" id="3_5yxw4"]
+[ext_resource type="Texture2D" path="res://assets/pbr/rock/normal.jpg" id="4_tcay7"]
+[ext_resource type="Texture2D" path="res://assets/pbr/rock/albedo.jpg" id="5_jbbsr"]
+[ext_resource type="Texture2D" path="res://assets/pbr/sand/normal.jpg" id="6_a445w"]
+[ext_resource type="Texture2D" path="res://assets/pbr/sand/albedo.jpg" id="7_rbv5t"]
 
 [resource]
 render_priority = 0
-shader = ExtResource("1_6n74n")
-shader_parameter/grass_tex = ExtResource("3_eiucq")
-shader_parameter/grass_nrm = ExtResource("2_3jui8")
-shader_parameter/rock_tex = ExtResource("5_ar5xh")
-shader_parameter/rock_nrm = ExtResource("4_0v0xc")
-shader_parameter/sand_tex = ExtResource("7_vxpcy")
-shader_parameter/sand_nrm = ExtResource("6_77mtq")
+shader = ExtResource("1_dj2k5")
+shader_parameter/grass_tex = ExtResource("3_5yxw4")
+shader_parameter/grass_nrm = ExtResource("2_64xcs")
+shader_parameter/rock_tex = ExtResource("5_jbbsr")
+shader_parameter/rock_nrm = ExtResource("4_tcay7")
+shader_parameter/sand_tex = ExtResource("7_rbv5t")
+shader_parameter/sand_nrm = ExtResource("6_a445w")

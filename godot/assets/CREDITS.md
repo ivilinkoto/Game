@@ -17,6 +17,12 @@
 - ambientCG – DiamondPlate009 (https://ambientcg.com/view?id=DiamondPlate009)
 - ambientCG – Carpet016 (https://ambientcg.com/view?id=Carpet016)
 - Poly Haven – HDRI kloofendal_48d_partly_cloudy_puresky (https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky)
+- Poly Haven – white_plaster_rough_01 (https://polyhaven.com/a/white_plaster_rough_01)
+- Poly Haven – factory_brick (https://polyhaven.com/a/factory_brick)
+- Poly Haven – stone_wall (https://polyhaven.com/a/stone_wall)
+- Poly Haven – wood_planks (https://polyhaven.com/a/wood_planks)
+- Poly Haven – pavement_02 (https://polyhaven.com/a/pavement_02)
+- Poly Haven – farm_soil (https://polyhaven.com/a/farm_soil)
 
 ## Шрифт
 - Exo 2 (Natanael Gama) – SIL Open Font License 1.1, `assets/fonts/OFL.txt`

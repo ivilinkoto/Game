@@ -1,0 +1,20 @@
+[gd_resource type="StandardMaterial3D" load_steps=5 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/pbr/roof_tiles/albedo.jpg" id="1_exkg7"]
+[ext_resource type="Texture2D" path="res://assets/pbr/roof_tiles/ao.jpg" id="2_4tlbm"]
+[ext_resource type="Texture2D" path="res://assets/pbr/roof_tiles/normal.jpg" id="3_difmc"]
+[ext_resource type="Texture2D" path="res://assets/pbr/roof_tiles/rough.jpg" id="4_5ybnu"]
+
+[resource]
+albedo_texture = ExtResource("1_exkg7")
+roughness_texture = ExtResource("4_5ybnu")
+normal_enabled = true
+normal_texture = ExtResource("3_difmc")
+ao_enabled = true
+ao_light_affect = 0.4
+ao_texture = ExtResource("2_4tlbm")
+uv1_scale = Vector3(0.4, 0.4, 0.4)
+uv1_triplanar = true
+uv1_triplanar_sharpness = 4.0
+uv1_world_triplanar = true
+texture_filter = 5

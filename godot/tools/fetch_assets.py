@@ -15,6 +15,12 @@ POLYHAVEN = {        # име в играта: id в Poly Haven
     "concrete": "brushed_concrete",
     "roof_tiles": "clay_roof_tiles",
     "corrugated": "corrugated_iron",
+    "plaster": "white_plaster_rough_01",
+    "brick": "factory_brick",
+    "stone": "stone_wall",
+    "wood": "wood_planks",
+    "paving": "pavement_02",
+    "soil": "farm_soil",
 }
 AMBIENTCG = {        # име в играта: id в ambientCG
     "plastic": "Plastic006",
@@ -26,6 +32,16 @@ AMBIENTCG = {        # име в играта: id в ambientCG
     "carpet": "Carpet016",
 }
 HDRI = "kloofendal_48d_partly_cloudy_puresky"
+EXTRA_CREDITS = """
+## Шрифт
+- Exo 2 (Natanael Gama) – SIL Open Font License 1.1, `assets/fonts/OFL.txt`
+
+## Иконки за картата
+- `assets/icons/map_*.png` – направени в Scenario за играта
+
+## Музика и звуци
+- `assets/audio/*` – собствени, синтезирани с `tools/make_audio.py` и `tools/make_engine_audio.py`
+"""
 
 
 def get(url):
@@ -76,7 +92,9 @@ def main():
         f.write("# Външни материали\n\nВсички са с лиценз CC0 (обществено достояние) – свободни и за търговски игри.\n\n")
         for c in credits:
             f.write("- " + c + "\n")
+        f.write(EXTRA_CREDITS)
     print("готово")
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -9,6 +9,8 @@ var sun: DirectionalLight3D
 var env: Environment
 var sky_mat: PanoramaSkyMaterial
 var lit_mats := []
+var window_mat: ShaderMaterial
+var lamp_mat: StandardMaterial3D
 var hours := 12.0
 var night := 0.0                     # 0 = ден, 1 = пълна нощ
 var on_lights_changed: Callable      # (bool) – фаровете на камиона
@@ -50,6 +52,10 @@ func setup(parent: Node3D) -> void:
 	parent.add_child(sun)
 	for n in ["panel", "office", "house", "house2"]:
 		lit_mats.append(load("res://world/mat_%s.tres" % n))
+	if ResourceLoader.exists("res://world/mat_window.tres"):
+		window_mat = load("res://world/mat_window.tres")
+	if ResourceLoader.exists("res://world/mat_plamp.tres"):
+		lamp_mat = load("res://world/mat_plamp.tres")
 	_update()
 
 
@@ -80,6 +86,10 @@ func _update() -> void:
 	env.tonemap_exposure = lerpf(0.95, 1.6, night)
 	for m in lit_mats:
 		m.emission_energy_multiplier = night * 0.9
+	if window_mat != null:
+		window_mat.set_shader_parameter("night", smoothstep(0.25, 0.75, night))
+	if lamp_mat != null:
+		lamp_mat.emission_energy_multiplier = night * 5.0
 	var want := night > 0.35
 	if want != lights_on:
 		lights_on = want
