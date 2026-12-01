@@ -201,6 +201,10 @@ void fragment() {
 	_save_mat("paving", Pbr.make("paving", 3.0, Color(1.05, 1.05, 1.05), "world"))
 	_save_mat("cobble", Pbr.make("stone", 1.5, Color(0.85, 0.82, 0.78), "world"))
 	_save_mat("soil", Pbr.make("soil", 6.0, Color.WHITE, "world"))
+	_save_mat("field_soil", Pbr.make("soil", 7.0, Color(0.95, 0.85, 0.75), "world"))
+	_save_mat("field_wheat", Pbr.make("grass", 4.0, Color(1.55, 1.25, 0.5), "world"))
+	_save_mat("field_green", Pbr.make("grass", 4.0, Color(0.75, 1.05, 0.55), "world"))
+	_save_mat("field_sunflower", Pbr.make("grass", 3.0, Color(1.4, 1.25, 0.35), "world"))
 	# прозорци: денем тъмно стъкло, нощем светят на случаен принцип (по положение в света)
 	var wsh := Shader.new()
 	wsh.code = """
@@ -266,6 +270,8 @@ void fragment() {
 	cp.clearcoat = 0.8
 	_save_mat("car_paint", cp)
 	_std("car_glass", "", Color(0.04, 0.05, 0.06), 0.05, 0.7)
+	_std("car_dark", "", Color(0.04, 0.045, 0.05), 0.35, 0.3)
+	_std("car_light", "", Color(0.75, 0.77, 0.8), 0.25, 0.8)
 
 	var water := StandardMaterial3D.new()
 	water.albedo_color = Color(0.08, 0.28, 0.42, 0.88)
@@ -743,6 +749,9 @@ func _cities() -> void:
 	for c in GD.CITIES:
 		var cen: Vector2 = c["center"]
 		_label(c["name"], Vector3(cen.x, 70, cen.y), 600, Color(1, 1, 1, 0.9))
+	for v in GD.VILLAGES:
+		var vc: Vector2 = GD.village_geo(v)[0]
+		_label(v["name"], Vector3(vc.x, height_at(vc.x, vc.y) + 40, vc.y), 300, Color(1, 1, 1, 0.85))
 	_sofia_cathedral(Vector2(-2240, -280))
 	_burgas_port()
 
@@ -967,6 +976,8 @@ func _trees() -> void:
 			continue
 		var h := height_at(x, z)
 		if h > 360.0:
+			continue
+		if city.in_field(Vector2(x, z)):
 			continue
 		var dens := 0.03 + smoothstep(0.0, 0.45, forest.get_noise_2d(x, z)) * 0.75 + smoothstep(40.0, 160.0, h) * 0.5 - smoothstep(300.0, 360.0, h)
 		if rng.randf() > dens:

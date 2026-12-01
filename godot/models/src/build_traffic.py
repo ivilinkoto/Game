@@ -18,6 +18,8 @@ _src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "build_mode
 exec(_src.split("build_tractor()\nbuild_trailer()")[0])
 
 OUT = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "."
+# „--parked“: много опростени коли за паркингите (стотици наведнъж, гледат се отдалеч)
+PARKED = "--parked" in sys.argv
 os.makedirs(OUT, exist_ok=True)
 
 
@@ -445,10 +447,15 @@ def export(path, names):
     for n in names:
         ob = bpy.data.objects[n]
         m = ob.modifiers.new("lite", "DECIMATE")
-        m.ratio = 0.3 if n.startswith("Wheel_") else 0.55
+        if PARKED:
+            m.ratio = 0.06 if n.startswith("Wheel_") else 0.08
+        else:
+            m.ratio = 0.3 if n.startswith("Wheel_") else 0.55
         m.use_collapse_triangulate = True
         bpy.context.view_layer.objects.active = ob
         bpy.ops.object.modifier_apply(modifier="lite")
+    if PARKED:
+        path = os.path.join(os.path.dirname(path), os.path.basename(path).replace("traffic_", "parked_"))
     _export_full(path, names)
 
 

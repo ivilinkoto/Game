@@ -188,6 +188,14 @@ func _draw_map() -> void:
 		var tw := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		c.draw_string_outline(font, q + Vector2(-tw / 2.0, -10), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 6, Color(0, 0, 0, 0.8))
 		c.draw_string(font, q + Vector2(-tw / 2.0, -10), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1))
+	# селата – по-малки и само при по-близък мащаб
+	if zoom > 0.12:
+		for v in GameData.VILLAGES:
+			var vq := _to_screen(GameData.village_geo(v)[0])
+			var vt: String = v["name"]
+			var vw := font.get_string_size(vt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+			c.draw_string_outline(font, vq + Vector2(-vw / 2.0, -8), vt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, 5, Color(0, 0, 0, 0.8))
+			c.draw_string(font, vq + Vector2(-vw / 2.0, -8), vt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.9, 0.92, 0.85))
 	# базите
 	for d in GameData.DEPOTS:
 		var p: Vector3 = d["pos"]

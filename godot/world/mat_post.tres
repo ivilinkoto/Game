@@ -1,18 +1,18 @@
 [gd_resource type="StandardMaterial3D" load_steps=5 format=3]
 
-[ext_resource type="Texture2D" path="res://assets/pbr/metal/albedo.jpg" id="1_vcshf"]
-[ext_resource type="Texture2D" path="res://assets/pbr/metal/metal.jpg" id="2_27mab"]
-[ext_resource type="Texture2D" path="res://assets/pbr/metal/normal.jpg" id="3_y64y3"]
-[ext_resource type="Texture2D" path="res://assets/pbr/metal/rough.jpg" id="4_5wpvc"]
+[ext_resource type="Texture2D" path="res://assets/pbr/metal/albedo.jpg" id="1_rkpsx"]
+[ext_resource type="Texture2D" path="res://assets/pbr/metal/metal.jpg" id="2_b4qjv"]
+[ext_resource type="Texture2D" path="res://assets/pbr/metal/normal.jpg" id="3_x2tld"]
+[ext_resource type="Texture2D" path="res://assets/pbr/metal/rough.jpg" id="4_q8g31"]
 
 [resource]
 albedo_color = Color(0.6, 0.6, 0.62, 1)
-albedo_texture = ExtResource("1_vcshf")
+albedo_texture = ExtResource("1_rkpsx")
 metallic = 1.0
-metallic_texture = ExtResource("2_27mab")
-roughness_texture = ExtResource("4_5wpvc")
+metallic_texture = ExtResource("2_b4qjv")
+roughness_texture = ExtResource("4_q8g31")
 normal_enabled = true
-normal_texture = ExtResource("3_y64y3")
+normal_texture = ExtResource("3_x2tld")
 uv1_triplanar = true
 uv1_triplanar_sharpness = 4.0
 uv1_world_triplanar = true

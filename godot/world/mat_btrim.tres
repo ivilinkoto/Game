@@ -1,20 +1,20 @@
 [gd_resource type="StandardMaterial3D" load_steps=5 format=3]
 
-[ext_resource type="Texture2D" path="res://assets/pbr/plaster/albedo.jpg" id="1_4l2vv"]
-[ext_resource type="Texture2D" path="res://assets/pbr/plaster/ao.jpg" id="2_p5o03"]
-[ext_resource type="Texture2D" path="res://assets/pbr/plaster/normal.jpg" id="3_m54ho"]
-[ext_resource type="Texture2D" path="res://assets/pbr/plaster/rough.jpg" id="4_85b3a"]
+[ext_resource type="Texture2D" path="res://assets/pbr/plaster/albedo.jpg" id="1_cwtkn"]
+[ext_resource type="Texture2D" path="res://assets/pbr/plaster/ao.jpg" id="2_mb12l"]
+[ext_resource type="Texture2D" path="res://assets/pbr/plaster/normal.jpg" id="3_rmr4i"]
+[ext_resource type="Texture2D" path="res://assets/pbr/plaster/rough.jpg" id="4_iqp0n"]
 
 [resource]
 albedo_color = Color(1.55, 1.55, 1.52, 1)
-albedo_texture = ExtResource("1_4l2vv")
-roughness_texture = ExtResource("4_85b3a")
+albedo_texture = ExtResource("1_cwtkn")
+roughness_texture = ExtResource("4_iqp0n")
 normal_enabled = true
 normal_scale = 0.4
-normal_texture = ExtResource("3_m54ho")
+normal_texture = ExtResource("3_rmr4i")
 ao_enabled = true
 ao_light_affect = 0.4
-ao_texture = ExtResource("2_p5o03")
+ao_texture = ExtResource("2_mb12l")
 uv1_scale = Vector3(0.333333, 0.333333, 0.333333)
 uv1_triplanar = true
 uv1_triplanar_sharpness = 4.0

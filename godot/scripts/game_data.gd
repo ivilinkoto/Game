@@ -29,6 +29,38 @@ const CITIES := [
 		"xs": [2180, 2300, 2420], "zs": [230, 350, 470, 590]},
 ]
 
+# Села покрай магистралата: x – къде по магистралата, side – от коя страна (-1 север, +1 юг), dist – колко далеч
+const VILLAGES := [
+	{"name": "Вакарел", "x": -1620.0, "side": -1, "dist": 230.0},
+	{"name": "Ихтиман", "x": -1180.0, "side": 1, "dist": 240.0},
+	{"name": "Белово", "x": -560.0, "side": 1, "dist": 230.0},
+	{"name": "Поповица", "x": 330.0, "side": -1, "dist": 240.0},
+	{"name": "Калояновец", "x": 1020.0, "side": -1, "dist": 240.0},
+	{"name": "Нова Загора", "x": 1600.0, "side": 1, "dist": 260.0},
+	{"name": "Айтос", "x": 1760.0, "side": -1, "dist": 270.0},
+]
+
+
+## Център на селото и точката на магистралата, от която тръгва пътят към него
+static var _vcache := {}
+
+
+static func village_geo(v: Dictionary) -> Array:
+	if _vcache.has(v["name"]):
+		return _vcache[v["name"]]
+	var hw := smooth_path(HIGHWAY["pts"])
+	var probe := Vector2(v["x"], 0.0)
+	# точката на магистралата с най-близко x
+	var best := hw[0]
+	for q in hw:
+		if absf(q.x - probe.x) < absf(best.x - probe.x):
+			best = q
+	var c := best + Vector2(0, float(v["side"]) * float(v["dist"]))
+	var hit := _closest_on(hw, c)
+	_vcache[v["name"]] = [c, hit]
+	return [c, hit]
+
+
 # Бази: "pos" е центърът на двора, "dir" сочи от двора към пътя (входа).
 const DEPOTS := [
 	{"name": "Склад Божурище", "pos": Vector3(-2900, 0, -640), "dir": Vector3(0, 0, -1), "city": "София"},
@@ -195,6 +227,15 @@ static func all_roads() -> Array:
 			roads.append({"pts": smooth_path([Vector2(xs[0], z), Vector2(xs[xs.size() - 1], z)]), "w": 10.0, "kind": "street"})
 	# Бургас: улицата към пристанището
 	roads.append({"pts": smooth_path([Vector2(2420, 590), Vector2(2540, 590)]), "w": 10.0, "kind": "street"})
+	# Селата: път от магистралата през селото и напречна улица
+	for v in VILLAGES:
+		var g := village_geo(v)
+		var c: Vector2 = g[0]
+		var hit: Vector2 = g[1]
+		var d := (c - hit).normalized()
+		var n := Vector2(-d.y, d.x)
+		roads.append({"pts": smooth_path([hit, c + d * 130.0]), "w": 8.0, "kind": "street"})
+		roads.append({"pts": smooth_path([c - n * 120.0, c + n * 120.0]), "w": 7.0, "kind": "street"})
 	# Подходи към базите и бензиностанциите
 	var all_paths := []
 	for r in roads:

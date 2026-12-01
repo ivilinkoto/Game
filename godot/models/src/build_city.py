@@ -51,6 +51,8 @@ class Geo:
         self.faces.append((idx, mat))
 
     def box(self, x0, x1, y0, y1, z0, z1, mat, skip=()):
+        if y0 <= 0.001 and "bottom" not in skip:
+            skip = tuple(skip) + ("bottom",)          # на земята – дъното не се вижда
         x0, x1 = min(x0, x1), max(x0, x1)
         y0, y1 = min(y0, y1), max(y0, y1)
         z0, z1 = min(z0, z1), max(z0, z1)
@@ -66,6 +68,18 @@ class Geo:
         for k, q in f.items():
             if k not in skip:
                 self.poly(q, mat)
+
+    def face_z(self, x0, x1, y0, y1, z, side, mat):
+        if side > 0:
+            self.poly([(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], mat)
+        else:
+            self.poly([(x1, y0, z), (x0, y0, z), (x0, y1, z), (x1, y1, z)], mat)
+
+    def face_x(self, z0, z1, y0, y1, x, side, mat):
+        if side > 0:
+            self.poly([(x, y0, z1), (x, y0, z0), (x, y1, z0), (x, y1, z1)], mat)
+        else:
+            self.poly([(x, y0, z0), (x, y0, z1), (x, y1, z1), (x, y1, z0)], mat)
 
     def cyl(self, cx, cz, r, y0, y1, mat, seg=16, r2=None, cap=True):
         r2 = r if r2 is None else r2
@@ -183,12 +197,14 @@ def windows_front(g, x0, x1, z, floors, win_w, win_h, step, sill=True, side=1, f
             cx = x0 + off + i * step
             if any(abs(cx - s) < step * 0.5 for s in skip_x):
                 continue
-            zz = z + 0.03 * side
-            g.box(cx - win_w / 2, cx + win_w / 2, y, y + win_h, zz - 0.02, zz + 0.02, "BGlass", skip=("back",) if side > 0 else ("front",))
+            zz = z + 0.02 * side
+            g.face_z(cx - win_w / 2, cx + win_w / 2, y, y + win_h, zz, side, "BGlass")
             if sill:
-                g.box(cx - win_w / 2 - 0.08, cx + win_w / 2 + 0.08, y - 0.1, y, z, z + 0.14 * side, "BTrim")
+                g.box(cx - win_w / 2 - 0.08, cx + win_w / 2 + 0.08, y - 0.1, y, z, z + 0.14 * side, "BTrim",
+                      skip=("back", "bottom", "left", "right") if side > 0 else ("front", "bottom", "left", "right"))
             if frame:
-                g.box(cx - win_w / 2 - 0.1, cx + win_w / 2 + 0.1, y + win_h, y + win_h + 0.12, z, z + 0.07 * side, "BTrim")
+                g.box(cx - win_w / 2 - 0.1, cx + win_w / 2 + 0.1, y + win_h, y + win_h + 0.12, z, z + 0.07 * side, "BTrim",
+                      skip=("back", "left", "right") if side > 0 else ("front", "left", "right"))
 
 
 def windows_side(g, z0, z1, x, floors, win_w, win_h, step, side=1, sill=True):
@@ -198,10 +214,11 @@ def windows_side(g, z0, z1, x, floors, win_w, win_h, step, side=1, sill=True):
     for y in floors:
         for i in range(n):
             cz = z0 + off + i * step
-            xx = x + 0.03 * side
-            g.box(xx - 0.02, xx + 0.02, y, y + win_h, cz - win_w / 2, cz + win_w / 2, "BGlass", skip=("left",) if side > 0 else ("right",))
+            xx = x + 0.02 * side
+            g.face_x(cz - win_w / 2, cz + win_w / 2, y, y + win_h, xx, side, "BGlass")
             if sill:
-                g.box(x, x + 0.14 * side, y - 0.1, y, cz - win_w / 2 - 0.08, cz + win_w / 2 + 0.08, "BTrim")
+                g.box(x, x + 0.14 * side, y - 0.1, y, cz - win_w / 2 - 0.08, cz + win_w / 2 + 0.08, "BTrim",
+                      skip=("left", "bottom", "front", "back") if side > 0 else ("right", "bottom", "front", "back"))
 
 
 def roof_stuff(g, x0, x1, z0, z1, y, rnd, n=3):
@@ -240,13 +257,13 @@ def panel_block(floors, w, rnd):
     # фуги между панелите (тънки тъмни линии) – хоризонтални по етажите
     for f in range(1, floors):
         y = base + f * fh
-        g.box(x0 - 0.01, x1 + 0.01, y - 0.03, y + 0.03, z1, z1 + 0.012, "BBase")
-        g.box(x0 - 0.01, x1 + 0.01, y - 0.03, y + 0.03, z0 - 0.012, z0, "BBase")
+        g.face_z(x0, x1, y - 0.03, y + 0.03, z1 + 0.012, 1, "BBase")
+        g.face_z(x0, x1, y - 0.03, y + 0.03, z0 - 0.012, -1, "BBase")
     panel = 3.6
     for k in range(1, int(w / panel)):
         x = x0 + k * panel
-        g.box(x - 0.03, x + 0.03, base, H, z1, z1 + 0.012, "BBase")
-        g.box(x - 0.03, x + 0.03, base, H, z0 - 0.012, z0, "BBase")
+        g.face_z(x - 0.03, x + 0.03, base, H, z1 + 0.012, 1, "BBase")
+        g.face_z(x - 0.03, x + 0.03, base, H, z0 - 0.012, -1, "BBase")
     ys = [base + f * fh + 0.85 for f in range(floors)]
     # лоджии: на всеки 2-ри панел отзад, затворени някъде (различни)
     for k in range(int(w / panel)):
@@ -390,7 +407,7 @@ def old_house(rnd):
     # дървени рамки около прозорците на етажа
     g.box(x0 - 0.2, x1 + 0.2, 5.9, 6.2, z1 + 0.9, z1 + 0.95, "BWood")
     g.hip(x0 - 0.2, x1 + 0.2, z0, z1 + 0.9, 6.2, 2.4, "BTiles", over=1.1)
-    g.box(1.8, 2.5, 7.0, 9.2, -1.2, -0.5, "BBrick")
+    g.box(1.8, 2.5, 7.0, 9.2, -1.2, -0.5, "BTiles")
     return g
 
 
@@ -408,14 +425,14 @@ def house_gable(rnd):
     windows_front(g, x0 + 0.5, x1 - 0.5, z0, ys, 1.1, 1.3, 2.6, side=-1)
     windows_side(g, z0 + 0.5, z1 - 0.5, x1, ys, 1.0, 1.2, 3.5)
     windows_side(g, z0 + 0.5, z1 - 0.5, x0, ys, 1.0, 1.2, 3.5, side=-1)
-    g.box(-0.55, 0.55, 0.5, 2.6, z1, z1 + 0.06, "BWood")
+    g.box(-0.55, 0.55, 0.5, 2.6, z1, z1 + 0.06, "BFrame")
     # веранда с покривче на 2 колони
-    g.box(-2.2, 2.2, 0, 0.4, z1, z1 + 2.2, "BConcrete")
+    g.box(-2.2, 2.2, 0, 0.4, z1, z1 + 2.2, "BBase")
     g.poly([(-2.4, 2.9, z1), (2.4, 2.9, z1), (2.4, 2.5, z1 + 2.4), (-2.4, 2.5, z1 + 2.4)], "BTiles")
     for x in (-2.0, 2.0):
-        g.box(x - 0.1, x + 0.1, 0.4, 2.5, z1 + 2.0, z1 + 2.2, "BWood")
+        g.box(x - 0.1, x + 0.1, 0.4, 2.5, z1 + 2.0, z1 + 2.2, "BFrame")
     g.gable(x0, x1, z0, z1, H, 2.8, "BTiles", over=0.5, along_x=True, wall="BFacade")
-    g.box(2.0, 2.7, H + 1.0, H + 3.6, -1.6, -0.9, "BBrick")
+    g.box(2.0, 2.7, H + 1.0, H + 3.6, -1.6, -0.9, "BTiles")
     return g
 
 
@@ -434,9 +451,9 @@ def house_hip(rnd):
     windows_side(g, z0 + 0.5, z1 - 0.5, x0, ys, 1.2, 1.3, 3.0, side=-1)
     g.box(-2.5, 2.5, 3.2, 3.4, z1, z1 + 1.4, "BTrim")
     g.box(-2.5, 2.5, 3.4, 4.3, z1 + 1.3, z1 + 1.4, "BFrame")
-    g.box(-0.6, 0.6, 0.6, 2.8, z1, z1 + 0.06, "BWood")
+    g.box(-0.6, 0.6, 0.6, 2.8, z1, z1 + 0.06, "BFrame")
     g.hip(x0, x1, z0, z1, H, 2.6, "BTiles", over=0.6)
-    g.box(-3.0, -2.3, H + 1.0, H + 3.4, -1.0, -0.3, "BBrick")
+    g.box(-3.0, -2.3, H + 1.0, H + 3.4, -1.0, -0.3, "BTiles")
     return g
 
 
@@ -453,7 +470,7 @@ def villa(rnd):
     g.box(-7.3, 7.3, 3.3, 3.45, -5.3, 5.6, "BTrim")
     windows_side(g, -4.5, 4.5, 7, [0.6], 1.5, 2.2, 3.0)
     windows_side(g, -4.5, 4.5, -7, [0.6, 3.9], 1.5, 2.0, 3.0, side=-1)
-    g.box(-6, 6, 0, 0.3, 5, 8, "BConcrete")                       # тераса
+    g.box(-6, 6, 0, 0.3, 5, 8, "BBase")                       # тераса
     return g
 
 
@@ -510,7 +527,7 @@ def barn(rnd):
     x0, x1, z0, z1 = -w / 2, w / 2, -d / 2, d / 2
     g.box(x0, x1, 0, H, z0, z1, "BFacade", skip=("bottom",))
     g.gable(x0, x1, z0, z1, H, 3.2, "BMetal", over=0.4, along_x=True, wall="BFacade")
-    g.box(-2.5, 2.5, 0, 4.2, z1, z1 + 0.08, "BWood")
+    g.box(-2.5, 2.5, 0, 4.2, z1, z1 + 0.08, "BFrame")
     for x in (x0 + 3, x1 - 3):
         g.box(x - 0.6, x + 0.6, 3.0, 3.8, z1, z1 + 0.05, "BGlass")
     g.cyl(x1 + 4.5, 0, 3.2, 0, 13, "BMetal", seg=18)
@@ -536,7 +553,7 @@ def church(rnd):
     g.dome(0, 16.6, 8.5, 1.7, "BCopper", seg=12, rings=5, onion=True)
     g.box(-0.08, 0.08, 18.6, 20.6, 8.42, 8.58, "BGold")
     g.box(-0.6, 0.6, 19.8, 19.95, 8.42, 8.58, "BGold")
-    g.box(-1.0, 1.0, 0, 2.6, 10.5, 10.56, "BWood")
+    g.box(-1.0, 1.0, 0, 2.6, 10.5, 10.56, "BFrame")
     return g
 
 

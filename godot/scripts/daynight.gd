@@ -47,6 +47,7 @@ func setup(parent: Node3D) -> void:
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 160.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS   # 2 нива сенки – по-леко за таблета
 	sun.directional_shadow_blend_splits = true
 	sun.shadow_blur = 1.5
 	parent.add_child(sun)

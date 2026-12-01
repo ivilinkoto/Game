@@ -59,6 +59,7 @@ func _ready() -> void:
 	preload("res://scripts/ui_theme.gd").install()        # шрифтът на цялата игра
 	_setup_input()
 	add_child(load("res://world/world.scn").instantiate())
+	wind_rotors = get_node_or_null("World/WindRotors")
 	daynight = preload("res://scripts/daynight.gd").new()
 	add_child(daynight)
 	daynight.setup(self)
@@ -293,6 +294,7 @@ var traffic_view: Node3D
 var stations: Node3D
 var showcase: Camera3D
 var truck_audio: Node
+var wind_rotors: Node3D            # роторите на ветрогенераторите (въртят се)
 var local_traffic: RefCounted = null        # симулация при „сам“ (онлайн я прави сървърът)
 var local_traffic_t := 0.0
 var nav_map: Control
@@ -828,6 +830,9 @@ func _update_job_text() -> void:
 func _process(delta: float) -> void:
 	if truck == null:
 		return     # сървър
+	if wind_rotors != null:
+		for r in wind_rotors.get_children():
+			(r as Node3D).rotate_object_local(Vector3.BACK, delta * 0.9)
 	hud.set_speed(truck.speed_kmh())
 	truck.controlled = playing and not hud.is_chat_open()
 	minimap.position = hud.minimap_slot

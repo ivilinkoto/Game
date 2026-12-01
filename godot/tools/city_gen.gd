@@ -37,6 +37,12 @@ var stamps := []                         # [Vector2, радиус] – къде 
 var pads := []                           # [вид, Rect2/точки] – тротоари, паркинги, площади
 var roads := []
 var blockers := []                       # [Vector2, радиус] – бази, бензиностанции (да не строим там)
+var fields := []                         # [център, посока, размер, вид] – ниви
+var pylons := []                         # [[позиция, ъгъл], ...] – по веригата на далекопровода
+var turbines := []                       # [позиция, ъгъл]
+var boards := []                         # [позиция, ъгъл, текст] – билбордове с реклами
+const ADS := ["CARGO STATE", "Хотел „Морска звезда“", "Бургас 120 км", "Вкусна баница!", "Гуми ТРАКИЯ",
+	"Мотел „Шофьор“ – 2 км", "Банка ЗЛАТЕН ЛЕВ", "Кафе по пътя", "Пловдив – град на тепетата", "Ремонт на камиони 24/7"]
 
 
 func _init(builder) -> void:
@@ -64,7 +70,7 @@ func _load_assets() -> void:
 		_load_glb(n, "res://models/props/prop_%s.glb" % n)
 	_load_glb("turbine_rotor", "res://models/props/prop_turbine_rotor.glb")
 	for c in CARS:
-		_load_glb("car_" + c, "res://models/traffic/traffic_%s.glb" % c)
+		_load_glb("car_" + c, "res://models/city/parked_%s.glb" % c)
 
 
 ## Целият модел (всички части с техните положения) – в една мрежа
@@ -96,7 +102,35 @@ func _load_glb(name: String, path: String) -> void:
 			aabb = bb if first else aabb.merge(bb)
 			first = false
 	scene.free()
+	if name.begins_with("car_"):
+		am = _merge_car(am)
 	assets[name] = {"mesh": am, "size": aabb.size, "center": aabb.get_center(), "aabb": aabb}
+
+
+## Паркираните коли: всички части в 3 материала (боя, тъмни, светли) – по-малко рисувания
+func _merge_car(src: ArrayMesh) -> ArrayMesh:
+	var groups := {"paint": SurfaceTool.new(), "dark": SurfaceTool.new(), "light": SurfaceTool.new()}
+	for g in groups:
+		(groups[g] as SurfaceTool).begin(Mesh.PRIMITIVE_TRIANGLES)
+	var used := {}
+	for si in src.get_surface_count():
+		var m := src.surface_get_material(si)
+		var mn := m.resource_name.to_lower() if m != null else ""
+		var g := "dark"
+		if m == w.mats["car_paint"]:
+			g = "paint"
+		elif mn in ["rimalu", "chrome", "carreflector", "carbulb", "drl", "plate", "mirror", "reverse", "lamplens"]:
+			g = "light"
+		(groups[g] as SurfaceTool).append_from(src, si, Transform3D())
+		used[g] = true
+	var out := ArrayMesh.new()
+	var mats := {"paint": w.mats["car_paint"], "dark": w.mats["car_dark"], "light": w.mats["car_light"]}
+	for g in ["paint", "dark", "light"]:
+		if used.has(g):
+			var st: SurfaceTool = groups[g]
+			st.commit(out)
+			out.surface_set_material(out.get_surface_count() - 1, mats[g])
+	return out
 
 
 func _rel_xform(n: Node3D, root: Node3D) -> Transform3D:
@@ -126,7 +160,9 @@ func _world_mat(m: Material) -> Material:
 func plan() -> void:
 	for c in GD.CITIES:
 		_plan_city(c)
+	_plan_villages()
 	_plan_furniture()
+	_plan_countryside()
 	print("план на градовете: ", items.size(), " обекта")
 
 
@@ -444,6 +480,158 @@ func _suburbs(c: Dictionary) -> void:
 					add("hay_bale", fp + out * rng.randf_range(15, 40) + along * rng.randf_range(-30, 30), rng.randf() * TAU, Color.WHITE, 1.0, false)
 
 
+# ---- села: къщи по главната и напречната улица, църква на площада, стопански дворове
+
+func _plan_villages() -> void:
+	for v in GD.VILLAGES:
+		var g := GD.village_geo(v)
+		var c: Vector2 = g[0]
+		var hit: Vector2 = g[1]
+		var d := (c - hit).normalized()
+		var n := Vector2(-d.y, d.x)
+		# църква и площад в центъра
+		building("church", c + n * 22.0 + d * 22.0, -n, Color(0.96, 0.93, 0.86), true)
+		pads.append(["stone", Rect2(c - Vector2(9, 9), Vector2(18, 18))])
+		add("kiosk", c - n * 13.0 + d * 12.0, atan2(n.x, n.y), _pick(PAL_HOUSE))
+		# по главната улица (от 70 м до края) – от двете страни
+		var t := 70.0
+		var main_len := c.distance_to(hit) + 120.0
+		while t < main_len:
+			var p := hit + d * t
+			if p.distance_to(c) > 16.0:
+				for side in [-1.0, 1.0]:
+					_house_lot(p + n * side * 6.5, -n * side, PAL_HOUSE)
+			t += 22.0
+		# по напречната улица
+		var u := -110.0
+		while u < 110.0:
+			if absf(u) > 30.0:
+				var p2 := c + n * u
+				for side in [-1.0, 1.0]:
+					_house_lot(p2 + d * side * 6.0, -d * side, PAL_HOUSE)
+			u += 22.0
+		# стопански дворове с плевни и бали в края на селото
+		for k in 2:
+			var fp := c + n * (150.0 if k == 0 else -150.0) + d * rng.randf_range(-40, 40)
+			if building("barn", fp, -n if k == 0 else n, Color(0.85, 0.78, 0.65), true):
+				for b in 10:
+					add("hay_bale", fp + n * (k * -2 + 1) * rng.randf_range(16, 40) + d * rng.randf_range(-35, 35), rng.randf() * TAU, Color.WHITE, 1.0, false)
+		# тополи по пътя към селото
+		var q := 25.0
+		while q < c.distance_to(hit) - 40.0:
+			for side in [-1.0, 1.0]:
+				add("tree_poplar", hit + d * q + n * side * 8.5, rng.randf() * TAU, _pick(PAL_LEAF), rng.randf_range(0.85, 1.15), false)
+			q += 16.0
+
+
+# ---- извън градовете: ниви, тополи покрай магистралата, далекопровод, ветропарк, билбордове
+
+func _hw_frame(hw: PackedVector2Array, cum: PackedFloat32Array, s: float) -> Array:
+	var i := 0
+	while i < cum.size() - 2 and cum[i + 1] < s:
+		i += 1
+	var seg := maxf(cum[i + 1] - cum[i], 0.001)
+	var p := hw[i].lerp(hw[i + 1], (s - cum[i]) / seg)
+	var d := (hw[i + 1] - hw[i]).normalized()
+	return [p, d, Vector2(-d.y, d.x)]
+
+
+func _in_town(p: Vector2, margin: float) -> bool:
+	for c in GD.CITIES:
+		var xs: Array = c["xs"]
+		var zs: Array = c["zs"]
+		if p.x > float(xs[0]) - margin and p.x < float(xs[xs.size() - 1]) + margin and p.y > float(zs[0]) - margin and p.y < float(zs[zs.size() - 1]) + margin:
+			return true
+	for v in GD.VILLAGES:
+		if p.distance_to(GD.village_geo(v)[0]) < 160.0 + margin:
+			return true
+	return false
+
+
+func _plan_countryside() -> void:
+	var hw: PackedVector2Array = roads[0]["pts"]
+	var cum := PackedFloat32Array([0.0])
+	for i in hw.size() - 1:
+		cum.append(cum[i] + hw[i].distance_to(hw[i + 1]))
+	var total := cum[cum.size() - 1]
+	# ниви: правоъгълници покрай магистралата, от двете страни
+	var s := 60.0
+	while s < total - 60.0:
+		var f := _hw_frame(hw, cum, s)
+		for side in [-1.0, 1.0]:
+			for ring in 3:
+				var size := Vector2(rng.randf_range(90, 200), rng.randf_range(70, 160))
+				var off := 40.0 + size.y * 0.5 + ring * 170.0 + rng.randf_range(0, 60)
+				var c: Vector2 = f[0] + f[2] * side * off
+				var r := size.length() * 0.5
+				var ok := not _in_town(c, 40.0) and free_at(c, r * 0.75, 4.0) and c.x > GD.MAP_MIN.x + 100 and c.x < GD.SEA_X - 150
+				for o in fields:
+					if (o[0] as Vector2).distance_to(c) < r + (o[2] as Vector2).length() * 0.5 - 10.0:
+						ok = false
+				if ok:
+					var kinds := ["soil", "wheat", "green", "wheat", "soil", "sunflower"]
+					fields.append([c, f[1], size, kinds[rng.randi() % kinds.size()]])
+					# редица тополи по края на някои ниви
+					if rng.randf() < 0.35:
+						var e: Vector2 = c - f[2] * side * size.y * 0.5
+						var k := -size.x * 0.5
+						while k < size.x * 0.5:
+							add("tree_poplar", e + f[1] * k, rng.randf() * TAU, _pick(PAL_LEAF), rng.randf_range(0.9, 1.2), false)
+							k += 14.0
+		s += rng.randf_range(110, 170)
+	# тополи покрай магистралата на отсечки
+	s = 0.0
+	while s < total:
+		var on := rng.randf() < 0.4
+		var end := s + rng.randf_range(150, 400)
+		while s < end and s < total:
+			var f := _hw_frame(hw, cum, s)
+			if on:
+				for side in [-1.0, 1.0]:
+					var p: Vector2 = f[0] + f[2] * side * 22.0
+					if not _in_town(p, 30.0) and free_at(p, 2.0, 8.0):
+						add("tree_poplar", p, rng.randf() * TAU, _pick(PAL_LEAF), rng.randf_range(0.9, 1.25), false)
+			s += 17.0
+	# далекопровод: успоредно на магистралата, на север
+	s = 30.0
+	var chain := []
+	while s < total:
+		var f := _hw_frame(hw, cum, s)
+		var p: Vector2 = f[0] - f[2] * 150.0
+		if not _in_town(p, 50.0) and free_at(p, 8.0, 10.0) and p.x > GD.MAP_MIN.x + 60:
+			chain.append([p, atan2(f[1].x, f[1].y)])
+		else:
+			if chain.size() > 1:
+				pylons.append(chain)
+			chain = []
+		s += 260.0
+	if chain.size() > 1:
+		pylons.append(chain)
+	for ch in pylons:
+		for pl in ch:
+			add("pylon", pl[0], pl[1], Color.WHITE, 1.0, true)
+	# ветропарк на хълмовете северно от Бургас
+	for k in 9:
+		var p := Vector2(1950 + (k % 3) * 230 + rng.randf_range(-40, 40), -620 - int(k / 3) * 210 + rng.randf_range(-40, 40))
+		if free_at(p, 10.0, 20.0):
+			turbines.append([p, deg_to_rad(200.0)])
+			add("turbine_tower", p, deg_to_rad(200.0), Color.WHITE, 1.0, true)
+	# билбордове край магистралата, обърнати към идващите коли
+	s = 300.0
+	var ai := 0
+	while s < total - 200.0:
+		var f := _hw_frame(hw, cum, s)
+		var side := 1.0 if ai % 2 == 0 else -1.0
+		var p: Vector2 = f[0] + f[2] * side * 26.0
+		if not _in_town(p, 10.0) and free_at(p, 7.0, 8.0):
+			var face: Vector2 = -f[1] * side + -f[2] * side * 0.4
+			var rot := atan2(face.x, face.y)
+			add("billboard", p, rot, _pick(PAL_OLD), 1.0, true)
+			boards.append([p, rot, ADS[ai % ADS.size()]])
+			ai += 1
+		s += rng.randf_range(450, 700)
+
+
 # ---- улично обзавеждане: лампи, дървета, светофари, спирки
 
 func _plan_furniture() -> void:
@@ -501,10 +689,15 @@ func _pick(a: Array):
 
 func build() -> void:
 	_build_pads()
+	_build_fields()
+	_build_wires()
+	_build_turbines()
+	_build_boards()
 	var groups := {}
 	for it in items:
 		var p: Vector2 = it[1]
-		var key := "%s|%d|%d" % [it[0], int(floor(p.x / CHUNK)), int(floor(p.y / CHUNK))]
+		var ch := _chunk(it[0])
+		var key := "%s|%d|%d" % [it[0], int(floor(p.x / ch)), int(floor(p.y / ch))]
 		if not groups.has(key):
 			groups[key] = []
 		groups[key].append(it)
@@ -513,7 +706,8 @@ func build() -> void:
 		var list: Array = groups[key]
 		var name: String = list[0][0]
 		var a: Dictionary = assets[name]
-		var origin := Vector3((floor(list[0][1].x / CHUNK) + 0.5) * CHUNK, 0, (floor(list[0][1].y / CHUNK) + 0.5) * CHUNK)
+		var ch := _chunk(name)
+		var origin := Vector3((floor(list[0][1].x / ch) + 0.5) * ch, 0, (floor(list[0][1].y / ch) + 0.5) * ch)
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
@@ -535,21 +729,31 @@ func build() -> void:
 		mmi.position = origin
 		mmi.multimesh = mm
 		mmi.visibility_range_end = _view_range(name)
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if a["size"].y > 3.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var shadow: bool = a["size"].y > 3.0 and not (name in ["lamp", "pylon", "traffic_light", "billboard", "tree_poplar", "kiosk", "bus_stop"])
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		w.wroot.add_child(mmi)
 	print("градове: ", items.size(), " обекта в ", groups.size(), " групи, ", n_coll, " удара")
 
 
+## Сградите – на големи парчета (видими отдалеч), дребните неща – на по-малки (изчезват отблизо)
+func _chunk(name: String) -> float:
+	if BUILDINGS.has(name) or name in ["turbine_tower", "pylon"]:
+		return 1000.0
+	return CHUNK
+
+
 func _view_range(name: String) -> float:
 	if name in ["tower", "panel9", "panel12", "hotel", "pylon", "turbine_tower", "factory"]:
-		return 2600.0
+		return 2200.0
 	if name in ["panel6", "office", "shoprow", "supermarket", "church", "warehouse", "barn"]:
-		return 1500.0
+		return 1200.0
+	if name in ["oldhouse", "house_gable", "house_hip", "villa", "tree_poplar"]:
+		return 800.0
 	if name.begins_with("car_") or name in ["fence", "bush", "hay_bale", "kiosk", "bus_stop", "traffic_light"]:
-		return 350.0
+		return 220.0
 	if name == "lamp":
-		return 500.0
-	return 900.0
+		return 380.0
+	return 600.0
 
 
 func _collider(a: Dictionary, xf: Transform3D) -> void:
@@ -593,3 +797,131 @@ func _build_pads() -> void:
 	w._mesh_node("Yards", sts["concrete"], "concrete")
 	w._mesh_node("Cobbles", sts["stone"], "cobble")
 	w._mesh_node("ParkingLines", lines, "marking")
+
+
+
+# ---- полета, проводници, ротори, реклами
+
+func _build_fields() -> void:
+	# само на полегат терен (по стръмен склон нивата изглежда странно)
+	var flat := []
+	for f in fields:
+		var c: Vector2 = f[0]
+		var ax: Vector2 = f[1]
+		var ay := Vector2(-ax.y, ax.x)
+		var size: Vector2 = f[2]
+		var lo := INF
+		var hi := -INF
+		for i in 5:
+			for j in 5:
+				var q: Vector2 = c + ax * (i / 4.0 - 0.5) * size.x + ay * (j / 4.0 - 0.5) * size.y
+				var h: float = w.height_at(q.x, q.y)
+				lo = minf(lo, h)
+				hi = maxf(hi, h)
+		if hi - lo < 9.0:
+			flat.append(f)
+	print("ниви: ", flat.size(), " от ", fields.size())
+	fields = flat
+	var sts := {}
+	for k in ["soil", "wheat", "green", "sunflower"]:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		sts[k] = st
+	for f in fields:
+		var c: Vector2 = f[0]
+		var ax: Vector2 = f[1]
+		var ay := Vector2(-ax.y, ax.x)
+		var size: Vector2 = f[2]
+		var nx := maxi(2, int(size.x / 10.0))
+		var ny := maxi(2, int(size.y / 10.0))
+		var P := func(i: int, j: int) -> Vector3:
+			var q: Vector2 = c + ax * (float(i) / nx - 0.5) * size.x + ay * (float(j) / ny - 0.5) * size.y
+			return Vector3(q.x, w.height_at(q.x, q.y) + 0.15, q.y)
+		var st: SurfaceTool = sts[f[3]]
+		for i in nx:
+			for j in ny:
+				var a: Vector3 = P.call(i, j)
+				var b: Vector3 = P.call(i + 1, j)
+				var cc: Vector3 = P.call(i + 1, j + 1)
+				var d: Vector3 = P.call(i, j + 1)
+				var nrm := (b - a).cross(d - a).normalized()
+				if nrm.y < 0:
+					nrm = -nrm
+				for v in [a, b, cc, a, cc, d]:
+					st.set_normal(nrm)
+					st.add_vertex(v)
+	for k in sts:
+		var st: SurfaceTool = sts[k]
+		st.index()
+		w._mesh_node("Fields_" + k, st, "field_" + k)
+
+
+func _build_wires() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var attach := [Vector3(-6.2, 18.3, 0), Vector3(6.2, 18.3, 0), Vector3(-4.2, 22.8, 0), Vector3(4.2, 22.8, 0)]
+	for ch in pylons:
+		for i in ch.size() - 1:
+			var A: Array = ch[i]
+			var B: Array = ch[i + 1]
+			var xa := Transform3D(Basis(Vector3.UP, A[1]), Vector3(A[0].x, w.height_at(A[0].x, A[0].y), A[0].y))
+			var xb := Transform3D(Basis(Vector3.UP, B[1]), Vector3(B[0].x, w.height_at(B[0].x, B[0].y), B[0].y))
+			for at in attach:
+				var p0: Vector3 = xa * at
+				var p1: Vector3 = xb * at
+				var prev := p0
+				for k in range(1, 13):
+					var t := k / 12.0
+					var q := p0.lerp(p1, t) - Vector3(0, 4.0 * 4.0 * t * (1.0 - t), 0)      # провисване
+					_wire_seg(st, prev, q, 0.035)
+					prev = q
+	w._mesh_node("PowerLines", st, "pdark")
+
+
+func _wire_seg(st: SurfaceTool, a: Vector3, b: Vector3, r: float) -> void:
+	var d := (b - a).normalized()
+	var u := d.cross(Vector3.UP).normalized() * r
+	var v := Vector3(0, r, 0)
+	for off in [u, v]:
+		for q in [a - off, a + off, b + off, a - off, b + off, b - off]:
+			st.set_normal(Vector3.UP)
+			st.add_vertex(q)
+
+
+func _build_turbines() -> void:
+	var holder := Node3D.new()
+	holder.name = "WindRotors"
+	w.wroot.add_child(holder)
+	for tb in turbines:
+		var p: Vector2 = tb[0]
+		var b := Basis(Vector3.UP, tb[1])
+		var mi := MeshInstance3D.new()
+		mi.mesh = assets["turbine_rotor"]["mesh"]
+		mi.transform = Transform3D(b, Vector3(p.x, w.height_at(p.x, p.y) + 79.5, p.y) + b * Vector3(0, 0, 2.7))
+		mi.visibility_range_end = 2600.0
+		holder.add_child(mi)
+
+
+func _build_boards() -> void:
+	for bd in boards:
+		var p: Vector2 = bd[0]
+		var b := Basis(Vector3.UP, bd[1])
+		var pos := Vector3(p.x, w.height_at(p.x, p.y) + 7.5, p.y) + b * Vector3(0, 0, 0.12)
+		var l: Label3D = w._label(bd[2], pos, 120, Color(0.08, 0.08, 0.1), false, bd[1])
+		l.outline_size = 0
+		l.pixel_size = 0.016
+		l.width = 700.0
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.visibility_range_end = 400.0
+
+
+## Дали точката е в нива (там не растат горски дървета)
+func in_field(p: Vector2) -> bool:
+	for f in fields:
+		var c: Vector2 = f[0]
+		var ax: Vector2 = f[1]
+		var size: Vector2 = f[2]
+		var q := p - c
+		if absf(q.dot(ax)) < size.x * 0.5 + 3.0 and absf(q.dot(Vector2(-ax.y, ax.x))) < size.y * 0.5 + 3.0:
+			return true
+	return false

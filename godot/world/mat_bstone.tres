@@ -1,18 +1,18 @@
 [gd_resource type="StandardMaterial3D" load_steps=5 format=3]
 
-[ext_resource type="Texture2D" path="res://assets/pbr/stone/albedo.jpg" id="1_u0a2i"]
-[ext_resource type="Texture2D" path="res://assets/pbr/stone/ao.jpg" id="2_ibtlo"]
-[ext_resource type="Texture2D" path="res://assets/pbr/stone/normal.jpg" id="3_jy8y5"]
-[ext_resource type="Texture2D" path="res://assets/pbr/stone/rough.jpg" id="4_oujfg"]
+[ext_resource type="Texture2D" path="res://assets/pbr/stone/albedo.jpg" id="1_flypc"]
+[ext_resource type="Texture2D" path="res://assets/pbr/stone/ao.jpg" id="2_xpokb"]
+[ext_resource type="Texture2D" path="res://assets/pbr/stone/normal.jpg" id="3_1y27x"]
+[ext_resource type="Texture2D" path="res://assets/pbr/stone/rough.jpg" id="4_6vlsu"]
 
 [resource]
-albedo_texture = ExtResource("1_u0a2i")
-roughness_texture = ExtResource("4_oujfg")
+albedo_texture = ExtResource("1_flypc")
+roughness_texture = ExtResource("4_6vlsu")
 normal_enabled = true
-normal_texture = ExtResource("3_jy8y5")
+normal_texture = ExtResource("3_1y27x")
 ao_enabled = true
 ao_light_affect = 0.4
-ao_texture = ExtResource("2_ibtlo")
+ao_texture = ExtResource("2_xpokb")
 uv1_scale = Vector3(0.4, 0.4, 0.4)
 uv1_triplanar = true
 uv1_triplanar_sharpness = 4.0

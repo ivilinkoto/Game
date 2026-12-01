@@ -1,0 +1,21 @@
+[gd_resource type="StandardMaterial3D" load_steps=5 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/pbr/grass/albedo.jpg" id="1_cmh07"]
+[ext_resource type="Texture2D" path="res://assets/pbr/grass/ao.jpg" id="2_2t0ur"]
+[ext_resource type="Texture2D" path="res://assets/pbr/grass/normal.jpg" id="3_isu3n"]
+[ext_resource type="Texture2D" path="res://assets/pbr/grass/rough.jpg" id="4_arvci"]
+
+[resource]
+albedo_color = Color(0.75, 1.05, 0.55, 1)
+albedo_texture = ExtResource("1_cmh07")
+roughness_texture = ExtResource("4_arvci")
+normal_enabled = true
+normal_texture = ExtResource("3_isu3n")
+ao_enabled = true
+ao_light_affect = 0.4
+ao_texture = ExtResource("2_2t0ur")
+uv1_scale = Vector3(0.25, 0.25, 0.25)
+uv1_triplanar = true
+uv1_triplanar_sharpness = 4.0
+uv1_world_triplanar = true
+texture_filter = 5
