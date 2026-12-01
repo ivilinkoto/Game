@@ -158,7 +158,7 @@ func _row(pl: Dictionary) -> Control:
 	var sub := UI.label(15, UI.MUTED, 500)
 	sub.text = ("%.1f км" % (d / 1000.0) if d >= 1000.0 else "%d м" % int(d)) + (("  ·  " + pl["city"]) if pl["city"] != "" else "")
 	tx.add_child(sub)
-	var go := UI.button("РУТА", pl["name"] != current_name, Vector2(130, 50), 18)
+	var go := UI.button("ИЗБЕРИ", pl["name"] != current_name, Vector2(150, 50), 18)
 	go.pressed.connect(func():
 		chosen.emit(p, pl["name"])
 		close())
