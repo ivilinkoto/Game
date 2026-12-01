@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dqri6bq3ibh8i"
-path="res://.godot/imported/person_woman_young_bob01_diffuse.png-876686f3eb13ce8e0d347773ecb2c166.ctex"
+path.s3tc="res://.godot/imported/person_woman_young_bob01_diffuse.png-876686f3eb13ce8e0d347773ecb2c166.s3tc.ctex"
+path.etc2="res://.godot/imported/person_woman_young_bob01_diffuse.png-876686f3eb13ce8e0d347773ecb2c166.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "c0ee9855522fa97d5f9182c4bc9982cb"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/people/person_woman_young_bob01_diffuse.png"
-dest_files=["res://.godot/imported/person_woman_young_bob01_diffuse.png-876686f3eb13ce8e0d347773ecb2c166.ctex"]
+dest_files=["res://.godot/imported/person_woman_young_bob01_diffuse.png-876686f3eb13ce8e0d347773ecb2c166.s3tc.ctex", "res://.godot/imported/person_woman_young_bob01_diffuse.png-876686f3eb13ce8e0d347773ecb2c166.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

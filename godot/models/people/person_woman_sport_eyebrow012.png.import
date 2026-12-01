@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b2wqjmhdg62g2"
-path="res://.godot/imported/person_woman_sport_eyebrow012.png-b54c90dd1ef3b57dc4eefaf3b0114c4e.ctex"
+path.s3tc="res://.godot/imported/person_woman_sport_eyebrow012.png-b54c90dd1ef3b57dc4eefaf3b0114c4e.s3tc.ctex"
+path.etc2="res://.godot/imported/person_woman_sport_eyebrow012.png-b54c90dd1ef3b57dc4eefaf3b0114c4e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a2f7e29684f324b07ab053bdc3d5aaf8"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/people/person_woman_sport_eyebrow012.png"
-dest_files=["res://.godot/imported/person_woman_sport_eyebrow012.png-b54c90dd1ef3b57dc4eefaf3b0114c4e.ctex"]
+dest_files=["res://.godot/imported/person_woman_sport_eyebrow012.png-b54c90dd1ef3b57dc4eefaf3b0114c4e.s3tc.ctex", "res://.godot/imported/person_woman_sport_eyebrow012.png-b54c90dd1ef3b57dc4eefaf3b0114c4e.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

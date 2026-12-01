@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://by0rb2v2awusx"
-path="res://.godot/imported/person_woman_suit_eyebrow011.png-6f969e70d6e4f35451f22477c72db89d.ctex"
+path.s3tc="res://.godot/imported/person_woman_suit_eyebrow011.png-6f969e70d6e4f35451f22477c72db89d.s3tc.ctex"
+path.etc2="res://.godot/imported/person_woman_suit_eyebrow011.png-6f969e70d6e4f35451f22477c72db89d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e95fb4f407ca7173f918c438b04a6198"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/people/person_woman_suit_eyebrow011.png"
-dest_files=["res://.godot/imported/person_woman_suit_eyebrow011.png-6f969e70d6e4f35451f22477c72db89d.ctex"]
+dest_files=["res://.godot/imported/person_woman_suit_eyebrow011.png-6f969e70d6e4f35451f22477c72db89d.s3tc.ctex", "res://.godot/imported/person_woman_suit_eyebrow011.png-6f969e70d6e4f35451f22477c72db89d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

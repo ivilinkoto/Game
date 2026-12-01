@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d1b7sxx2gyvd0"
-path="res://.godot/imported/person_man_worker_short01_diffuse.png-1d96e226e7cef9c3c11ce88a88f46075.ctex"
+path.s3tc="res://.godot/imported/person_man_worker_short01_diffuse.png-1d96e226e7cef9c3c11ce88a88f46075.s3tc.ctex"
+path.etc2="res://.godot/imported/person_man_worker_short01_diffuse.png-1d96e226e7cef9c3c11ce88a88f46075.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "f7f1c8079a2078eb288ed0d47d3cbd00"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/people/person_man_worker_short01_diffuse.png"
-dest_files=["res://.godot/imported/person_man_worker_short01_diffuse.png-1d96e226e7cef9c3c11ce88a88f46075.ctex"]
+dest_files=["res://.godot/imported/person_man_worker_short01_diffuse.png-1d96e226e7cef9c3c11ce88a88f46075.s3tc.ctex", "res://.godot/imported/person_man_worker_short01_diffuse.png-1d96e226e7cef9c3c11ce88a88f46075.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

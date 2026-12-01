@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bd1mqc4gdhbkj"
-path="res://.godot/imported/person_man_casual_young_lightskinned_male_diffuse.png-c76c2177c224b1e3e5f72e5aaea5146b.ctex"
+path.s3tc="res://.godot/imported/person_man_casual_young_lightskinned_male_diffuse.png-c76c2177c224b1e3e5f72e5aaea5146b.s3tc.ctex"
+path.etc2="res://.godot/imported/person_man_casual_young_lightskinned_male_diffuse.png-c76c2177c224b1e3e5f72e5aaea5146b.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e04f7d3e5988f6ccf474d600c197ae78"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/people/person_man_casual_young_lightskinned_male_diffuse.png"
-dest_files=["res://.godot/imported/person_man_casual_young_lightskinned_male_diffuse.png-c76c2177c224b1e3e5f72e5aaea5146b.ctex"]
+dest_files=["res://.godot/imported/person_man_casual_young_lightskinned_male_diffuse.png-c76c2177c224b1e3e5f72e5aaea5146b.s3tc.ctex", "res://.godot/imported/person_man_casual_young_lightskinned_male_diffuse.png-c76c2177c224b1e3e5f72e5aaea5146b.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

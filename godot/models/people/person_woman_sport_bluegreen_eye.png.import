@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b6jeclcecbf7f"
-path="res://.godot/imported/person_woman_sport_bluegreen_eye.png-28967e8fee01e0a5f8e7643d86b9b3e3.ctex"
+path.s3tc="res://.godot/imported/person_woman_sport_bluegreen_eye.png-28967e8fee01e0a5f8e7643d86b9b3e3.s3tc.ctex"
+path.etc2="res://.godot/imported/person_woman_sport_bluegreen_eye.png-28967e8fee01e0a5f8e7643d86b9b3e3.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "c3f2a05f96bd46c8fb217afaf9c8a8ec"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/people/person_woman_sport_bluegreen_eye.png"
-dest_files=["res://.godot/imported/person_woman_sport_bluegreen_eye.png-28967e8fee01e0a5f8e7643d86b9b3e3.ctex"]
+dest_files=["res://.godot/imported/person_woman_sport_bluegreen_eye.png-28967e8fee01e0a5f8e7643d86b9b3e3.s3tc.ctex", "res://.godot/imported/person_woman_sport_bluegreen_eye.png-28967e8fee01e0a5f8e7643d86b9b3e3.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

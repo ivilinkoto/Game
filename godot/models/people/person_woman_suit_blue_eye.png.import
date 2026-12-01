@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://y6q7e5755xkm"
-path="res://.godot/imported/person_woman_suit_blue_eye.png-c59fc4b537ae913b1ea14fceda7ab41c.ctex"
+path.s3tc="res://.godot/imported/person_woman_suit_blue_eye.png-c59fc4b537ae913b1ea14fceda7ab41c.s3tc.ctex"
+path.etc2="res://.godot/imported/person_woman_suit_blue_eye.png-c59fc4b537ae913b1ea14fceda7ab41c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "40cab6431dbfbb730e5e63469997d9c1"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/people/person_woman_suit_blue_eye.png"
-dest_files=["res://.godot/imported/person_woman_suit_blue_eye.png-c59fc4b537ae913b1ea14fceda7ab41c.ctex"]
+dest_files=["res://.godot/imported/person_woman_suit_blue_eye.png-c59fc4b537ae913b1ea14fceda7ab41c.s3tc.ctex", "res://.godot/imported/person_woman_suit_blue_eye.png-c59fc4b537ae913b1ea14fceda7ab41c.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

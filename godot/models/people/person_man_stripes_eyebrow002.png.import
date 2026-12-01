@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cn5u8d4siq8et"
-path="res://.godot/imported/person_man_stripes_eyebrow002.png-34ca36d01cc41226801328dba714c0a0.ctex"
+path.s3tc="res://.godot/imported/person_man_stripes_eyebrow002.png-34ca36d01cc41226801328dba714c0a0.s3tc.ctex"
+path.etc2="res://.godot/imported/person_man_stripes_eyebrow002.png-34ca36d01cc41226801328dba714c0a0.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "5ca2c35cc7249893076e161b2d6fd9ad"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/people/person_man_stripes_eyebrow002.png"
-dest_files=["res://.godot/imported/person_man_stripes_eyebrow002.png-34ca36d01cc41226801328dba714c0a0.ctex"]
+dest_files=["res://.godot/imported/person_man_stripes_eyebrow002.png-34ca36d01cc41226801328dba714c0a0.s3tc.ctex", "res://.godot/imported/person_man_stripes_eyebrow002.png-34ca36d01cc41226801328dba714c0a0.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1

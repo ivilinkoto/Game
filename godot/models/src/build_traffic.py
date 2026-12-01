@@ -639,7 +639,7 @@ def export(path, names):
         if PARKED:
             m.ratio = 0.06 if n.startswith("Wheel_") else 0.08
         else:
-            m.ratio = 0.3 if n.startswith("Wheel_") else 1.0
+            m.ratio = 0.3 if n.startswith("Wheel_") else 0.8
         m.use_collapse_triangulate = True
         bpy.context.view_layer.objects.active = ob
         bpy.ops.object.modifier_apply(modifier="lite")

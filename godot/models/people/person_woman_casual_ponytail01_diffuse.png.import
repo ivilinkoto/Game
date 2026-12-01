@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bwwcblu26d8yj"
-path="res://.godot/imported/person_woman_casual_ponytail01_diffuse.png-7201bb944b7074a759f8d0f76547ddea.ctex"
+path.s3tc="res://.godot/imported/person_woman_casual_ponytail01_diffuse.png-7201bb944b7074a759f8d0f76547ddea.s3tc.ctex"
+path.etc2="res://.godot/imported/person_woman_casual_ponytail01_diffuse.png-7201bb944b7074a759f8d0f76547ddea.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "5a5eae2d2f2e2c4a816d9abd1b43c4c9"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://models/people/person_woman_casual_ponytail01_diffuse.png"
-dest_files=["res://.godot/imported/person_woman_casual_ponytail01_diffuse.png-7201bb944b7074a759f8d0f76547ddea.ctex"]
+dest_files=["res://.godot/imported/person_woman_casual_ponytail01_diffuse.png-7201bb944b7074a759f8d0f76547ddea.s3tc.ctex", "res://.godot/imported/person_woman_casual_ponytail01_diffuse.png-7201bb944b7074a759f8d0f76547ddea.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/hdr_compression=1
