@@ -89,6 +89,67 @@ const SERVICE_DOOR_X := -8.0      # отворената врата (локал�
 const SERVICE_DOOR_W := 7.0
 const SERVICE_HALL := Vector2(34, 26)
 
+# Общежития: по едно във всеки град (цял квартал – сграда + паркинг към улицата).
+# „pos“ е центърът на сградата, „dir“ сочи към улицата (там са входът и паркингът).
+const DORMS := [
+	{"name": "Общежитие София", "city": "София", "pos": Vector3(-2120, 0, -177), "dir": Vector3(0, 0, -1)},
+	{"name": "Общежитие Пловдив", "city": "Пловдив", "pos": Vector3(-120, 0, -47), "dir": Vector3(0, 0, -1)},
+	{"name": "Общежитие Бургас", "city": "Бургас", "pos": Vector3(2240, 0, 393), "dir": Vector3(0, 0, -1)},
+]
+const DORM_FLOORS := 4
+const DORM_PER_FLOOR := 6
+const DORM_ROOMS := 24
+const DORM_RENT := 40                 # $ на ден
+const DORM_FREE_DAYS := 7             # първата седмица е безплатна
+const DORM_DOOR_X := [-9.0, -1.0, 7.0]
+const INTERIORS := Vector3(0, -800, 0)    # вътрешностите са под картата
+
+
+## Номер на стаята, както пише на вратата (101 … 406)
+static func room_number(idx: int) -> int:
+	return (idx / DORM_PER_FLOOR + 1) * 100 + idx % DORM_PER_FLOOR + 1
+
+
+static func dorm_basis(d: int) -> Basis:
+	var dir: Vector3 = DORMS[d]["dir"]
+	return Basis(Vector3.UP, atan2(dir.x, dir.z))
+
+
+## Точка около сградата (локално: x – надясно, z – към улицата) в света
+static func dorm_world(d: int, local: Vector3) -> Vector3:
+	return (DORMS[d]["pos"] as Vector3) + dorm_basis(d) * local
+
+
+## Вътрешността на общежитието: фоайето е в началото, етажите – на 20 м един от друг
+static func dorm_space(d: int) -> Vector3:
+	return INTERIORS + Vector3(d * 600.0, 0, 0)
+
+
+static func floor_origin(d: int, f: int) -> Vector3:
+	return dorm_space(d) + Vector3(0, 0, 20.0 * f)
+
+
+static func room_origin(d: int, idx: int) -> Vector3:
+	return dorm_space(d) + Vector3(60.0 + (idx % DORM_PER_FLOOR) * 8.0, 0, 20.0 * (idx / DORM_PER_FLOOR + 1))
+
+
+## Вратата на стаята в коридора на етажа: [x, страна (+1 / -1 по Z)]
+static func room_door(idx: int) -> Array:
+	var k := idx % DORM_PER_FLOOR
+	return [DORM_DOOR_X[k % 3], 1.0 if k < 3 else -1.0]
+
+
+## Мястото за камиона на паркинга (според стаята)
+static func dorm_parking(d: int, idx: int) -> Transform3D:
+	var slot := idx % 6
+	return Transform3D(dorm_basis(d), dorm_world(d, Vector3(-12.0 + slot * 4.8, 1.5, 22.0)))
+
+
+## Дали точката е във вътрешност (под картата)
+static func indoors(p: Vector3) -> bool:
+	return p.y < INTERIORS.y + 200.0
+
+
 const CARGO := [
 	{"name": "Дървен материал", "rate": 1.0, "color": Color(0.62, 0.45, 0.25)},
 	{"name": "Храни", "rate": 1.15, "color": Color(0.9, 0.9, 0.85)},

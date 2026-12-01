@@ -28,7 +28,16 @@ var solo_look := {}                  # външният вид на персон
 var look := {}                       # текущият външен вид (онлайн – от сървъра)
 var char_creator: Node3D
 var walker: CharacterBody3D = null   # играчът пеша (null = в камиона)
+var dorm: Node3D                     # общежитията (сгради, вътрешности, маркери)
+var my_dorm := 1                     # моята стая (онлайн – от сървъра)
+var my_room := 0
+var rent_until := 0.0
+var room_locked := true
+var solo_rent_until := 0.0
+var rent_check := 0.0
+var was_indoors := false
 var last_door := ""
+var wardrobe_mode := false
 const DOOR_LOCAL := Vector3(2.0, 0.0, 2.1)   # пред вратата на шофьора (отляво)
 var report_timer := 0.0
 var low_fuel_warned := false
@@ -128,6 +137,9 @@ func _ready() -> void:
 			world_map.open())
 
 	_load()
+	dorm = preload("res://scripts/dorm.gd").new()
+	dorm.name = "Dorm"
+	add_child(dorm)
 	_set_mode(false)
 
 	net.game = self
@@ -147,6 +159,9 @@ func _ready() -> void:
 	hud.service_pressed.connect(_buy_service)
 	net.service_answer.connect(_on_service_answer)
 	stations = preload("res://scripts/stations.gd").new(); stations.name = "Stations"; add_child(stations)
+	dorm.elevator_chosen.connect(_on_elevator)
+	dorm.lock_pressed.connect(_on_lock_pressed)
+	net.dorm_received.connect(func(d, list): dorm.set_rooms(d, list))
 	pedestrians = preload("res://scripts/pedestrians.gd").new()
 	pedestrians.name = "Pedestrians"
 	pedestrians.truck = truck
@@ -233,7 +248,8 @@ func _apply_menu_state(on: bool) -> void:
 	if not on:
 		showcase.stop()
 		cam.current = true
-		truck_audio.start_engine()
+		if walker == null:
+			truck_audio.start_engine()
 	else:
 		truck_audio.stop_engine()
 
@@ -265,7 +281,7 @@ func _on_logged_in(profile: Dictionary) -> void:
 	_show_menu(false)
 	_set_mode(true)
 	_apply_profile(profile)
-	_spawn_at_depot(randi() % DEPOTS.size())
+	_spawn_home()
 	hud.toast("Здравей, %s!" % profile["name"], Color(0.6, 1.0, 0.6))
 	if typeof(profile.get("look")) != TYPE_DICTIONARY or (profile["look"] as Dictionary).is_empty():
 		_open_creator({})
@@ -283,6 +299,17 @@ func _apply_profile(profile: Dictionary) -> void:
 	hud.set_profile(profile["name"], profile.get("rank", ""), int(profile.get("admin", 0)))
 	if typeof(profile.get("look")) == TYPE_DICTIONARY and not (profile["look"] as Dictionary).is_empty():
 		look = profile["look"]
+	var r: Array = profile.get("room", [-1, -1])
+	if r.size() == 2 and int(r[0]) >= 0:
+		my_dorm = int(r[0])
+		my_room = int(r[1])
+		dorm.my_dorm = my_dorm
+		dorm.my_room = my_room
+		dorm.refresh_plates()
+	rent_until = float(profile.get("rent_until", 0.0))
+	room_locked = bool(profile.get("locked", true))
+	if dorm.panel_ui.visible:
+		_show_desk()
 
 
 func _on_menu_solo(n: String) -> void:
@@ -291,6 +318,7 @@ func _on_menu_solo(n: String) -> void:
 	net.leave()
 	_set_mode(false)
 	_show_menu(false)
+	_spawn_home()
 	if solo_look.is_empty():
 		_open_creator({})
 
@@ -317,6 +345,16 @@ func _set_mode(online: bool) -> void:
 		daynight.time_offset = 0.0
 		hud.set_profile(nick if nick != "" else "Шофьор", "", 0)
 		look = solo_look
+		my_dorm = 1
+		my_room = 0
+		dorm.my_dorm = my_dorm
+		dorm.my_room = my_room
+		for d in GameData.DORMS.size():
+			dorm.set_rooms(d, {})
+		dorm.set_rooms(my_dorm, {my_room: {"owner": nick if nick != "" else "Шофьор", "locked": room_locked}})
+		if solo_rent_until <= 0.0:
+			solo_rent_until = Time.get_unix_time_from_system() + GameData.DORM_FREE_DAYS * 86400.0
+		rent_until = solo_rent_until
 		for d in DEPOTS.size():
 			_make_offer(d)
 	hud.set_money(money, deliveries)
@@ -388,6 +426,7 @@ func _update_traffic(delta: float) -> void:
 	traffic_view.blockers = bl
 	traffic_view.set_night(daynight.night)
 	stations.set_night(daynight.night)
+	dorm.set_night(daynight.night)
 	if online_mode:
 		local_traffic = null
 		return
@@ -537,8 +576,12 @@ func _on_creator_done(l: Dictionary) -> void:
 	touch.visible = DisplayServer.is_touchscreen_available()
 	daynight.sun.visible = true
 	cam.current = true
-	truck_audio.start_engine()
-	hud.toast("Персонажът е готов!", Color(0.6, 1.0, 0.6))
+	if walker == null:
+		truck_audio.start_engine()
+	else:
+		walker.set_look(look)
+	hud.toast("Персонажът е готов!" if not wardrobe_mode else "Облеклото е сменено.", Color(0.6, 1.0, 0.6))
+	wardrobe_mode = false
 
 
 func _close_showroom() -> void:
@@ -984,10 +1027,11 @@ func _process(delta: float) -> void:
 	var can_play: bool = playing and not hud.is_chat_open() and not settings_menu.is_open() and not showroom.active and not char_creator.active
 	truck.controlled = can_play and walker == null
 	if walker != null:
-		walker.controlled = can_play
+		walker.controlled = can_play and not dorm.any_ui_open()
 		walker.stick = touch.stick
 		walker.run_held = Input.is_action_pressed("run")
 	_update_door()
+	_update_indoors(delta)
 	if playing and Input.is_action_just_pressed("settings") and not settings_menu.is_open():
 		settings_menu.open_menu()
 	minimap.position = hud.minimap_slot
@@ -1061,6 +1105,8 @@ func _save() -> void:
 	cfg.set_value("player", "fuel", solo_fuel)
 	cfg.set_value("player", "damage", solo_damage)
 	cfg.set_value("player", "look", solo_look)
+	cfg.set_value("player", "rent_until", solo_rent_until)
+	cfg.set_value("player", "room_locked", room_locked)
 	cfg.set_value("settings", "name", nick)
 	cfg.set_value("settings", "server", server_address)
 	cfg.save(SAVE_PATH)
@@ -1074,6 +1120,8 @@ func _load() -> void:
 		solo_fuel = cfg.get_value("player", "fuel", solo_fuel)
 		solo_damage = cfg.get_value("player", "damage", solo_damage)
 		solo_look = cfg.get_value("player", "look", {})
+		solo_rent_until = cfg.get_value("player", "rent_until", 0.0)
+		room_locked = cfg.get_value("player", "room_locked", true)
 		nick = cfg.get_value("settings", "name", "")
 		server_address = cfg.get_value("settings", "server", "")
 
@@ -1098,7 +1146,12 @@ func _door_point() -> Vector3:
 ## Бутонът СЛЕЗ (спрял камион) / КАЧИ СЕ (до вратата на шофьора)
 func _update_door() -> void:
 	var text := ""
-	if playing and not showroom.active and not char_creator.active:
+	var mk: Dictionary = dorm.marker_at(walker.global_position) if walker != null else {}
+	if not mk.is_empty() and playing and not dorm.any_ui_open():
+		text = MARKER_BUTTON.get(mk["action"], "")
+		if mk["action"] == "door":
+			text = "ВЛЕЗ" if dorm.can_enter(mk["args"][0], mk["args"][1]) else ""
+	elif playing and not showroom.active and not char_creator.active:
 		if walker == null:
 			if truck.speed_kmh() < 2.0 and truck.global_transform.basis.y.y > 0.7:
 				text = "СЛЕЗ"
@@ -1111,8 +1164,13 @@ func _update_door() -> void:
 
 
 func _door_action() -> void:
-	if not playing or showroom.active or char_creator.active:
+	if not playing or showroom.active or char_creator.active or dorm.any_ui_open():
 		return
+	if walker != null:
+		var mk: Dictionary = dorm.marker_at(walker.global_position)
+		if not mk.is_empty():
+			_marker_action(mk)
+			return
 	if walker == null:
 		if truck.speed_kmh() < 2.0 and truck.global_transform.basis.y.y > 0.7:
 			_get_out()
@@ -1120,12 +1178,23 @@ func _door_action() -> void:
 		_board()
 
 
-func _get_out() -> void:
+func _make_walker() -> void:
 	walker = preload("res://scripts/walker.gd").new()
 	walker.name = "Walker"
 	add_child(walker)
 	walker.set_look(look if not look.is_empty() else preload("res://scripts/character.gd").default_look())
 	walker.cam = cam
+	cam.mode = 0
+	cam.target = walker
+	hud.speedo.visible = false
+	minimap.truck = walker
+	world_map.truck = walker
+	touch.set_on_foot(true)
+	truck_audio.stop_engine()
+
+
+func _get_out() -> void:
+	_make_walker()
 	# точката до вратата – на земята (лъч надолу)
 	var p := _door_point()
 	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 3.0, p + Vector3.DOWN * 4.0)
@@ -1168,3 +1237,114 @@ func admin_repair() -> void:
 	if attached != null:
 		attached.cargo_damage = 0.0
 	_refresh_showroom()
+
+
+# ---------------------------------------------------------------- общежитието
+
+const MARKER_BUTTON := {"enter": "ВЛЕЗ", "exit": "ИЗЛЕЗ", "elevator": "АСАНСЬОР", "door": "ВЛЕЗ",
+	"room_exit": "ИЗЛЕЗ", "wardrobe": "ГАРДЕРОБ", "desk": "БЮРО"}
+
+
+## Начало на играта: в стаята, камионът – на паркинга пред общежитието
+func _spawn_home() -> void:
+	if walker != null:
+		_board()
+	if attached != null:
+		_release_joint()
+	truck.global_transform = GameData.dorm_parking(my_dorm, my_room)
+	truck.linear_velocity = Vector3.ZERO
+	truck.angular_velocity = Vector3.ZERO
+	dorm.ensure_inside(my_dorm)
+	dorm.ensure_room(my_dorm, my_room)
+	_make_walker()
+	_teleport(dorm.spot("room", my_dorm, my_room))
+
+
+## Премества персонажа (и камерата веднага след него)
+func _teleport(sp: Array) -> void:
+	var pos: Vector3 = sp[0]
+	walker.place(pos, sp[1])
+	var face := Basis(Vector3.UP, float(sp[1])).z
+	cam.behind(face)
+	cam.global_position = pos + Vector3.UP * 2.0 - face * 2.5
+	_update_indoors(0.0)
+
+
+func _marker_action(mk: Dictionary) -> void:
+	var a: Array = mk["args"]
+	match mk["action"]:
+		"enter":
+			dorm.ensure_inside(a[0])
+			_teleport(dorm.spot("lobby", a[0]))
+		"exit":
+			_teleport(dorm.spot("outside", a[0]))
+		"elevator":
+			dorm.open_elevator(a[0])
+		"door":
+			if dorm.can_enter(a[0], a[1]):
+				dorm.ensure_room(a[0], a[1])
+				_teleport(dorm.spot("room", a[0], a[1]))
+			else:
+				hud.toast("Стаята е заключена.", Color(1, 0.6, 0.5))
+		"room_exit":
+			_teleport(dorm.spot("corridor", a[0], a[1]))
+		"wardrobe":
+			if a[0] == my_dorm and a[1] == my_room:
+				wardrobe_mode = true
+				_open_creator(look)
+			else:
+				hud.toast("Това не е твоят гардероб.", Color(1, 0.6, 0.5))
+		"desk":
+			if a[0] == my_dorm and a[1] == my_room:
+				_show_desk()
+			else:
+				hud.toast("Това не е твоята стая.", Color(1, 0.6, 0.5))
+
+
+func _show_desk() -> void:
+	dorm.show_panel(my_dorm, my_room, rent_until, money, true)
+
+
+func _on_elevator(d: int, f: int) -> void:
+	_teleport(dorm.spot("floor", d, -1, f))
+
+
+func _on_lock_pressed() -> void:
+	room_locked = not bool(dorm.rooms[my_dorm].get(my_room, {}).get("locked", room_locked))
+	if online_mode and net.online:
+		net.set_room_lock(room_locked)
+	else:
+		dorm.set_rooms(my_dorm, {my_room: {"owner": nick if nick != "" else "Шофьор", "locked": room_locked}})
+		_save()
+	var info: Dictionary = dorm.rooms[my_dorm].get(my_room, {})
+	info["locked"] = room_locked
+	dorm.rooms[my_dorm][my_room] = info
+	dorm.refresh_plates()
+	_show_desk()
+
+
+## Вътре: без слънце и миникарта; наемът в режим „сам“
+func _update_indoors(delta: float) -> void:
+	var inside := walker != null and GameData.indoors(walker.global_position)
+	if not char_creator.active and not showroom.active:
+		daynight.sun.visible = not inside
+	if inside != was_indoors:
+		was_indoors = inside
+		minimap.visible = not inside
+	rent_check -= delta
+	if rent_check <= 0.0 and not online_mode and playing:
+		rent_check = 60.0
+		var now := Time.get_unix_time_from_system()
+		var days := 0
+		while solo_rent_until > 0.0 and solo_rent_until <= now and days < 7:
+			solo_rent_until += 86400.0
+			days += 1
+		if solo_rent_until <= now:
+			solo_rent_until = now + 86400.0
+		if days > 0:
+			solo_money -= days * GameData.DORM_RENT
+			money = solo_money
+			hud.set_money(money, deliveries)
+			hud.toast("Платен наем за стаята: $%d" % (days * GameData.DORM_RENT), Color(1, 0.85, 0.5))
+			_save()
+		rent_until = solo_rent_until

@@ -203,6 +203,14 @@ func _physics_process(delta: float) -> void:
 		person.play_move(f_speed if f_speed > 0.3 else 0.0)
 		name_label.global_position = person.global_position + Vector3(0, 2.15, 0)
 	name_label.pixel_size = 0.008 if person != null else 0.02
+	# вътре в сградите (под картата) – виждат се само хората в същото пространство
+	if person != null:
+		var cam := get_viewport().get_camera_3d()
+		var near := cam == null or absf(person.global_position.y - cam.global_position.y) < 60.0
+		person.visible = near
+		name_label.visible = near
+	else:
+		name_label.visible = true
 	_update_engine(delta)
 	# мигачи (бит 0 – ляв, бит 1 – десен) и клаксон (бит 2)
 	var bl := (flags & 1) != 0

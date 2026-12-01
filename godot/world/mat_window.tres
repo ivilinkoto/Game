@@ -1,9 +1,9 @@
 [gd_resource type="ShaderMaterial" load_steps=2 format=3]
 
-[ext_resource type="Shader" path="res://world/window.gdshader" id="1_vg237"]
+[ext_resource type="Shader" path="res://world/window.gdshader" id="1_30710"]
 
 [resource]
 render_priority = 0
-shader = ExtResource("1_vg237")
+shader = ExtResource("1_30710")
 shader_parameter/night = 0.0
 shader_parameter/glass = Color(0.2, 0.26, 0.32, 1)

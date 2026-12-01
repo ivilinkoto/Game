@@ -21,11 +21,12 @@ signal delivery_answer(ok: bool, text: String, pay: int)
 signal time_changed(offset: float)
 signal service_answer(ok: bool, text: String, profile: Dictionary)
 signal traffic_received(data: PackedFloat32Array)
+signal dorm_received(dorm: int, rooms: Dictionary)
 
 const PORT := 7780
 const MAX_PLAYERS := 64
 const SEND_INTERVAL := 1.0 / 15.0
-const PROTOCOL := "cs-0.9"
+const PROTOCOL := "cs-0.10"
 const STATE_SIZE := 25          # ... 20: пеша (0/1), 21-23: позиция пеша, 24: посока
 const OFFER_RESPAWN := 20.0        # секунди до нова поръчка на базата
 const MAX_SPEED := 32.0            # м/с (~115 км/ч) – по-бърза доставка е невъзможна
@@ -65,6 +66,7 @@ var next_offer_id := 1
 var depot_timer := {}              # база -> кога да се появи нова поръчка (сек)
 var jobs := {}                     # id -> поръчка + "started"
 var time_offset := 0.0             # изместване на часа (команди /day, /night, /time)
+var rent_timer := 0.0
 
 
 func _ready() -> void:
@@ -115,6 +117,12 @@ func _process(delta: float) -> void:
 	if not is_server:
 		return
 	_traffic_tick(delta)
+	rent_timer -= delta
+	if rent_timer <= 0.0:
+		rent_timer = 60.0
+		for id in sessions:
+			if _charge_rent(sessions[id]):
+				profile_push.rpc_id(id, _profile(id))
 	save_timer -= delta
 	if save_timer <= 0.0:
 		save_timer = 30.0
@@ -193,7 +201,9 @@ func _profile(id: int) -> Dictionary:
 	return {"name": acc["name"], "money": int(acc["money"]), "deliveries": int(acc["deliveries"]),
 		"admin": lvl, "rank": Accounts.rank_name(lvl),
 		"fuel": float(acc.get("fuel", GameData.FUEL_CAPACITY)), "damage": float(acc.get("damage", 0.0)),
-		"look": acc.get("look", {})}
+		"look": acc.get("look", {}),
+		"room": [int(acc.get("room", {}).get("d", -1)), int(acc.get("room", {}).get("i", -1))],
+		"rent_until": float(acc.get("rent_until", 0.0)), "locked": bool(acc.get("locked", false))}
 
 
 func _kick(id: int, text: String) -> void:
@@ -379,12 +389,20 @@ func _start_session(id: int, key: String) -> void:
 	for pid in players:
 		player_joined.rpc_id(id, pid, players[pid]["name"], players[pid]["color"], players[pid]["level"], players[pid]["look"])
 	players[id] = {"name": acc["name"], "color": color, "level": lvl, "look": acc.get("look", {})}
+	var new_room := _ensure_room(key)
+	_charge_rent(key)
+	for d in GameData.DORMS.size():
+		dorm_rooms.rpc_id(id, d, _dorm_list(d))
 	auth_ok.rpc_id(id, _profile(id))
 	offers_update.rpc_id(id, _offer_list())
 	set_time.rpc_id(id, time_offset)
 	for pid in sessions:
 		player_joined.rpc_id(pid, id, acc["name"], color, lvl, players[id]["look"])
 	_chat_all("", "%s влезе в играта" % acc["name"])
+	if new_room:
+		var r: Dictionary = acc["room"]
+		_broadcast_dorm(int(r["d"]))
+		_say(id, "Получи стая %d в %s. Първата седмица е безплатна, после наемът е $%d на ден." % [GameData.room_number(int(r["i"])), GameData.DORMS[int(r["d"])]["name"], GameData.DORM_RENT])
 	_log("%s (%d) влезе, онлайн: %d" % [acc["name"], id, players.size()])
 
 
@@ -671,6 +689,100 @@ func _command(id: int, text: String) -> void:
 						player_level.rpc_id(other, pid, new_lvl)
 		_:
 			_say(id, "Непозната команда. Напиши /help")
+
+
+# ================================================================ общежития
+
+## Дава стая на профила, ако няма (първата свободна). Връща true, ако е нова.
+func _ensure_room(key: String) -> bool:
+	var acc: Dictionary = accounts.accounts[key]
+	if acc.has("room"):
+		return false
+	var used := {}
+	for k in accounts.accounts:
+		var r = accounts.accounts[k].get("room")
+		if r is Dictionary:
+			used["%d:%d" % [int(r["d"]), int(r["i"])]] = true
+	# първо в Пловдив (по средата на картата), после София и Бургас
+	for d in [1, 0, 2]:
+		for i in GameData.DORM_ROOMS:
+			if not used.has("%d:%d" % [d, i]):
+				acc["room"] = {"d": d, "i": i}
+				acc["locked"] = true
+				acc["rent_until"] = Time.get_unix_time_from_system() + GameData.DORM_FREE_DAYS * 86400.0
+				accounts.save()
+				return true
+	return false              # всички стаи са заети
+
+
+## Наемът: за всеки изминал ден – $DORM_RENT (може да се влезе в дълг). Връща true, ако е платено нещо.
+func _charge_rent(key: String) -> bool:
+	var acc: Dictionary = accounts.accounts[key]
+	if not acc.has("room"):
+		return false
+	var now := Time.get_unix_time_from_system()
+	var until := float(acc.get("rent_until", now))
+	var days := 0
+	while until <= now and days < 7:          # най-много 7 дни наведнъж (ако дълго те няма)
+		until += 86400.0
+		days += 1
+	if until <= now:
+		until = now + 86400.0
+	if days == 0:
+		return false
+	acc["rent_until"] = until
+	acc["money"] = int(acc["money"]) - days * GameData.DORM_RENT
+	accounts.save()
+	for id in sessions:
+		if sessions[id] == key:
+			_say(id, "Платен наем за стаята: $%d (%d дн.)" % [days * GameData.DORM_RENT, days])
+	return true
+
+
+## Стаите на общежитието: {стая: [собственик, заключена]}
+func _dorm_list(d: int) -> Dictionary:
+	var out := {}
+	for k in accounts.accounts:
+		var acc: Dictionary = accounts.accounts[k]
+		var r = acc.get("room")
+		if r is Dictionary and int(r["d"]) == d:
+			out[int(r["i"])] = [acc["name"], bool(acc.get("locked", false))]
+	return out
+
+
+func _broadcast_dorm(d: int) -> void:
+	var list := _dorm_list(d)
+	for id in sessions:
+		dorm_rooms.rpc_id(id, d, list)
+
+
+@rpc("authority", "reliable")
+func dorm_rooms(d: int, list: Dictionary) -> void:
+	var rooms := {}
+	for i in list:
+		rooms[int(i)] = {"owner": str(list[i][0]), "locked": bool(list[i][1])}
+	dorm_received.emit(d, rooms)
+
+
+func set_room_lock(locked: bool) -> void:
+	if online:
+		room_lock.rpc_id(1, locked)
+
+
+@rpc("any_peer", "reliable")
+func room_lock(locked: bool) -> void:
+	if not is_server:
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not sessions.has(id):
+		return
+	var acc: Dictionary = accounts.accounts[sessions[id]]
+	if not acc.has("room"):
+		return
+	acc["locked"] = locked
+	accounts.save()
+	_broadcast_dorm(int(acc["room"]["d"]))
+	profile_push.rpc_id(id, _profile(id))
 
 
 ## Админ поправка: камионът и товарът стават като нови

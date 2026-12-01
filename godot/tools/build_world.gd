@@ -361,6 +361,10 @@ func _distance_field() -> void:
 	for s in GD.STATIONS:
 		var p: Vector3 = s["pos"]
 		_stamp(Vector2(p.x, p.z), 50.0 if s["kind"] == "service" else 35.0)
+	for dm in GD.DORMS:                         # общежитията: сградата + паркингът
+		var p: Vector3 = dm["pos"]
+		_stamp(Vector2(p.x, p.z), 26.0)
+		_stamp(Vector2(p.x, p.z) + Vector2(0, -24.0), 24.0)
 	for s in GD.SERVICES:                       # автосервизите: халето + двор пред него
 		var p: Vector3 = s["pos"]
 		var d: Vector3 = s["dir"]
