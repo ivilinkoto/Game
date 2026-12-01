@@ -36,6 +36,17 @@ static func station(ci: CanvasItem, p: Vector2, kind: String, r: float) -> void:
 		ci.draw_arc(c + Vector2(1.6 * s, -2.4 * s), 2.0 * s, deg_to_rad(-200), deg_to_rad(80), 10, w, maxf(1.2, 1.4 * s), true)
 
 
+## Иконка на място по вида му
+static func place(ci: CanvasItem, kind: String, p: Vector2, r: float) -> void:
+	match kind:
+		"dorm":
+			dorm(ci, p, r)
+		"depot":
+			depot(ci, p, r * 0.85)
+		_:
+			station(ci, p, kind, r)
+
+
 ## Общежитие
 static func dorm(ci: CanvasItem, p: Vector2, r: float) -> void:
 	var t := _tex("dorm")

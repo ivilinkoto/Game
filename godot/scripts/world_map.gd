@@ -8,6 +8,7 @@ const MapIcons := preload("res://scripts/map_icons.gd")
 const UI := preload("res://scripts/ui_theme.gd")
 
 signal closed
+signal waypoint_chosen(pos: Vector3, name: String)     # INF = изчисти
 
 var truck: Node3D
 var heading_fn: Callable
@@ -23,6 +24,12 @@ var touches := {}                        # индекс -> позиция
 var pinch_d := 0.0
 var follow := true                       # следва камиона, докато не преместиш картата
 var opened_at := 0
+var hidden := {}                         # видове места, скрити от легендата
+var legend: PanelContainer
+var legend_rows := {}
+var press_pos := Vector2.INF
+var press_t := 0
+var waypoint := Vector3.INF              # избраната GPS цел (рисува се като жълта карфица)
 
 
 func _ready() -> void:
@@ -39,10 +46,115 @@ func _ready() -> void:
 	_button("plus", Vector2(-86, 120), func(): _zoom_at(1.5, _screen_center()))
 	_button("minus", Vector2(-86, 200), func(): _zoom_at(1.0 / 1.5, _screen_center()))
 	_button("target", Vector2(-86, 280), func(): follow = true)
+	_button("list", Vector2(-86, 360), func(): legend.visible = not legend.visible)
+	_legend()
+	var hint := UI.label(17, Color(1, 1, 1, 0.6), 600)
+	hint.text = "Докосни място на картата – GPS маршрут до него"
+	hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	hint.position.y -= 40
+	add_child(hint)
 	var title := UI.label(30, UI.TEXT, 900, true)
 	title.text = "КАРТА"
 	title.position = Vector2(32, 22)
 	add_child(title)
+
+
+## Легенда (като в GTA): иконка + име за всеки вид; докосването скрива/показва вида на картата
+func _legend() -> void:
+	legend = PanelContainer.new()
+	legend.add_theme_stylebox_override("panel", UI.glass(14, Color(0.03, 0.045, 0.07, 0.85), Color(1, 1, 1, 0.1), 14))
+	legend.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	legend.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	legend.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	legend.offset_right = -110
+	legend.offset_bottom = -24
+	add_child(legend)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	legend.add_child(box)
+	var t := UI.label(16, UI.ACCENT, 800, true)
+	t.text = "ЛЕГЕНДА"
+	box.add_child(t)
+	var rows := GameData.PLACE_KINDS.duplicate()
+	rows += [["players", "Други играчи"], ["waypoint", "GPS цел"], ["you", "Ти"]]
+	for r in rows:
+		var b := Button.new()
+		b.flat = true
+		b.custom_minimum_size = Vector2(250, 38)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation", 10)
+		row.set_anchors_preset(Control.PRESET_FULL_RECT)
+		b.add_child(row)
+		var ic := Control.new()
+		ic.custom_minimum_size = Vector2(36, 36)
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var kind: String = r[0]
+		ic.draw.connect(func(): _legend_icon(ic, kind))
+		row.add_child(ic)
+		var l := UI.label(18, UI.TEXT, 600)
+		l.text = r[1]
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(l)
+		if kind in ["you", "waypoint"]:
+			b.disabled = true
+		else:
+			b.pressed.connect(func():
+				hidden[kind] = not hidden.get(kind, false)
+				row.modulate.a = 0.35 if hidden[kind] else 1.0
+				Audio.sfx("click", -6.0))
+		box.add_child(b)
+		legend_rows[kind] = row
+
+
+func _legend_icon(ic: Control, kind: String) -> void:
+	var p := ic.size / 2.0
+	match kind:
+		"players":
+			ic.draw_circle(p, 9, Color(0, 0, 0, 0.6))
+			ic.draw_circle(p, 7, Color(0.3, 0.8, 1.0))
+		"waypoint":
+			_pin(ic, p + Vector2(0, 4), 1.0)
+		"you":
+			var poly := PackedVector2Array()
+			for v in [Vector2(0, -13), Vector2(9, 9), Vector2(0, 4), Vector2(-9, 9)]:
+				poly.append(p + v)
+			ic.draw_colored_polygon(poly, Color.WHITE)
+		_:
+			MapIcons.place(ic, kind, p, 13.0)
+
+
+## Жълта карфица на GPS целта
+func _pin(ci: CanvasItem, q: Vector2, k: float) -> void:
+	ci.draw_circle(q + Vector2(0, -16) * k, 11 * k, Color(0, 0, 0, 0.6))
+	ci.draw_colored_polygon(PackedVector2Array([q + Vector2(-8, -12) * k, q + Vector2(8, -12) * k, q]), Color(1, 0.8, 0.15))
+	ci.draw_circle(q + Vector2(0, -16) * k, 9 * k, Color(1, 0.8, 0.15))
+	ci.draw_circle(q + Vector2(0, -16) * k, 3.5 * k, Color(0.25, 0.15, 0.0))
+
+
+## Докосване (без плъзгане): място наблизо -> GPS до него; иначе – до точката; върху целта -> изчиства
+func _tap(at: Vector2) -> void:
+	if waypoint != Vector3.INF and _to_screen(Vector2(waypoint.x, waypoint.z)).distance_to(at + Vector2(0, 14)) < 26.0:
+		waypoint_chosen.emit(Vector3.INF, "")
+		return
+	var best := {}
+	var bd := 30.0
+	for pl in GameData.places():
+		if hidden.get(pl["kind"], false):
+			continue
+		var p: Vector3 = pl["pos"]
+		var d := _to_screen(Vector2(p.x, p.z)).distance_to(at)
+		if d < bd:
+			bd = d
+			best = pl
+	if not best.is_empty():
+		waypoint_chosen.emit(best["pos"], best["name"])
+	else:
+		var w := (at - canvas.size / 2.0) / zoom + center
+		waypoint_chosen.emit(Vector3(w.x, 0, w.y), "Точка на картата")
+	Audio.sfx("click", -4.0)
 
 
 func _button(icon_kind: String, pos: Vector2, cb: Callable) -> void:
@@ -115,8 +227,16 @@ func _on_input(ev: InputEvent) -> void:
 	if ev is InputEventScreenTouch:
 		if ev.pressed:
 			touches[ev.index] = ev.position
+			if touches.size() == 1:
+				press_pos = ev.position
+				press_t = Time.get_ticks_msec()
+			else:
+				press_pos = Vector2.INF
 		else:
 			touches.erase(ev.index)
+			if press_pos != Vector2.INF and ev.position.distance_to(press_pos) < 14.0 and Time.get_ticks_msec() - press_t < 450:
+				_tap(ev.position)
+			press_pos = Vector2.INF
 		pinch_d = 0.0
 	elif ev is InputEventScreenDrag:
 		var prev: Vector2 = touches.get(ev.index, ev.position)
@@ -135,6 +255,13 @@ func _on_input(ev: InputEvent) -> void:
 	elif not touch_dev and ev is InputEventMouseMotion and (ev.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
 		center -= ev.relative / zoom
 		follow = false
+	elif not touch_dev and ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+		if ev.pressed:
+			press_pos = ev.position
+			press_t = Time.get_ticks_msec()
+		elif press_pos != Vector2.INF and ev.position.distance_to(press_pos) < 6.0 and Time.get_ticks_msec() - press_t < 450:
+			_tap(ev.position)
+			press_pos = Vector2.INF
 	elif ev is InputEventMouseButton and ev.pressed:
 		if ev.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_zoom_at(1.15, ev.position)
@@ -206,26 +333,26 @@ func _draw_map() -> void:
 			c.draw_string_outline(font, vq + Vector2(-vw / 2.0, -8), vt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, 5, Color(0, 0, 0, 0.8))
 			c.draw_string(font, vq + Vector2(-vw / 2.0, -8), vt, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.9, 0.92, 0.85))
 	# базите
-	for d in GameData.DEPOTS:
+	for d in (GameData.DEPOTS if not hidden.get("depot", false) else []):
 		var p: Vector3 = d["pos"]
 		var q := _to_screen(Vector2(p.x, p.z))
 		MapIcons.depot(c, q, 11.0)
 		if zoom > 0.18:
 			_tag(q + Vector2(16, 6), d["name"], Color(0.7, 0.88, 1.0))
 	# бензиностанциите
-	for st in GameData.STATIONS:
+	for st in (GameData.STATIONS if not hidden.get("fuel", false) else []):
 		var p: Vector3 = st["pos"]
 		var q := _to_screen(Vector2(p.x, p.z))
 		MapIcons.station(c, q, st["kind"], 13.0)
 		if zoom > 0.18:
 			_tag(q + Vector2(18, 6), st["name"], Color(0.6, 1.0, 0.7))
-	for st in GameData.SERVICES:
+	for st in (GameData.SERVICES if not hidden.get("service", false) else []):
 		var p: Vector3 = st["pos"]
 		var q := _to_screen(Vector2(p.x, p.z))
 		MapIcons.station(c, q, "service", 13.0)
 		if zoom > 0.18:
 			_tag(q + Vector2(18, 6), st["name"], Color(0.6, 1.0, 0.7))
-	for dm in GameData.DORMS:
+	for dm in (GameData.DORMS if not hidden.get("dorm", false) else []):
 		var p: Vector3 = dm["pos"]
 		var q := _to_screen(Vector2(p.x, p.z))
 		MapIcons.dorm(c, q, 13.0)
@@ -238,7 +365,9 @@ func _draw_map() -> void:
 		c.draw_circle(q, 10, Color(1, 0.75, 0.15))
 		c.draw_circle(q, 4, Color(0.2, 0.12, 0.0))
 	# другите играчи
-	if others.is_valid():
+	if waypoint != Vector3.INF:
+		_pin(c, _to_screen(Vector2(waypoint.x, waypoint.z)), 1.3)
+	if others.is_valid() and not hidden.get("players", false):
 		for o in others.call():
 			var q := _to_screen(Vector2(o[0].x, o[0].z))
 			c.draw_circle(q, 9, Color(0, 0, 0, 0.6))

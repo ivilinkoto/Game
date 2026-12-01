@@ -36,6 +36,9 @@ var room_locked := true
 var solo_rent_until := 0.0
 var rent_check := 0.0
 var was_indoors := false
+var gps: CanvasLayer
+var gps_target := Vector3.INF        # избраното място в GPS-а (или с докосване на картата)
+var gps_name := ""
 var last_door := ""
 var wardrobe_mode := false
 const DOOR_LOCAL := Vector3(2.0, 0.0, 2.1)   # пред вратата на шофьора (отляво)
@@ -126,6 +129,32 @@ func _ready() -> void:
 		return out
 	world_map.closed.connect(func(): touch.visible = touch_was_visible)
 	add_child(world_map)
+	world_map.waypoint_chosen.connect(_set_waypoint)
+	gps = preload("res://scripts/gps.gd").new()
+	add_child(gps)
+	gps.chosen.connect(_set_waypoint)
+	gps.closed.connect(func(): touch.visible = touch_was_visible)
+	# GPS бутон в горния десен ъгъл на миникартата
+	var gps_btn := Button.new()
+	var gsb := StyleBoxFlat.new()
+	gsb.bg_color = Color(0.05, 0.07, 0.1, 0.92)
+	gsb.set_corner_radius_all(25)
+	gsb.border_color = UI.ACCENT
+	gsb.set_border_width_all(2)
+	for st in ["normal", "hover", "pressed", "focus"]:
+		gps_btn.add_theme_stylebox_override(st, gsb)
+	gps_btn.custom_minimum_size = Vector2(50, 50)
+	gps_btn.size = Vector2(50, 50)
+	gps_btn.position = Vector2(minimap.size_px - 44, -6)
+	var gic := UI.icon("pin", 30.0, UI.ACCENT)
+	gic.position = Vector2(10, 10)
+	gps_btn.add_child(gic)
+	gps_btn.pressed.connect(func():
+		Audio.sfx("click", -4.0)
+		touch_was_visible = touch.visible
+		touch.visible = false
+		gps.open(_player_pos(), gps_name))
+	minimap.add_child(gps_btn)
 	minimap.mouse_filter = Control.MOUSE_FILTER_STOP
 	minimap.gui_input.connect(func(ev: InputEvent):
 		if world_map.visible:
@@ -975,7 +1004,11 @@ func _update_route(delta: float) -> void:
 		route = PackedVector2Array()
 	else:
 		route_timer -= delta
-		var me := Vector2(truck.global_position.x, truck.global_position.z)
+		var pp := _player_pos()
+		if GameData.indoors(pp):            # вътре в общежитието: маршрутът тръгва от входа му
+			var di := clampi(int(round((pp.x - GameData.INTERIORS.x) / 600.0)), 0, GameData.DORMS.size() - 1)
+			pp = GameData.dorm_door(GameData.DORMS[di])
+		var me := Vector2(pp.x, pp.z)
 		var changed := route_target == Vector3.INF or route_target.distance_to(tgt) > 5.0
 		if changed or (route_timer <= 0.0 and Router.distance_to(route, me) > 35.0):
 			route = Router.route(me, Vector2(tgt.x, tgt.z))
@@ -1080,7 +1113,14 @@ func _process(delta: float) -> void:
 	# Стрелка над кабината и светъл стълб над целта
 	# маршрут и стълб – само до целта на взета поръчка (не автоматично до най-близкото ремарке)
 	var t := truck.global_position
-	if attached != null and not attached.delivered:
+	if gps_target != Vector3.INF:
+		t = gps_target
+		var pp := _player_pos()
+		if Vector2(pp.x - t.x, pp.z - t.z).length() < 30.0:
+			hud.toast("Пристигна: %s" % gps_name, Color(0.6, 1.0, 0.6))
+			_set_waypoint(Vector3.INF, "")
+			t = truck.global_position
+	elif attached != null and not attached.delivered:
 		t = DEPOTS[attached.to_depot]["pos"]
 	beacon.global_position = Vector3(t.x, 30, t.z)
 	minimap.target = t if t != truck.global_position else Vector3.INF
@@ -1352,3 +1392,15 @@ func _update_indoors(delta: float) -> void:
 			hud.toast("Платен наем за стаята: $%d" % (days * GameData.DORM_RENT), Color(1, 0.85, 0.5))
 			_save()
 		rent_until = solo_rent_until
+
+
+## GPS цел: от списъка или с докосване на голямата карта (Vector3.INF = изчисти)
+func _set_waypoint(pos: Vector3, place_name: String) -> void:
+	gps_target = pos
+	gps_name = place_name
+	world_map.waypoint = pos
+	route_target = Vector3.INF          # маршрутът се изчислява наново
+	if pos == Vector3.INF:
+		hud.toast("Маршрутът е изчистен", Color(0.8, 0.85, 0.95))
+	else:
+		hud.toast("GPS: %s" % place_name, Color(1.0, 0.85, 0.4))

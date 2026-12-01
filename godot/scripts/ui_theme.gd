@@ -200,6 +200,24 @@ class IconDraw extends Control:
 					draw_line(c - Vector2(0, s * 0.28), c + Vector2(0, s * 0.28), color, w * 1.4)
 			"dot":
 				draw_circle(c, s * 0.3, color)
+			"pin":                       # GPS: карфица
+				draw_circle(c + Vector2(0, -s * 0.12), s * 0.26, color)
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.22, -s * 0.02), c + Vector2(s * 0.22, -s * 0.02), c + Vector2(0, s * 0.44)]), color)
+				draw_circle(c + Vector2(0, -s * 0.12), s * 0.1, Color(0, 0, 0, 0.7))
+			"list":                      # легенда
+				for k in 3:
+					var y := c.y + (k - 1) * s * 0.26
+					draw_circle(Vector2(c.x - s * 0.28, y), s * 0.07, color)
+					draw_line(Vector2(c.x - s * 0.14, y), Vector2(c.x + s * 0.36, y), color, w * 1.2)
+			"mic", "mic_off":            # микрофон
+				draw_line(c + Vector2(0, -s * 0.3), c + Vector2(0, s * 0.02), color, s * 0.24)
+				draw_circle(c + Vector2(0, -s * 0.3), s * 0.12, color)
+				draw_circle(c + Vector2(0, s * 0.02), s * 0.12, color)
+				draw_arc(c + Vector2(0, -s * 0.02), s * 0.24, 0.0, PI, 14, color, w, true)
+				draw_line(c + Vector2(0, s * 0.22), c + Vector2(0, s * 0.38), color, w)
+				draw_line(c + Vector2(-s * 0.14, s * 0.38), c + Vector2(s * 0.14, s * 0.38), color, w)
+				if kind == "mic_off":
+					draw_line(c + Vector2(-s * 0.36, -s * 0.36), c + Vector2(s * 0.36, s * 0.36), Color(1, 0.35, 0.3), w * 1.4, true)
 			"sound", "mute":
 				draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.38, -s * 0.12), c + Vector2(-s * 0.2, -s * 0.12),
 					c + Vector2(s * 0.02, -s * 0.34), c + Vector2(s * 0.02, s * 0.34), c + Vector2(-s * 0.2, s * 0.12),

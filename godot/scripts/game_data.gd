@@ -105,6 +105,29 @@ const DORM_DOOR_X := [-9.0, -1.0, 7.0]
 const INTERIORS := Vector3(0, -800, 0)    # вътрешностите са под картата
 
 
+## Всички места за картата и GPS-а: {"kind": dorm/depot/fuel/service, "name", "pos", "city"}
+const PLACE_KINDS := [["dorm", "Общежития"], ["depot", "Компании и складове"], ["fuel", "Бензиностанции"], ["service", "Автосервизи"]]
+
+
+static func places() -> Array:
+	var out := []
+	for d in DORMS:
+		out.append({"kind": "dorm", "name": d["name"], "pos": dorm_door(d), "city": d["city"]})
+	for d in DEPOTS:
+		out.append({"kind": "depot", "name": d["name"], "pos": d["pos"], "city": d["city"]})
+	for s in STATIONS:
+		out.append({"kind": "fuel", "name": s["name"], "pos": s["pos"], "city": ""})
+	for s in SERVICES:
+		out.append({"kind": "service", "name": s["name"], "pos": s["pos"], "city": ""})
+	return out
+
+
+## Входът на общежитието (там води маршрутът)
+static func dorm_door(d: Dictionary) -> Vector3:
+	var dir: Vector3 = d["dir"]
+	return (d["pos"] as Vector3) + dir * 20.0
+
+
 ## Номер на стаята, както пише на вратата (101 … 406)
 static func room_number(idx: int) -> int:
 	return (idx / DORM_PER_FLOOR + 1) * 100 + idx % DORM_PER_FLOOR + 1
