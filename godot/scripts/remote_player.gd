@@ -30,6 +30,13 @@ var has_trailer := false
 var got_state := false
 var local_truck: Node3D        # моят камион: докато сме един в друг, чуждият е „призрак“
 var solid := false
+var look := {}
+var person: Node3D             # персонажът, когато играчът е пеша
+var on_foot := false
+var f_pos := Vector3.ZERO
+var f_yaw := 0.0
+var f_speed := 0.0
+const Character := preload("res://scripts/character.gd")
 
 
 func setup(nick: String, paint: Color) -> void:
@@ -115,6 +122,20 @@ func apply_state(data: PackedFloat32Array) -> void:
 	if head_mat != null:
 		head_mat.emission_energy_multiplier = 5.0 if data[18] > 0.5 else 1.5
 	flags = int(data[19]) if data.size() > 19 else 0
+	var foot := data.size() > 24 and data[20] > 0.5
+	if foot:
+		f_pos = Vector3(data[21], data[22], data[23])
+		f_yaw = data[24]
+	if foot and person == null:
+		person = Character.new()
+		add_child(person)
+		person.apply(look)
+		person.global_position = f_pos
+		person.rotation.y = f_yaw
+	elif not foot and person != null:
+		person.queue_free()
+		person = null
+	on_foot = foot
 	t_pos = Vector3(data[0], data[1], data[2])
 	t_rot = Quaternion(data[3], data[4], data[5], data[6]).normalized()
 	has_trailer = data[7] > 0.5
@@ -174,6 +195,19 @@ func _physics_process(delta: float) -> void:
 		var rq := trailer.global_transform.basis.get_rotation_quaternion().slerp(r_rot, k)
 		trailer.global_transform = Transform3D(Basis(rq), trailer.global_position.lerp(r_pos, k))
 	name_label.global_position = truck.global_position + Vector3(0, 5.2, 0)
+	if person != null:
+		var before := person.global_position
+		person.global_position = before.lerp(f_pos, k)
+		person.rotation.y = lerp_angle(person.rotation.y, f_yaw, k)
+		f_speed = lerpf(f_speed, Vector2(person.global_position.x - before.x, person.global_position.z - before.z).length() / maxf(delta, 0.001), clampf(delta * 6.0, 0.0, 1.0))
+		if f_speed > 3.0:
+			person.play("run", f_speed / 4.4)
+		elif f_speed > 0.3:
+			person.play("walk", clampf(f_speed / 1.45, 0.5, 1.6))
+		else:
+			person.play("idle")
+		name_label.global_position = person.global_position + Vector3(0, 2.15, 0)
+	name_label.pixel_size = 0.008 if person != null else 0.02
 	_update_engine(delta)
 	# мигачи (бит 0 – ляв, бит 1 – десен) и клаксон (бит 2)
 	var bl := (flags & 1) != 0
@@ -186,3 +220,9 @@ func _physics_process(delta: float) -> void:
 		horn.play()
 	elif not honk and horn.playing:
 		horn.stop()
+
+
+func set_look(l: Dictionary) -> void:
+	look = l
+	if person != null:
+		person.apply(look)

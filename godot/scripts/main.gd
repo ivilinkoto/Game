@@ -602,7 +602,12 @@ func _spawn_at_depot(d: int) -> void:
 func pack_state() -> PackedFloat32Array:
 	var q := truck.global_transform.basis.get_rotation_quaternion()
 	var p := truck.global_position
-	var d := PackedFloat32Array([p.x, p.y, p.z, q.x, q.y, q.z, q.w, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0])
+	var d := PackedFloat32Array([p.x, p.y, p.z, q.x, q.y, q.z, q.w, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+	if walker != null:
+		var wp := walker.global_position
+		d[20] = 1.0
+		d[21] = wp.x; d[22] = wp.y; d[23] = wp.z
+		d[24] = walker.body.rotation.y
 	d[18] = 1.0 if truck.lights_on else 0.0
 	d[19] = float((1 if truck.left_on() else 0) | (2 if truck.right_on() else 0) | (4 if truck.horn else 0))
 	if attached != null:

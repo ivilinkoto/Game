@@ -25,8 +25,8 @@ signal traffic_received(data: PackedFloat32Array)
 const PORT := 7780
 const MAX_PLAYERS := 64
 const SEND_INTERVAL := 1.0 / 15.0
-const PROTOCOL := "cs-0.8"
-const STATE_SIZE := 20
+const PROTOCOL := "cs-0.9"
+const STATE_SIZE := 25          # ... 20: пеша (0/1), 21-23: позиция пеша, 24: посока
 const OFFER_RESPAWN := 20.0        # секунди до нова поръчка на базата
 const MAX_SPEED := 32.0            # м/с (~115 км/ч) – по-бърза доставка е невъзможна
 const RemotePlayer := preload("res://scripts/remote_player.gd")
@@ -377,13 +377,13 @@ func _start_session(id: int, key: String) -> void:
 	var color := Color.from_hsv(randf(), 0.75, 0.85)
 	var lvl := int(acc.get("admin", 0))
 	for pid in players:
-		player_joined.rpc_id(id, pid, players[pid]["name"], players[pid]["color"], players[pid]["level"])
-	players[id] = {"name": acc["name"], "color": color, "level": lvl}
+		player_joined.rpc_id(id, pid, players[pid]["name"], players[pid]["color"], players[pid]["level"], players[pid]["look"])
+	players[id] = {"name": acc["name"], "color": color, "level": lvl, "look": acc.get("look", {})}
 	auth_ok.rpc_id(id, _profile(id))
 	offers_update.rpc_id(id, _offer_list())
 	set_time.rpc_id(id, time_offset)
 	for pid in sessions:
-		player_joined.rpc_id(pid, id, acc["name"], color, lvl)
+		player_joined.rpc_id(pid, id, acc["name"], color, lvl, players[id]["look"])
 	_chat_all("", "%s влезе в играта" % acc["name"])
 	_log("%s (%d) влезе, онлайн: %d" % [acc["name"], id, players.size()])
 
@@ -404,14 +404,15 @@ func auth_failed(text: String) -> void:
 # ================================================================ RPC: играчи и чат
 
 @rpc("authority", "reliable")
-func player_joined(id: int, nick: String, color: Color, level := 0) -> void:
-	players[id] = {"name": nick, "color": color, "level": level}
+func player_joined(id: int, nick: String, color: Color, level := 0, look := {}) -> void:
+	players[id] = {"name": nick, "color": color, "level": level, "look": look}
 	if id == multiplayer.get_unique_id():
 		if game != null:
 			game.truck.set_paint(color)
 	elif game != null and not remotes.has(id):
 		var rp: Node3D = RemotePlayer.new()
 		rp.setup(nick, color)
+		rp.look = look
 		rp.local_truck = game.truck
 		game.add_child(rp)
 		remotes[id] = rp
@@ -448,6 +449,8 @@ func push_state(data: PackedFloat32Array) -> void:
 		"rfwd": Basis(Quaternion(data[11], data[12], data[13], data[14]).normalized()).z if data[7] > 0.5 else Vector3.FORWARD,
 		"vel": vel,
 		"t": now,
+		"foot": data[20] > 0.5,
+		"fpos": Vector3(data[21], data[22], data[23]),
 	}
 	for pid in sessions:
 		if pid != id:
@@ -751,6 +754,19 @@ func set_look(look: Dictionary) -> void:
 	acc["look"] = Character.sanitize(look)
 	accounts.save()
 	profile_push.rpc_id(id, _profile(id))
+	if players.has(id):
+		players[id]["look"] = acc["look"]
+	for pid in sessions:
+		if pid != id:
+			player_look.rpc_id(pid, id, acc["look"])
+
+
+@rpc("authority", "reliable")
+func player_look(id: int, look: Dictionary) -> void:
+	if players.has(id):
+		players[id]["look"] = look
+	if remotes.has(id):
+		remotes[id].set_look(look)
 
 
 @rpc("authority", "reliable")
@@ -776,12 +792,14 @@ func _traffic_tick(delta: float) -> void:
 		obs.append([st["truck"], st.get("vel", Vector3.ZERO), 7.5, st.get("tfwd", Vector3.BACK)])
 		if st["has"]:
 			obs.append([st["trailer"], st.get("vel", Vector3.ZERO), 13.6, st.get("rfwd", Vector3.BACK)])
+		if st.get("foot", false):
+			obs.append([st["fpos"], Vector3.ZERO, 1.0, Vector3.BACK])
 	traffic.step(dt, TrafficSim.obstacles_from(obs))
 	for id in sessions:
 		var st: Dictionary = last_state.get(id, {})
 		if st.is_empty():
 			continue
-		traffic_update.rpc_id(id, traffic.pack_near(st["truck"], TRAFFIC_RADIUS))
+		traffic_update.rpc_id(id, traffic.pack_near(st["fpos"] if st.get("foot", false) else st["truck"], TRAFFIC_RADIUS))
 
 
 @rpc("authority", "unreliable_ordered")
