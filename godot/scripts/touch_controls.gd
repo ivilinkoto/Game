@@ -6,6 +6,13 @@ var buttons := {}   # име -> TouchScreenButton
 var labels := {}    # име -> Label
 var tex_cache := {}
 var left_y := 396.0             # чат и играчи: под миникартата (задава се от играта)
+var on_foot := false
+var stick := Vector2.ZERO        # джойстикът при ходене (x – надясно, y – напред)
+var stick_ctrl: Control
+var stick_finger := -1
+var stick_center := Vector2.ZERO
+const STICK_R := 92.0
+const DRIVE_BUTTONS := ["left", "right", "gas", "brake", "hand", "horn", "blink_left", "blink_right"]
 const Icons := preload("res://scripts/icons.gd")
 const UI := preload("res://scripts/ui_theme.gd")
 
@@ -29,6 +36,19 @@ func _ready() -> void:
 	_make("players", "players", "", Icons.button("players", 60), 13)
 	_make("interact", "interact", "ТОВАР", _round_tex(62, Color(1.0, 0.62, 0.16, 0.92), Color(1.0, 0.36, 0.18, 1.0)), 21)
 	buttons["interact"].visible = false
+	_make("door", "exit_vehicle", "СЛЕЗ", _round_tex(52, Color(0.2, 0.85, 0.76, 0.9), Color(0.1, 0.5, 0.45, 1.0)), 18)
+	buttons["door"].visible = false
+	buttons["door"].passby_press = false
+	labels["door"].add_theme_color_override("font_color", Color(0.02, 0.1, 0.09))
+	labels["door"].add_theme_constant_override("outline_size", 0)
+	_make("run", "run", "ТИЧАЙ", _round_tex(62, glass, Color(1, 1, 1, 0.35)), 18)
+	buttons["run"].visible = false
+	stick_ctrl = Control.new()
+	stick_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stick_ctrl.size = Vector2(STICK_R * 2 + 40, STICK_R * 2 + 40)
+	stick_ctrl.draw.connect(_draw_stick)
+	stick_ctrl.visible = false
+	add_child(stick_ctrl)
 	labels["interact"].add_theme_color_override("font_color", Color(0.1, 0.06, 0.02))
 	labels["interact"].add_theme_constant_override("outline_size", 0)
 	get_viewport().size_changed.connect(_layout)
@@ -170,6 +190,11 @@ func _layout() -> void:
 	buttons["chat"].position = Vector2(26, left_y)
 	buttons["players"].position = Vector2(96, left_y)
 	buttons["interact"].position = Vector2(s.x / 2 - 62, s.y - 124 - m - 300)
+	buttons["door"].position = Vector2(s.x - 104 - m - 10, s.y - 190 - m - 140)
+	buttons["run"].position = Vector2(s.x - 124 - m, s.y - 124 - m)
+	stick_ctrl.position = Vector2(m, s.y - stick_ctrl.size.y - m)
+	if on_foot:
+		buttons["door"].position = Vector2(s.x - 124 - m - 150, s.y - 104 - m - 10)
 
 
 ## Дали позицията е върху видим бутон (за да не върти камерата)
@@ -179,7 +204,7 @@ func is_on_button(pos: Vector2) -> bool:
 	for b: TouchScreenButton in buttons.values():
 		if b.visible and Rect2(b.position, b.texture_normal.get_size()).grow(12).has_point(pos):
 			return true
-	return false
+	return is_on_stick(pos)
 
 
 ## Показва бутона с даден надпис ("" = скрит)
@@ -195,3 +220,62 @@ func set_left_y(y: float) -> void:
 	if absf(y - left_y) > 0.5:
 		left_y = y
 		_layout()
+
+
+# ---------------------------------------------------------------- пеша
+
+## Пеша: джойстик вляво, „тичай“ вдясно; бутоните за каране се скриват
+func set_on_foot(on: bool) -> void:
+	on_foot = on
+	for id in DRIVE_BUTTONS:
+		buttons[id].visible = not on
+	buttons["run"].visible = on
+	stick_ctrl.visible = on
+	stick = Vector2.ZERO
+	stick_finger = -1
+	stick_ctrl.queue_redraw()
+	_layout()
+
+
+## Бутонът СЛЕЗ / КАЧИ СЕ ("" = скрит)
+func set_door(text: String) -> void:
+	buttons["door"].visible = text != ""
+	if text != "":
+		labels["door"].text = text
+
+
+func _input(ev: InputEvent) -> void:
+	if not on_foot or not visible:
+		return
+	var area := Rect2(stick_ctrl.position, stick_ctrl.size).grow(60)
+	if ev is InputEventScreenTouch:
+		if ev.pressed and stick_finger < 0 and area.has_point(ev.position):
+			stick_finger = ev.index
+			stick_center = stick_ctrl.position + stick_ctrl.size / 2
+			_stick_to(ev.position)
+		elif not ev.pressed and ev.index == stick_finger:
+			stick_finger = -1
+			stick = Vector2.ZERO
+			stick_ctrl.queue_redraw()
+	elif ev is InputEventScreenDrag and ev.index == stick_finger:
+		_stick_to(ev.position)
+
+
+func _stick_to(p: Vector2) -> void:
+	var d := (p - stick_center) / STICK_R
+	d = d.limit_length(1.0)
+	stick = Vector2(d.x, -d.y)
+	stick_ctrl.queue_redraw()
+
+
+func is_on_stick(pos: Vector2) -> bool:
+	return on_foot and visible and Rect2(stick_ctrl.position, stick_ctrl.size).grow(60).has_point(pos)
+
+
+func _draw_stick() -> void:
+	var c := stick_ctrl.size / 2
+	stick_ctrl.draw_circle(c, STICK_R, Color(0.035, 0.05, 0.075, 0.45))
+	stick_ctrl.draw_arc(c, STICK_R, 0, TAU, 64, Color(1, 1, 1, 0.25), 3.0, true)
+	var k := Vector2(stick.x, -stick.y) * STICK_R * 0.7
+	stick_ctrl.draw_circle(c + k, 40.0, Color(1, 1, 1, 0.32 if stick_finger >= 0 else 0.2))
+	stick_ctrl.draw_arc(c + k, 40.0, 0, TAU, 48, Color(1, 1, 1, 0.5), 2.0, true)

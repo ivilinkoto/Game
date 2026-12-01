@@ -29,6 +29,33 @@ func _ready() -> void:
 	far = 1500.0
 
 
+## Пеша: камерата зад рамото; въртиш я с пръст, персонажът върви накъдето гледа камерата.
+## yaw тук е абсолютният ъгъл около персонажа.
+func _foot_view(delta: float) -> void:
+	near = 0.05
+	var dist := 3.6 * user_zoom
+	var elev := clampf(0.26 + pitch, -0.2, 1.3)
+	var dir := Vector3(sin(yaw), 0, cos(yaw))
+	var pivot := target.global_position + Vector3.UP * 1.45
+	var want := pivot + dir * cos(elev) * dist + Vector3.UP * sin(elev) * dist
+	# да не влиза в стени
+	var q := PhysicsRayQueryParameters3D.create(pivot, want)
+	q.exclude = [target.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		want = pivot + (hit["position"] - pivot) * 0.9
+	global_position = global_position.lerp(want, clampf(delta * 14.0, 0.0, 1.0))
+	var side := -dir.cross(Vector3.UP).normalized() * 0.45     # леко отместване – „зад рамото“
+	look_at(pivot + side, Vector3.UP)
+
+
+## Камерата зад гърба на персонажа (при слизане)
+func behind(facing: Vector3) -> void:
+	yaw = atan2(-facing.x, -facing.z)
+	pitch = 0.0
+	user_zoom = 1.0
+
+
 func next_mode() -> void:
 	mode = (mode + 1) % (MODES.size() + 1)
 	near = 0.05 if mode == CAB_MODE else 0.1
@@ -92,6 +119,9 @@ func _physics_process(delta: float) -> void:
 		yaw = lerp_angle(yaw, 0.0, k)
 		pitch = lerpf(pitch, 0.0, k)
 
+	if target is CharacterBody3D:
+		_foot_view(delta)
+		return
 	if mode == CAB_MODE:
 		_cab_view()
 		return

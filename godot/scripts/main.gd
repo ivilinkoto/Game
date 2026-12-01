@@ -28,6 +28,9 @@ var solo_damage := 0.0
 var solo_look := {}                  # външният вид на персонажа в режим „сам“
 var look := {}                       # текущият външен вид (онлайн – от сървъра)
 var char_creator: Node3D
+var walker: CharacterBody3D = null   # играчът пеша (null = в камиона)
+var last_door := ""
+const DOOR_LOCAL := Vector3(2.0, 0.0, 2.1)   # пред вратата на шофьора (отляво)
 var report_timer := 0.0
 var low_fuel_warned := false
 var pending_service := false
@@ -377,6 +380,8 @@ func _update_traffic(delta: float) -> void:
 		var half := 3.5 if body == truck else 6.5
 		for k in 5:
 			bl.append(body.global_position + z * lerpf(-half, half, k / 4.0))
+	if walker != null:
+		bl.append(walker.global_position)
 	traffic_view.blockers = bl
 	traffic_view.set_night(daynight.night)
 	stations.set_night(daynight.night)
@@ -391,13 +396,15 @@ func _update_traffic(delta: float) -> void:
 	var obs := [[truck.global_position, truck.linear_velocity, 7.5, truck.global_transform.basis.z]]
 	if attached != null:
 		obs.append([attached.global_position, attached.linear_velocity, 13.6, attached.global_transform.basis.z])
+	if walker != null:
+		obs.append([walker.global_position, walker.velocity, 1.0, walker.facing()])
 	local_traffic.step(local_traffic_t, local_traffic.obstacles_from(obs))
 	if not playing and showcase != null and showcase.active:
 		local_traffic_t = 0.0
 		traffic_view.apply(local_traffic.pack_near(showcase.global_position, 900.0))
 		return
 	local_traffic_t = 0.0
-	traffic_view.apply(local_traffic.pack_near(truck.global_position, 900.0))
+	traffic_view.apply(local_traffic.pack_near(_player_pos(), 900.0))
 
 
 func _on_impact(strength: float) -> void:
@@ -583,6 +590,8 @@ func _local_hour(hour: float) -> void:
 
 
 func _spawn_at_depot(d: int) -> void:
+	if walker != null:
+		_board()
 	var p := GameData.depot_pos(d)
 	truck.global_transform = Transform3D(GameData.facing_basis(d), p + GameData.depot_dir(d) * 2.2 + Vector3(0, 1.5, 0))
 	truck.linear_velocity = Vector3.ZERO
@@ -635,6 +644,8 @@ func _setup_input() -> void:
 	_add_key("hazard", [KEY_X])
 	_add_key("horn", [KEY_H])
 	_add_key("settings", [KEY_O])
+	_add_key("exit_vehicle", [KEY_F])
+	_add_key("run", [KEY_SHIFT])
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -658,6 +669,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		truck.reset_upright()
 	elif event.is_action_pressed("interact"):
 		_interact()
+	elif event.is_action_pressed("exit_vehicle"):
+		_door_action()
 
 
 # ---------------------------------------------------------------- светът
@@ -875,6 +888,8 @@ func _on_delivery_answer(ok: bool, text: String, pay: int) -> void:
 
 
 func _interact() -> void:
+	if walker != null:
+		return
 	if attached != null:
 		if truck.speed_kmh() < 3.0 and pending_job == null:
 			_detach()
@@ -976,7 +991,13 @@ func _process(delta: float) -> void:
 		for r in wind_rotors.get_children():
 			(r as Node3D).rotate_object_local(Vector3.BACK, delta * 0.9)
 	hud.set_speed(truck.speed_kmh())
-	truck.controlled = playing and not hud.is_chat_open() and not settings_menu.is_open() and not showroom.active and not char_creator.active
+	var can_play: bool = playing and not hud.is_chat_open() and not settings_menu.is_open() and not showroom.active and not char_creator.active
+	truck.controlled = can_play and walker == null
+	if walker != null:
+		walker.controlled = can_play
+		walker.stick = touch.stick
+		walker.run_held = Input.is_action_pressed("run")
+	_update_door()
 	if playing and Input.is_action_just_pressed("settings") and not settings_menu.is_open():
 		settings_menu.open_menu()
 	minimap.position = hud.minimap_slot
@@ -1077,3 +1098,80 @@ func _notification(what: int) -> void:
 		return
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
 		_save()
+
+
+# ---------------------------------------------------------------- пеша
+
+func _player_pos() -> Vector3:
+	return walker.global_position if walker != null else truck.global_position
+
+
+func _door_point() -> Vector3:
+	return truck.global_transform * DOOR_LOCAL
+
+
+## Бутонът СЛЕЗ (спрял камион) / КАЧИ СЕ (до вратата на шофьора)
+func _update_door() -> void:
+	var text := ""
+	if playing and not showroom.active and not char_creator.active:
+		if walker == null:
+			if truck.speed_kmh() < 2.0 and truck.global_transform.basis.y.y > 0.7:
+				text = "СЛЕЗ"
+		elif walker.global_position.distance_to(_door_point()) < 2.6:
+			text = "КАЧИ СЕ"
+	touch.set_door(text)
+	if text != last_door and text != "" and not touch.visible:
+		hud.toast("F – %s" % text.to_lower(), Color(0.6, 0.95, 0.9))
+	last_door = text
+
+
+func _door_action() -> void:
+	if not playing or showroom.active or char_creator.active:
+		return
+	if walker == null:
+		if truck.speed_kmh() < 2.0 and truck.global_transform.basis.y.y > 0.7:
+			_get_out()
+	elif walker.global_position.distance_to(_door_point()) < 2.6:
+		_board()
+
+
+func _get_out() -> void:
+	walker = preload("res://scripts/walker.gd").new()
+	walker.name = "Walker"
+	add_child(walker)
+	walker.set_look(look if not look.is_empty() else preload("res://scripts/character.gd").default_look())
+	walker.cam = cam
+	# точката до вратата – на земята (лъч надолу)
+	var p := _door_point()
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 3.0, p + Vector3.DOWN * 4.0)
+	q.exclude = [truck.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		p = hit["position"] + Vector3.UP * 0.05
+	var side := truck.global_transform.basis.x
+	walker.place(p, atan2(side.x, side.z))
+	truck_audio.stop_engine()
+	cam.mode = 0
+	cam.target = walker
+	cam.behind(side)
+	hud.speedo.visible = false
+	minimap.truck = walker
+	world_map.truck = walker
+	touch.set_on_foot(true)
+
+
+func _board() -> void:
+	if walker == null:
+		return
+	walker.queue_free()
+	walker = null
+	cam.target = truck
+	cam.yaw = 0.0
+	cam.pitch = 0.0
+	cam.near = 0.1
+	minimap.truck = truck
+	world_map.truck = truck
+	touch.set_on_foot(false)
+	hud.speedo.visible = true
+	if playing:
+		truck_audio.start_engine()
