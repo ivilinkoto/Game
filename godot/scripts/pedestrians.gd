@@ -23,6 +23,8 @@ var truck: Node3D
 var trailer_fn: Callable              # () -> Node3D (закаченото ремарке или null)
 var timer := 0.0
 var rng := RandomNumberGenerator.new()
+var fallen := []                      # [тяло, време на изчезване]
+signal hit(strength: float)           # камионът блъсна човек (за звука)
 
 
 func _ready() -> void:
@@ -109,12 +111,18 @@ func _process(delta: float) -> void:
 		var trl: Node3D = trailer_fn.call() if trailer_fn.is_valid() else null
 		if trl != null:
 			tr_p = Vector2(trl.global_position.x, trl.global_position.z)
-	for wi in active:
+	for wi in active.keys():
 		var w: Dictionary = walkers[wi]
 		var node: Node3D = active[wi]
 		var at := _where(w, now)
 		var p: Vector2 = at[0]
 		var dir: Vector2 = at[1]
+		if float(w.get("gone_until", 0.0)) > now:
+			continue
+		# удар: човекът е в контура на камиона/ремаркето, а те се движат
+		if _hit_test(Vector3(p.x, 0.9, p.y)):
+			_knock(wi, node)
+			continue
 		# камионът близо пред пешеходеца – чака (времето му „спира“)
 		var blocked := false
 		for q in [tp, tr_p]:
@@ -139,7 +147,7 @@ func _pick_visible(eye: Vector2, now: float) -> void:
 		var w: Dictionary = walkers[wi]
 		var p: Vector2 = _where(w, now)[0]
 		var d := p.distance_to(eye)
-		if d < SHOW_DIST:
+		if d < SHOW_DIST and float(w.get("gone_until", 0.0)) < now:
 			cand.append([d, wi])
 	cand.sort_custom(func(a, b): return a[0] < b[0])
 	var want := {}
@@ -202,3 +210,80 @@ func _anim(node: Node3D, name: String, speed: float) -> void:
 	ap.play(a, 0.25)
 	ap.speed_scale = speed / 1.3 if name == "walk" else 1.0
 	ap.seek(randf() * anim.length, true)
+
+
+
+# ---------------------------------------------------------------- удар
+
+## Дали точката е вътре в камиона или ремаркето (с малък запас) и те се движат
+func _hit_test(p: Vector3) -> bool:
+	var trl: Node3D = trailer_fn.call() if trailer_fn.is_valid() else null
+	for b in [truck, trl]:
+		if b == null:
+			continue
+		var body := b as RigidBody3D
+		if body == null or body.linear_velocity.length() < 1.4:
+			continue
+		var local: Vector3 = b.global_transform.affine_inverse() * p
+		var half := Vector3(1.55, 2.5, 4.1) if b == truck else Vector3(1.6, 2.5, 7.0)
+		if absf(local.x) < half.x and absf(local.z) < half.z and local.y < half.y:
+			return true
+	return false
+
+
+## Човекът става физическо тяло, което ударът изхвърля; пада отпуснат и после изчезва
+func _knock(wi: int, node: Node3D) -> void:
+	var w: Dictionary = walkers[wi]
+	active.erase(wi)
+	w["gone_until"] = Time.get_unix_time_from_system() + 45.0          # след малко – отново на маршрута
+	var src: RigidBody3D = truck
+	var trl: Node3D = trailer_fn.call() if trailer_fn.is_valid() else null
+	if trl != null and trl.global_position.distance_to(node.global_position) < truck.global_position.distance_to(node.global_position):
+		src = trl as RigidBody3D
+	var v := src.linear_velocity
+	var body := RigidBody3D.new()
+	body.mass = 75.0
+	body.physics_material_override = PhysicsMaterial.new()
+	body.physics_material_override.friction = 0.9
+	body.physics_material_override.bounce = 0.05
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.28
+	cap.height = 1.7
+	cs.shape = cap
+	cs.position.y = 0.88
+	body.add_child(cs)
+	add_child(body)
+	body.global_transform = node.global_transform
+	node.get_parent().remove_child(node)
+	body.add_child(node)
+	node.transform = Transform3D()
+	# изхвърляне: по посоката на камиона + встрани от него + малко нагоре
+	var away: Vector3 = node.global_position - src.global_position
+	away.y = 0
+	away = away.normalized() if away.length() > 0.01 else Vector3.RIGHT
+	body.linear_velocity = v * 0.75 + away * minf(v.length() * 0.35, 4.0) + Vector3(0, minf(1.2 + v.length() * 0.12, 3.5), 0)
+	body.angular_velocity = Vector3(rng.randf_range(-3, 3), rng.randf_range(-2, 2), rng.randf_range(-3, 3))
+	_anim(node, "fall", 1.0)
+	var ap := node.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if ap != null and ap.has_animation(ap.current_animation):
+		ap.get_animation(ap.current_animation).loop_mode = Animation.LOOP_NONE
+		ap.seek(0.0, true)
+	fallen.append([body, Time.get_ticks_msec() + 7000, w["model"], node])
+	hit.emit(clampf(v.length() / 4.0, 0.5, 4.0))
+
+
+func _physics_process(_delta: float) -> void:
+	# паднали: след няколко секунди изчезват (моделът се връща за преизползване)
+	var now := Time.get_ticks_msec()
+	for k in range(fallen.size() - 1, -1, -1):
+		var f: Array = fallen[k]
+		if now > int(f[1]):
+			var body: RigidBody3D = f[0]
+			var node: Node3D = f[3]
+			body.remove_child(node)
+			add_child(node)
+			node.visible = false
+			pool[MODELS[f[2]]].append(node)
+			body.queue_free()
+			fallen.remove_at(k)

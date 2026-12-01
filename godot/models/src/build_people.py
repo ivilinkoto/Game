@@ -528,6 +528,32 @@ def animate(arm):
     trk2.name = "idle"
     trk2.strips.new("idle", 1, idle)
     arm.animation_data.action = None
+    # ---- падане (при удар): ръцете нагоре, коленете свити, гърбът извит – отпуснато тяло (0.8 с)
+    for pb in arm.pose.bones:
+        pb.rotation_mode = "QUATERNION"
+        pb.rotation_quaternion = (1, 0, 0, 0)
+        pb.location = (0, 0, 0)
+    fall = bpy.data.actions.new("fall")
+    arm.animation_data.action = fall
+    n = int(0.8 * FPS)
+    for fi in range(0, n + 1, 2):
+        k = fi / n
+        e = 1 - (1 - k) ** 3                     # бързо в началото, после спокойно
+        f = fi + 1
+        for s, side in (("l", 1), ("r", -1)):
+            rot_bone(arm, "upperarm_" + s, X, -95.0 * e, f)
+            rot_bone(arm, "lowerarm_" + s, X, -45.0 * e, f)
+            rot_bone(arm, "thigh_" + s, X, (-35.0 if s == "l" else -15.0) * e, f)
+            rot_bone(arm, "calf_" + s, X, (70.0 if s == "l" else 40.0) * e, f)
+            rot_bone(arm, "foot_" + s, X, 25.0 * e, f)
+        rot_bone(arm, "spine_01", X, -18.0 * e, f)
+        rot_bone(arm, "spine_03", X, -15.0 * e, f)
+        rot_bone(arm, "head", X, 25.0 * e, f)
+    fall.use_fake_user = True
+    trk3 = arm.animation_data.nla_tracks.new()
+    trk3.name = "fall"
+    trk3.strips.new("fall", 1, fall)
+    arm.animation_data.action = None
     bpy.ops.object.mode_set(mode="OBJECT")
 
 

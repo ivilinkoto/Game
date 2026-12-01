@@ -149,6 +149,7 @@ func _ready() -> void:
 	pedestrians.truck = truck
 	pedestrians.trailer_fn = func() -> Node3D: return attached
 	add_child(pedestrians)
+	pedestrians.hit.connect(func(st): truck_audio.impact(st * 2.0))
 	traffic_view = preload("res://scripts/traffic_view.gd").new()
 	traffic_view.name = "Traffic"
 	add_child(traffic_view)
