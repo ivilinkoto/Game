@@ -75,8 +75,19 @@ const DEPOTS := [
 # Бензиностанции и сервизи (засега само сгради; зареждането идва със следващата стъпка)
 const STATIONS := [
 	{"name": "Бензиностанция „Тракия“", "pos": Vector3(-950, 0, -175), "dir": Vector3(0, 0, -1), "kind": "fuel"},
-	{"name": "Бензиностанция и автосервиз", "pos": Vector3(1640, 0, -30), "dir": Vector3(0, 0, 1), "kind": "service"},
+	{"name": "Бензиностанция „Чирпан“", "pos": Vector3(1640, 0, -30), "dir": Vector3(0, 0, 1), "kind": "fuel"},
 ]
+
+# Автосервизи: отделни сгради (хале с отворена врата). „pos“ е центърът на халето, „dir“ сочи към пътя.
+# Влизаш с камиона през отворената врата и спираш – отваря се шоурумът (ремонт, по-късно подобрения).
+const SERVICES := [
+	{"name": "Автосервиз София", "pos": Vector3(-1960, 0, -372), "dir": Vector3(0, 0, -1)},
+	{"name": "Автосервиз Пловдив", "pos": Vector3(300, 0, -248), "dir": Vector3(0, 0, -1)},
+	{"name": "Автосервиз Бургас", "pos": Vector3(2050, 0, 285), "dir": Vector3(0, 0, -1)},
+]
+const SERVICE_DOOR_X := -8.0      # отворената врата (локално, вляво от центъра)
+const SERVICE_DOOR_W := 7.0
+const SERVICE_HALL := Vector2(34, 26)
 
 const CARGO := [
 	{"name": "Дървен материал", "rate": 1.0, "color": Color(0.62, 0.45, 0.25)},
@@ -113,6 +124,24 @@ static func station_at(pos: Vector3) -> int:
 
 static func has_service(st: int) -> bool:
 	return st >= 0 and STATIONS[st]["kind"] == "service"
+
+
+## В кой автосервиз е точката (вътре в халето, през отворената врата) или -1
+static func service_at(pos: Vector3) -> int:
+	for i in SERVICES.size():
+		var local := service_local(i, pos)
+		if absf(local.x - SERVICE_DOOR_X) < SERVICE_DOOR_W * 0.5 + 1.5 and local.z > -SERVICE_HALL.y * 0.5 and local.z < SERVICE_HALL.y * 0.5 + 4.0:
+			return i
+	return -1
+
+
+## Точката в координатите на сервиза (x – надясно, z – към пътя)
+static func service_local(i: int, pos: Vector3) -> Vector3:
+	var s: Dictionary = SERVICES[i]
+	var p: Vector3 = s["pos"]
+	var d: Vector3 = s["dir"]
+	var rot := atan2(d.x, d.z)
+	return Basis(Vector3.UP, rot).inverse() * (pos - p)
 
 
 static func refuel_cost(fuel: float) -> int:
@@ -240,9 +269,12 @@ static func all_roads() -> Array:
 	var all_paths := []
 	for r in roads:
 		all_paths.append(r["pts"])
-	for d in DEPOTS + STATIONS:
+	for d in DEPOTS + STATIONS + SERVICES:
 		var p: Vector3 = d["pos"]
 		var dir: Vector3 = d["dir"]
+		if SERVICES.has(d):
+			# при автосервиза пътят започва от отворената врата
+			p += Basis(Vector3.UP, atan2(dir.x, dir.z)) * Vector3(SERVICE_DOOR_X, 0, SERVICE_HALL.y * 0.5)
 		var gate := Vector2(p.x, p.z) + Vector2(dir.x, dir.z) * 22.0
 		var best := Vector2.ZERO
 		var bd := INF

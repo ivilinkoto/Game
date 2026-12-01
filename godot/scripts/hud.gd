@@ -667,6 +667,24 @@ func show_service(title: String, fuel: float, fuel_cost: int, damage: float, rep
 		btn_repair.disabled = repair_cost <= 0
 
 
+## Автосервиз: камионът е вътре и е спрял – бутон за шоурума
+func show_garage(title: String) -> void:
+	service_panel.visible = true
+	var key := "garage|" + title
+	if key == service_key:
+		return
+	service_key = key
+	service_title.text = title
+	service_info.text = "Ремонт и подобрения на камиона"
+	var ic := "res://assets/icons/map_service.png"
+	service_icon.texture = load(ic) if ResourceLoader.exists(ic) else null
+	service_icon.visible = service_icon.texture != null
+	btn_fuel.text = "ВЛЕЗ В ШОУРУМА"
+	btn_fuel.set_meta("kind", "showroom")
+	btn_fuel.disabled = false
+	btn_repair.visible = false
+
+
 func hide_service() -> void:
 	service_panel.visible = false
 	service_key = ""

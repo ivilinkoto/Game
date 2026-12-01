@@ -55,6 +55,7 @@ func _initialize() -> void:
 	_cities()
 	_depots()
 	_stations()
+	_service_yards()
 	_flush_buildings()
 	city.build()
 	_trees()
@@ -360,6 +361,11 @@ func _distance_field() -> void:
 	for s in GD.STATIONS:
 		var p: Vector3 = s["pos"]
 		_stamp(Vector2(p.x, p.z), 50.0 if s["kind"] == "service" else 35.0)
+	for s in GD.SERVICES:                       # автосервизите: халето + двор пред него
+		var p: Vector3 = s["pos"]
+		var d: Vector3 = s["dir"]
+		_stamp(Vector2(p.x, p.z), 30.0)
+		_stamp(Vector2(p.x, p.z) + Vector2(d.x, d.z) * 25.0, 25.0)
 	_stamp(Vector2(2520, 690), 60.0)          # пристанището
 	for st in city.stamps:                     # новите сгради (предградия, ферми)
 		_stamp(st[0], st[1])
@@ -911,6 +917,13 @@ func _depots() -> void:
 		var office := p + Vector3(dir.z, 0, -dir.x) * 32.0 - dir * 10.0
 		building(office.x, office.z, 12, 10, 6, "office", "roof", rot)
 		_label(d["name"], hall + Vector3(0, 17, 0), 180)
+
+
+func _service_yards() -> void:
+	for s in GD.SERVICES:
+		var p: Vector3 = s["pos"]
+		var d: Vector3 = s["dir"]
+		_yard(p + d * 22.0, d, 44.0)
 
 
 func _stations() -> void:

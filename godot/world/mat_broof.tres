@@ -1,19 +1,19 @@
 [gd_resource type="StandardMaterial3D" load_steps=5 format=3]
 
-[ext_resource type="Texture2D" path="res://assets/pbr/concrete/albedo.jpg" id="1_oxhpt"]
-[ext_resource type="Texture2D" path="res://assets/pbr/concrete/ao.jpg" id="2_d07bl"]
-[ext_resource type="Texture2D" path="res://assets/pbr/concrete/normal.jpg" id="3_u1fy1"]
-[ext_resource type="Texture2D" path="res://assets/pbr/concrete/rough.jpg" id="4_ayntx"]
+[ext_resource type="Texture2D" path="res://assets/pbr/concrete/albedo.jpg" id="1_nlod6"]
+[ext_resource type="Texture2D" path="res://assets/pbr/concrete/ao.jpg" id="2_1qrny"]
+[ext_resource type="Texture2D" path="res://assets/pbr/concrete/normal.jpg" id="3_rpeyt"]
+[ext_resource type="Texture2D" path="res://assets/pbr/concrete/rough.jpg" id="4_nbfeq"]
 
 [resource]
 albedo_color = Color(0.42, 0.42, 0.43, 1)
-albedo_texture = ExtResource("1_oxhpt")
-roughness_texture = ExtResource("4_ayntx")
+albedo_texture = ExtResource("1_nlod6")
+roughness_texture = ExtResource("4_nbfeq")
 normal_enabled = true
-normal_texture = ExtResource("3_u1fy1")
+normal_texture = ExtResource("3_rpeyt")
 ao_enabled = true
 ao_light_affect = 0.4
-ao_texture = ExtResource("2_d07bl")
+ao_texture = ExtResource("2_1qrny")
 uv1_scale = Vector3(0.25, 0.25, 0.25)
 uv1_triplanar = true
 uv1_triplanar_sharpness = 4.0

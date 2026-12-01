@@ -703,8 +703,8 @@ func buy_service(kind: String) -> void:
 					ok = true
 					text = "Заредени %d л  ·  −$%d" % [int(liters), cost]
 		"repair":
-			if not GameData.has_service(station):
-				text = "Тук няма автосервиз"
+			if pos == Vector3.INF or GameData.service_at(pos) < 0:
+				text = "Ремонт – само в автосервиз"
 			else:
 				var full := GameData.repair_cost(damage)
 				var part := clampf(float(money) / maxf(full, 1), 0.0, 1.0)

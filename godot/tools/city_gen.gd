@@ -58,6 +58,11 @@ func _init(builder) -> void:
 		var p: Vector3 = s["pos"]
 		blockers.append([Vector2(p.x, p.z), 50.0 if s["kind"] == "service" else 34.0])
 	blockers.append([Vector2(2520, 690), 70.0])
+	for s in GD.SERVICES:
+		var p: Vector3 = s["pos"]
+		var d: Vector3 = s["dir"]
+		blockers.append([Vector2(p.x, p.z), 30.0])
+		blockers.append([Vector2(p.x, p.z) + Vector2(d.x, d.z) * 25.0, 26.0])
 	_load_assets()
 
 

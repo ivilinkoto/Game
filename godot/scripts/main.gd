@@ -171,6 +171,11 @@ func _ready() -> void:
 	menu.set_fields(nick, server_address)
 	menu.play_online.connect(_on_menu_online)
 	menu.play_solo.connect(_on_menu_solo)
+	showroom = preload("res://scripts/showroom.gd").new()
+	showroom.name = "Showroom"
+	add_child(showroom)
+	showroom.repair_pressed.connect(func(): _buy_service("repair"))
+	showroom.closed.connect(_close_showroom)
 	settings_menu = preload("res://scripts/settings_menu.gd").new()
 	add_child(settings_menu)
 	menu.open_settings.connect(settings_menu.open_menu)
@@ -304,6 +309,7 @@ var traffic_view: Node3D
 var stations: Node3D
 var pedestrians: Node3D
 var settings_menu: CanvasLayer
+var showroom: Node3D
 var showcase: Camera3D
 var truck_audio: Node
 var route := PackedVector2Array()       # маршрутът до целта (по пътищата)
@@ -404,7 +410,12 @@ func _update_service(delta: float) -> void:
 	# прозорец на бензиностанцията / аварийна помощ
 	var stopped: bool = truck.speed_kmh() < 3.0
 	var st := GameData.station_at(truck.global_position)
-	if stopped and st >= 0 and not pending_service:
+	var sv := GameData.service_at(truck.global_position)
+	if showroom.active:
+		hud.hide_service()
+	elif stopped and sv >= 0:
+		hud.show_garage(GameData.SERVICES[sv]["name"])
+	elif stopped and st >= 0 and not pending_service:
 		var fuel_cost := GameData.refuel_cost(truck.fuel)
 		var rep_cost := GameData.repair_cost(truck.damage) if GameData.has_service(st) else -1
 		hud.show_service(GameData.STATIONS[st]["name"], truck.fuel, fuel_cost, truck.damage, rep_cost, false)
@@ -415,6 +426,9 @@ func _update_service(delta: float) -> void:
 
 
 func _buy_service(kind: String) -> void:
+	if kind == "showroom":
+		_open_showroom()
+		return
 	if online_mode:
 		if not pending_service:
 			pending_service = true
@@ -449,12 +463,44 @@ func _buy_service(kind: String) -> void:
 	money = solo_money
 	hud.set_money(money, deliveries)
 	_save()
+	_refresh_showroom()
+
+
+# ---------------------------------------------------------------- шоурум (автосервиз)
+
+func _open_showroom() -> void:
+	var sv := GameData.service_at(truck.global_position)
+	if sv < 0:
+		return
+	Input.action_press("handbrake")
+	Input.action_release("handbrake")
+	truck.linear_velocity = Vector3.ZERO
+	showroom.open(GameData.SERVICES[sv]["name"], truck.paint_mat.albedo_color)
+	_refresh_showroom()
+	hud.visible = false
+	touch.visible = false
+	daynight.sun.visible = false                  # студиото е под картата – само неговите светлини
+
+
+func _close_showroom() -> void:
+	hud.visible = true
+	touch.visible = DisplayServer.is_touchscreen_available()
+	daynight.sun.visible = true
+	cam.current = true
+
+
+func _refresh_showroom() -> void:
+	if showroom != null and showroom.active:
+		showroom.refresh(truck.damage, truck.fuel / GameData.FUEL_CAPACITY, GameData.repair_cost(truck.damage), money)
 
 
 func _on_service_answer(ok: bool, text: String, profile: Dictionary) -> void:
 	pending_service = false
 	_apply_profile(profile)
 	hud.toast(text, Color(0.6, 0.9, 1.0) if ok else Color(1, 0.5, 0.4))
+	if showroom.active:
+		showroom.message(text)
+		_refresh_showroom()
 
 
 func _toggle_lights() -> void:
@@ -881,7 +927,7 @@ func _process(delta: float) -> void:
 		for r in wind_rotors.get_children():
 			(r as Node3D).rotate_object_local(Vector3.BACK, delta * 0.9)
 	hud.set_speed(truck.speed_kmh())
-	truck.controlled = playing and not hud.is_chat_open() and not settings_menu.is_open()
+	truck.controlled = playing and not hud.is_chat_open() and not settings_menu.is_open() and not showroom.active
 	if playing and Input.is_action_just_pressed("settings") and not settings_menu.is_open():
 		settings_menu.open_menu()
 	minimap.position = hud.minimap_slot

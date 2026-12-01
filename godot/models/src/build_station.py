@@ -241,6 +241,111 @@ def build(kind):
     print("готова:", kind)
 
 
+def service_hall():
+    """Автосервиз – отделна сграда: хале 34×26×9 м, лицето към пътя (Blender -Y).
+    Отворена врата отляво (x=-8, 7×6.2 м) – камионът влиза вътре; затворена секционна врата отдясно.
+    Вътре: бетонен под с маркировка, подемник, шкафове с инструменти, стелаж с гуми, лампи, кран-греда."""
+    W, D, H = 34.0, 26.0, 9.0
+    x0, x1, y0, y1 = -W / 2, W / 2, -D / 2, D / 2
+    dx, dw, dh = -8.0, 7.0, 6.2
+    t = 0.3
+    G = MATS["StGarage"]
+    # стени (отвън и отвътре същия материал)
+    box(x0, x1, y1 - t, y1, 0, H, G, bevel=0.02)                                   # задна
+    box(x0, x0 + t, y0, y1, 0, H, G, bevel=0.02)                                   # лява
+    box(x1 - t, x1, y0, y1, 0, H, G, bevel=0.02)                                   # дясна
+    box(x0, dx - dw / 2, y0, y0 + t, 0, H, G, bevel=0.02)                          # отпред, вляво от вратата
+    box(dx + dw / 2, x1, y0, y0 + t, 0, H, G, bevel=0.02)                          # отпред, вдясно
+    box(dx - dw / 2, dx + dw / 2, y0, y0 + t, dh, H, G, bevel=0.02)                # над вратата
+    # ребра на ламарината отвън (по лицето и страните)
+    for k in range(int(W / 0.8)):
+        x = x0 + 0.4 + k * 0.8
+        if abs(x - dx) < dw / 2 + 0.2:
+            continue
+        box(x - 0.04, x + 0.04, y0 - 0.05, y0, 0.3, H - 0.6, MATS["StSteel"], bevel=0.0)
+    # покрив с лек наклон и капандури
+    box(x0 - 0.4, x1 + 0.4, y0 - 0.4, y1 + 0.4, H, H + 0.35, MATS["StDark"], bevel=0.05)
+    for k in range(3):
+        yy = y0 + D * (k + 1) / 4
+        box(x0 + 3, x1 - 3, yy - 0.6, yy + 0.6, H + 0.35, H + 0.75, MATS["StGlass"], bevel=0.05)
+    # фирмена ивица и табела (надписът е в играта)
+    box(x0 - 0.05, x1 + 0.05, y0 - 0.12, y0 - 0.02, H - 1.4, H - 0.4, MATS["StStripe"], bevel=0.02)
+    box(x0 - 0.05, x1 + 0.05, y0 - 0.14, y0 - 0.02, H - 0.45, H - 0.3, MATS["StAccent"], bevel=0.01)
+    # рамка на отворената врата (жълто-черна) и навита ролетна врата горе
+    for sx in (-1, 1):
+        x = dx + sx * (dw / 2 + 0.12)
+        box(x - 0.12, x + 0.12, y0 - 0.15, y0 + 0.3, 0, dh + 0.2, MATS["StYellow"], bevel=0.02)
+    box(dx - dw / 2 - 0.24, dx + dw / 2 + 0.24, y0 - 0.15, y0 + 0.3, dh, dh + 0.24, MATS["StYellow"], bevel=0.02)
+    cyl(0.35, dw, (dx, y0 + 0.6, dh - 0.4), "X", MATS["StSteel"], verts=16)
+    # затворената врата: хоризонтални секции
+    cx = 8.0
+    box(cx - dw / 2, cx + dw / 2, y0 - 0.02, y0 + 0.05, 0, dh, MATS["StDark"], bevel=0.0)
+    for k in range(10):
+        z = 0.1 + k * dh / 10
+        box(cx - dw / 2 + 0.1, cx + dw / 2 - 0.1, y0 - 0.08, y0 - 0.02, z, z + dh / 10 - 0.06, MATS["StGarage"], bevel=0.01)
+    box(cx - dw / 2 + 0.4, cx + dw / 2 - 0.4, y0 - 0.09, y0 - 0.07, 3.6, 4.1, MATS["StGlass"], bevel=0.0)
+    # прозорци високо по страните
+    for sx in (-1, 1):
+        for k in range(4):
+            yy = y0 + 4 + k * 6
+            x = x0 - 0.02 if sx < 0 else x1 + 0.02
+            box(*sorted((x, x + sx * 0.05)), yy - 1.8, yy + 1.8, 5.5, 7.2, MATS["StGlass"], bevel=0.0)
+    # ---- вътре
+    box(x0 + t, x1 - t, y0 + t, y1 - t, 0.0, 0.04, MATS["StConcrete"], bevel=0.0)                 # под
+    for sx in (-1, 1):                                                                          # жълти линии на клетките
+        box(dx + sx * (dw / 2 + 0.6) - 0.08, dx + sx * (dw / 2 + 0.6) + 0.08, y0 + 1, y1 - 3, 0.04, 0.05, MATS["StYellow"], bevel=0.0)
+        box(cx + sx * (dw / 2 + 0.6) - 0.08, cx + sx * (dw / 2 + 0.6) + 0.08, y0 + 1, y1 - 3, 0.04, 0.05, MATS["StYellow"], bevel=0.0)
+    # подемник в дясната клетка (4 колони) и смазочен канал (тъмна ивица)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            box(cx + sx * 2.2 - 0.2, cx + sx * 2.2 + 0.2, 2 + sy * 5 - 0.2, 2 + sy * 5 + 0.2, 0.05, 4.2, MATS["StRed"], bevel=0.03)
+    box(dx - 0.6, dx + 0.6, y0 + 4, y1 - 5, 0.04, 0.06, MATS["StDark"], bevel=0.0)
+    # шкафове с инструменти по задната стена, работен тезгях, стелаж с гуми
+    for k in range(6):
+        x = x0 + 2 + k * 1.3
+        box(x, x + 1.2, y1 - 1.0, y1 - t, 0.05, 1.9, MATS["StRed"], bevel=0.03)
+        box(x + 0.05, x + 1.15, y1 - 1.02, y1 - 1.0, 0.3, 1.8, MATS["StSteel"], bevel=0.0)
+    box(x1 - 9, x1 - 2, y1 - 1.4, y1 - t, 0.9, 1.0, MATS["StSteel"], bevel=0.02)
+    for k in range(3):
+        for j in range(4):
+            cyl(0.5, 0.3, (x1 - 1.2, y0 + 6 + j * 1.1, 0.6 + k * 1.1), "Y", MATS["StDark"], verts=16)
+    # кран-греда и лампи под покрива
+    box(x0 + 1, x1 - 1, -0.3, 0.3, H - 1.2, H - 0.9, MATS["StYellow"], bevel=0.02)
+    for k in range(3):
+        for j in range(2):
+            x = -10 + k * 10
+            y = -5 + j * 10
+            box(x - 1.4, x + 1.4, y - 0.3, y + 0.3, H - 0.6, H - 0.5, MATS["StDark"], bevel=0.0)
+            box(x - 1.3, x + 1.3, y - 0.22, y + 0.22, H - 0.62, H - 0.6, MATS["StLight"], bevel=0.0)
+    # офис отстрани (стъклено лице)
+    box(x1, x1 + 8, y0, y0 + 10, 0, 4.2, MATS["StWhite"], bevel=0.04)
+    box(x1 + 0.3, x1 + 7.7, y0 - 0.03, y0 + 0.02, 0.6, 3.6, MATS["StGlass"], bevel=0.0)
+    box(x1 - 0.2, x1 + 8.2, y0 - 0.2, y0 + 10.2, 4.2, 4.45, MATS["StStripe"], bevel=0.03)
+    # удари: стените с отвор за вратата, офисът, подемникът
+    col("Wall", x0, x1, y1 - t, y1, 0, H)
+    col("Wall", x0, x0 + t, y0, y1, 0, H)
+    col("Wall", x1 - t, x1, y0, y1, 0, H)
+    col("Wall", x0, dx - dw / 2, y0, y0 + t, 0, H)
+    col("Wall", dx + dw / 2, x1, y0, y0 + t, 0, H)
+    col("Wall", dx - dw / 2, dx + dw / 2, y0, y0 + t, dh, H)
+    col("Roof", x0, x1, y0, y1, H, H + 0.4)
+    col("Office", x1, x1 + 8, y0, y0 + 10, 0, 4.4)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            col("Lift", cx + sx * 2.2 - 0.2, cx + sx * 2.2 + 0.2, 2 + sy * 5 - 0.2, 2 + sy * 5 + 0.2, 0, 4.2)
+
+
+def build_hall():
+    reset_scene()
+    st_materials()
+    PARTS.clear()
+    COLS.clear()
+    service_hall()
+    join("Station", PARTS)
+    export(os.path.join(OUT, "station_hall.glb"), ["Station"] + COLS)
+    print("готово: хале")
+
+
 build("fuel")
-build("service")
+build_hall()
 print("ГОТОВО")

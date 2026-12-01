@@ -107,6 +107,12 @@ func _draw() -> void:
 		if q.distance_to(mid) > r - 8:
 			q = mid + (q - mid).normalized() * (r - 8)        # на ръба, за да се знае посоката
 		MapIcons.station(self, q, st["kind"], 9.0)
+	for st in GameData.SERVICES:
+		var sp: Vector3 = st["pos"]
+		var q := _to_map(Vector2(sp.x, sp.z), center, rot)
+		if q.distance_to(mid) > r - 8:
+			q = mid + (q - mid).normalized() * (r - 8)        # на ръба, за да се знае посоката
+		MapIcons.station(self, q, "service", 9.0)
 	if target != Vector3.INF:
 		var q := _to_map(Vector2(target.x, target.z), center, rot)
 		if q.distance_to(mid) > r - 10:
