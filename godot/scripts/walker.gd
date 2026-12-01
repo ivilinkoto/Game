@@ -3,8 +3,8 @@ extends CharacterBody3D
 ## Посоката е спрямо камерата: напред = накъдето гледа камерата.
 
 const Character := preload("res://scripts/character.gd")
-const WALK := 1.7
-const RUN := 4.6
+const WALK := 1.45
+const RUN := 4.0
 const GRAVITY := 18.0
 
 var body: Node3D                 # видимият персонаж
@@ -65,12 +65,7 @@ func _physics_process(delta: float) -> void:
 	if speed > 0.2:
 		var yaw := atan2(velocity.x, velocity.z)
 		body.rotation.y = lerp_angle(body.rotation.y, yaw, clampf(delta * 10.0, 0.0, 1.0))
-	if speed > 3.0:
-		body.play("run", speed / 4.4)
-	elif speed > 0.25:
-		body.play("walk", clampf(speed / 1.45, 0.5, 1.6))
-	else:
-		body.play("idle")
+	body.play_move(speed)
 
 
 func facing() -> Vector3:

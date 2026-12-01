@@ -949,9 +949,27 @@ func _build_boards() -> void:
 		var l: Label3D = w._label(bd[2], pos, 120, Color(0.08, 0.08, 0.1), false, bd[1])
 		l.outline_size = 0
 		l.pixel_size = 0.016
-		l.width = 700.0
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.visibility_range_end = 400.0
+		# текстът трябва да се събере в табелото (12 × 3.4 м): на един ред или на два, с по-малък шрифт
+		var font: Font = preload("res://scripts/ui_theme.gd").font(800)
+		l.font = font
+		var max_w := 10.6 / l.pixel_size
+		var max_h := 2.9 / l.pixel_size
+		var text: String = bd[2]
+		var fs := 120
+		var two := false
+		while fs > 30:
+			var w1 := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			if w1 <= max_w and fs * 1.25 <= max_h:
+				break
+			if w1 * 0.62 <= max_w and fs * 2.5 <= max_h:
+				two = true
+				break
+			fs -= 4
+		l.font_size = fs
+		if two:
+			l.width = max_w
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 
 ## Дали точката е в нива (там не растат горски дървета)

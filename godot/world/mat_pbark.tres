@@ -1,19 +1,19 @@
 [gd_resource type="StandardMaterial3D" load_steps=5 format=3]
 
-[ext_resource type="Texture2D" path="res://assets/pbr/wood/albedo.jpg" id="1_nw7gt"]
-[ext_resource type="Texture2D" path="res://assets/pbr/wood/ao.jpg" id="2_jaoir"]
-[ext_resource type="Texture2D" path="res://assets/pbr/wood/normal.jpg" id="3_gebxa"]
-[ext_resource type="Texture2D" path="res://assets/pbr/wood/rough.jpg" id="4_tti85"]
+[ext_resource type="Texture2D" path="res://assets/pbr/wood/albedo.jpg" id="1_awlos"]
+[ext_resource type="Texture2D" path="res://assets/pbr/wood/ao.jpg" id="2_ajk8y"]
+[ext_resource type="Texture2D" path="res://assets/pbr/wood/normal.jpg" id="3_e4hcc"]
+[ext_resource type="Texture2D" path="res://assets/pbr/wood/rough.jpg" id="4_pj5ok"]
 
 [resource]
 albedo_color = Color(0.5, 0.4, 0.32, 1)
-albedo_texture = ExtResource("1_nw7gt")
-roughness_texture = ExtResource("4_tti85")
+albedo_texture = ExtResource("1_awlos")
+roughness_texture = ExtResource("4_pj5ok")
 normal_enabled = true
-normal_texture = ExtResource("3_gebxa")
+normal_texture = ExtResource("3_e4hcc")
 ao_enabled = true
 ao_light_affect = 0.4
-ao_texture = ExtResource("2_jaoir")
+ao_texture = ExtResource("2_ajk8y")
 uv1_triplanar = true
 uv1_triplanar_sharpness = 4.0
 uv1_world_triplanar = true

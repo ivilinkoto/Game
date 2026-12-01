@@ -16,7 +16,6 @@ var truck: VehicleBody3D
 var cam: Camera3D
 var hud: CanvasLayer
 var touch: CanvasLayer
-var arrow: Node3D
 var beacon: MeshInstance3D
 
 var money := 500                     # показаните пари (онлайн – от сървъра)
@@ -81,8 +80,6 @@ func _ready() -> void:
 	add_child(cam)
 	cam.make_current()
 
-	arrow = _make_arrow()
-	add_child(arrow)
 	beacon = _make_beacon()
 	add_child(beacon)
 
@@ -687,24 +684,6 @@ func _mat(color: Color, rough := 0.9) -> StandardMaterial3D:
 	return m
 
 
-func _make_arrow() -> Node3D:
-	var pivot := Node3D.new()
-	var mi := MeshInstance3D.new()
-	var cone := CylinderMesh.new()
-	cone.top_radius = 0.0
-	cone.bottom_radius = 0.6
-	cone.height = 1.8
-	mi.mesh = cone
-	mi.rotation_degrees = Vector3(-90, 0, 0)    # върхът сочи напред (-Z)
-	var m := _mat(Color(1, 0.75, 0.15), 0.4)
-	m.emission_enabled = true
-	m.emission = Color(1, 0.6, 0.1)
-	m.emission_energy_multiplier = 0.6
-	mi.material_override = m
-	pivot.add_child(mi)
-	return pivot
-
-
 func _make_beacon() -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
@@ -1056,11 +1035,6 @@ func _process(delta: float) -> void:
 		var tr := _nearest_trailer()
 		if tr != null:
 			t = tr.kingpin_global()
-	arrow.global_position = truck.global_position + Vector3(0, 4.6, 0)
-	var flat := Vector3(t.x, arrow.global_position.y, t.z)
-	arrow.visible = flat.distance_to(arrow.global_position) > 8.0
-	if arrow.visible:
-		arrow.look_at(flat, Vector3.UP)
 	beacon.global_position = Vector3(t.x, 30, t.z)
 	minimap.target = t if t != truck.global_position else Vector3.INF
 	world_map.target = minimap.target
@@ -1180,3 +1154,11 @@ func _board() -> void:
 	hud.speedo.visible = true
 	if playing:
 		truck_audio.start_engine()
+
+
+## Админ команда /fix: камионът и товарът – като нови
+func admin_repair() -> void:
+	truck.damage = 0.0
+	if attached != null:
+		attached.cargo_damage = 0.0
+	_refresh_showroom()

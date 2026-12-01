@@ -163,6 +163,19 @@ func _load_model(g: String) -> void:
 	play("idle")
 
 
+## Анимация според скоростта на движение (м/с) – темпото на краката съвпада със скоростта
+func play_move(v: float) -> void:
+	var sp: Dictionary = meta()[_gender].get("speeds", {})
+	var walk_nat: float = float(sp.get("walk", 1.1))
+	var run_nat: float = float(sp.get("run", 2.0)) * 1.75     # при бягане има и фаза „във въздуха“
+	if v > 2.6:
+		play("run", clampf(v / run_nat, 0.7, 1.4))
+	elif v > 0.25:
+		play("walk", clampf(v / walk_nat, 0.6, 1.5))
+	else:
+		play("idle")
+
+
 func play(a: String, speed: float = 1.0) -> void:
 	if anim == null:
 		return

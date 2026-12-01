@@ -200,12 +200,7 @@ func _physics_process(delta: float) -> void:
 		person.global_position = before.lerp(f_pos, k)
 		person.rotation.y = lerp_angle(person.rotation.y, f_yaw, k)
 		f_speed = lerpf(f_speed, Vector2(person.global_position.x - before.x, person.global_position.z - before.z).length() / maxf(delta, 0.001), clampf(delta * 6.0, 0.0, 1.0))
-		if f_speed > 3.0:
-			person.play("run", f_speed / 4.4)
-		elif f_speed > 0.3:
-			person.play("walk", clampf(f_speed / 1.45, 0.5, 1.6))
-		else:
-			person.play("idle")
+		person.play_move(f_speed if f_speed > 0.3 else 0.0)
 		name_label.global_position = person.global_position + Vector3(0, 2.15, 0)
 	name_label.pixel_size = 0.008 if person != null else 0.02
 	_update_engine(delta)

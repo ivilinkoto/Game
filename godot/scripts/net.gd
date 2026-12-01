@@ -600,6 +600,9 @@ func _command(id: int, text: String) -> void:
 			var lines := ["Команди: /help"]
 			if lvl >= 1:
 				lines.append("/day – ден, /night – нощ, /time <час 0-23>")
+				lines.append("/fix – поправя камиона и товара")
+			if lvl >= 2:
+				lines.append("/fix <име> – поправя камиона и товара на друг играч")
 			if lvl >= 5:
 				lines.append("/admin <име> <ниво 0-4> – дава или маха админ права")
 			_say(id, "\n".join(lines))
@@ -617,6 +620,31 @@ func _command(id: int, text: String) -> void:
 				hour = clampf(parts[1].to_float(), 0.0, 23.99)
 			_set_hour(hour)
 			_chat_all("", "%s смени часа на %02d:00" % [nick, int(hour)])
+		"fix", "поправи":
+			if lvl < 1:
+				_say(id, "Нямаш права за тази команда.")
+				return
+			var who := id
+			if parts.size() >= 2:
+				if lvl < 2:
+					_say(id, "Само администратор може да поправя чужд камион.")
+					return
+				who = -1
+				for pid in sessions:
+					if sessions[pid] == parts[1].to_lower():
+						who = pid
+				if who < 0:
+					_say(id, "%s не е в играта." % parts[1])
+					return
+			accounts.accounts[sessions[who]]["damage"] = 0.0
+			accounts.save()
+			admin_repair.rpc_id(who)
+			profile_push.rpc_id(who, _profile(who))
+			if who == id:
+				_say(id, "Камионът и товарът са поправени.")
+			else:
+				_say(id, "Поправи камиона на %s." % players[who]["name"])
+				_say(who, "%s поправи камиона и товара ти." % nick)
 		"admin":
 			if lvl < 5:
 				_say(id, "Само основателят може да дава админ права.")
@@ -643,6 +671,13 @@ func _command(id: int, text: String) -> void:
 						player_level.rpc_id(other, pid, new_lvl)
 		_:
 			_say(id, "Непозната команда. Напиши /help")
+
+
+## Админ поправка: камионът и товарът стават като нови
+@rpc("authority", "reliable")
+func admin_repair() -> void:
+	if game != null:
+		game.admin_repair()
 
 
 @rpc("authority", "reliable")

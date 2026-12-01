@@ -396,7 +396,15 @@ def build_person(p):
                 [[vts[t] if 0 <= t < len(vts) else (0, 0) for _, t in f] for _, f in fs], eye_mat, wfn_eye, arm)
 
     arms_down_rest(arm)
-    animate(arm)
+    relax_rest(arm)
+    animate(arm)                     # оттук остава само падането
+    for trk in list(arm.animation_data.nla_tracks):
+        if trk.name in ("walk", "idle"):
+            arm.animation_data.nla_tracks.remove(trk)
+    for name in ("walk", "idle"):
+        if name in bpy.data.actions:
+            bpy.data.actions.remove(bpy.data.actions[name])
+    make_anims(arm)
     # лицето на хората в MakeHuman е към -Y в Blender = +Z в Godot (както колите)
     bpy.ops.object.select_all(action="SELECT")
     path = os.path.join(OUT, "person_%s.glb" % p["name"])
@@ -459,7 +467,7 @@ def arms_down_rest(arm):
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
-def animate(arm):
+def animate(arm, fall_only=False):
     bpy.context.view_layer.objects.active = arm
     bpy.ops.object.mode_set(mode="POSE")
     arm.animation_data_create()
@@ -555,6 +563,238 @@ def animate(arm):
     trk3.strips.new("fall", 1, fall)
     arm.animation_data.action = None
     bpy.ops.object.mode_set(mode="OBJECT")
+
+
+# ------------------------------------------------------------ поза в покой и анимации
+# Анимациите са по истински криви на походката (биомеханика): ъгли в тазобедрената става,
+# коляното и глезена през цикъла, таз, който се надига/накланя/завърта, ръце в противофаза,
+# гръб и глава, които компенсират. Височината на таза се смята така, че стъпалото на
+# опорния крак винаги да стои на земята (без потъване и „летене“).
+
+def _q(axis, deg):
+    return Quaternion(Vector(axis), math.radians(deg))
+
+
+def key_rot(arm, name, R, frame):
+    """R – завъртане в пространството на скелета (в покой); записва се като ключ."""
+    pb = arm.pose.bones[name]
+    M = pb.bone.matrix_local.to_3x3()
+    pb.rotation_mode = "QUATERNION"
+    pb.rotation_quaternion = (M.inverted() @ R.to_matrix() @ M).to_quaternion()
+    pb.keyframe_insert("rotation_quaternion", frame=frame)
+
+
+def key_loc(arm, name, off, frame):
+    pb = arm.pose.bones[name]
+    M = pb.bone.matrix_local.to_3x3()
+    pb.location = M.inverted() @ Vector(off)
+    pb.keyframe_insert("location", frame=frame)
+
+
+def relax_rest(arm):
+    """Лактите почти изпънати (ръцете висят покрай тялото), пръстите леко свити – като нова поза в покой."""
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode="POSE")
+    for s, side in (("l", 1), ("r", -1)):
+        pb = arm.pose.bones["lowerarm_" + s]
+        b = pb.bone
+        d = (b.tail_local - b.head_local).normalized()
+        want = Vector((0.06 * side, -0.14, -1.0)).normalized()
+        M = b.matrix_local.to_3x3()
+        pb.rotation_mode = "QUATERNION"
+        pb.rotation_quaternion = (M.inverted() @ d.rotation_difference(want).to_matrix() @ M).to_quaternion()
+        palm = Vector((-side, 0.0, 0.0))            # дланите гледат към бедрата
+        for fname, curls in (("index", (14, 22, 14)), ("middle", (16, 24, 14)), ("ring", (18, 26, 14)), ("pinky", (20, 28, 14))):
+            for k, deg in enumerate(curls):
+                fb = arm.pose.bones["%s_%02d_%s" % (fname, k + 1, s)]
+                fd = (fb.bone.tail_local - fb.bone.head_local).normalized()
+                ax = fd.cross(palm)
+                if ax.length < 1e-4:
+                    continue
+                FM = fb.bone.matrix_local.to_3x3()
+                fb.rotation_mode = "QUATERNION"
+                fb.rotation_quaternion = (FM.inverted() @ Quaternion(ax.normalized(), math.radians(deg)).to_matrix() @ FM).to_quaternion()
+    bpy.context.view_layer.update()
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for ob in [o for o in bpy.data.objects if o.type == "MESH"]:
+        bpy.context.view_layer.objects.active = ob
+        bpy.ops.object.modifier_apply(modifier="arm")
+        mod = ob.modifiers.new("arm", "ARMATURE")
+        mod.object = arm
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode="POSE")
+    bpy.ops.pose.select_all(action="SELECT")
+    bpy.ops.pose.armature_apply(selected=False)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def finger_curl(arm, s, side, amount, f):
+    """Допълнително свиване на пръстите (юмрук при бягане)."""
+    palm = Vector((-side, 0.0, 0.0))
+    for fname in ("index", "middle", "ring", "pinky"):
+        for k, deg in enumerate((45, 55, 35)):
+            fb = arm.pose.bones["%s_%02d_%s" % (fname, k + 1, s)]
+            fd = (fb.bone.tail_local - fb.bone.head_local).normalized()
+            ax = fd.cross(palm)
+            if ax.length > 1e-4:
+                key_rot(arm, fb.name, Quaternion(ax.normalized(), math.radians(deg * amount)), f)
+
+
+def curve(table, ph):
+    """Плавна (Catmull-Rom) затворена крива през точки [(фаза 0..1, стойност)]."""
+    n = len(table)
+    ph %= 1.0
+    i = 0
+    while i < n - 1 and table[i + 1][0] <= ph:
+        i += 1
+    t0, v1 = table[i]
+    t1, v2 = table[(i + 1) % n]
+    if t1 <= t0:
+        t1 += 1.0
+    v0 = table[(i - 1) % n][1]
+    v3 = table[(i + 2) % n][1]
+    u = (ph - t0) / (t1 - t0) if t1 > t0 else 0.0
+    return 0.5 * ((2 * v1) + (-v0 + v2) * u + (2 * v0 - 5 * v1 + 4 * v2 - v3) * u * u + (-v0 + 3 * v1 - 3 * v2 + v3) * u ** 3)
+
+
+# ъгли в градуси; фаза 0 = петата на крака стъпва
+WALK = dict(
+    T=1.12,
+    hip=[(0.0, 28), (0.12, 22), (0.3, 6), (0.5, -9), (0.6, -4), (0.72, 14), (0.86, 30), (0.95, 30)],
+    knee=[(0.0, 4), (0.13, 16), (0.3, 7), (0.42, 5), (0.6, 36), (0.72, 60), (0.84, 38), (0.94, 6)],
+    ankle=[(0.0, 0), (0.07, -6), (0.25, 6), (0.45, 11), (0.55, 0), (0.64, -17), (0.75, -4), (0.9, 2)],
+    toe=[(0.0, 0), (0.4, 0), (0.55, 22), (0.65, 12), (0.75, 0)],
+    lean=3.0, arm_k=0.8, arm_off=-3.0, elbow=(12.0, 0.7), fist=0.0, yaw_k=0.14, roll=3.5, sway=0.022, flight=0.0,
+    head=-2.0)
+RUN = dict(
+    T=0.70,
+    hip=[(0.0, 34), (0.12, 18), (0.3, -10), (0.4, -14), (0.55, 10), (0.7, 42), (0.85, 48), (0.95, 40)],
+    knee=[(0.0, 22), (0.12, 42), (0.3, 22), (0.4, 30), (0.55, 92), (0.68, 110), (0.82, 70), (0.94, 30)],
+    ankle=[(0.0, 4), (0.12, 16), (0.3, -12), (0.4, -26), (0.55, -10), (0.75, 4), (0.9, 6)],
+    toe=[(0.0, 0), (0.25, 10), (0.38, 26), (0.5, 0)],
+    lean=10.0, arm_k=0.55, arm_off=-14.0, elbow=(88.0, 0.3), fist=1.0, yaw_k=0.18, roll=4.5, sway=0.015, flight=0.05,
+    head=-7.0)
+
+
+def leg_geom(arm):
+    def L(n):
+        b = arm.data.bones[n]
+        return (b.tail_local - b.head_local).length
+    foot = arm.data.bones["foot_l"]
+    ball = arm.data.bones["ball_l"]
+    a0 = foot.head_local.z                           # височина на глезена в покой
+    to_ball = abs(ball.head_local.y - foot.head_local.y)
+    return L("thigh_l"), (arm.data.bones["foot_l"].head_local - arm.data.bones["calf_l"].head_local).length, a0, to_ball
+
+
+def gait(arm, name, P):
+    X, Y, Z = (1, 0, 0), (0, 1, 0), (0, 0, 1)
+    Lt, Ls, a0, lb = leg_geom(arm)
+    act = bpy.data.actions.new(name)
+    arm.animation_data.action = act
+    n = int(round(P["T"] * FPS))
+    ankle_x = []
+    for fi in range(n + 1):
+        ph = fi / n
+        f = fi + 1
+        legs = {}
+        for s, off in (("r", 0.0), ("l", 0.5)):
+            p = (ph + off) % 1.0
+            H = curve(P["hip"], p)
+            K = max(0.0, curve(P["knee"], p))
+            A = curve(P["ankle"], p)
+            legs[s] = (H, K, A, curve(P["toe"], p))
+        # въртене и накланяне на таза
+        yaw = P["yaw_k"] * (legs["r"][0] - legs["l"][0])          # десният крак напред -> дясната страна напред
+        roll = P["roll"] * math.sin(2 * math.pi * ph)            # таза пада към крака във въздуха
+        # височина: стъпалото на опорния крак – на земята
+        need = []
+        for s in ("r", "l"):
+            H, K, A, _ = legs[s]
+            ts = math.radians(H - K)                              # наклон на подбедрицата
+            pitch = -(H - K) - A                                  # наклон на стъпалото (+ = пръстите надолу)
+            pr = math.radians(pitch)
+            ah = a0 * math.cos(pr) + (lb * math.sin(pr) if pitch > 0 else 0.05 * math.sin(-pr))
+            need.append(Lt * math.cos(math.radians(H)) + Ls * math.cos(ts) + ah)
+            if s == "r":
+                ankle_x.append(Lt * math.sin(math.radians(H)) + Ls * math.sin(ts))
+        rest = Lt + Ls + a0
+        lift = P["flight"] * max(0.0, math.sin(2 * math.pi * ((ph * 2) % 1.0 - 0.15))) if P["flight"] else 0.0
+        dz = max(need) - rest + lift
+        sway = P["sway"] * math.cos(2 * math.pi * (ph - 0.25))   # тежестта – над опорния крак
+        key_loc(arm, "pelvis", (-sway, 0.0, dz), f)
+        key_rot(arm, "pelvis", _q(Z, yaw) @ _q(Y, roll), f)
+        for s, side in (("r", -1), ("l", 1)):
+            H, K, A, T = legs[s]
+            # бедрото компенсира наклона на таза, за да остане кракът изправен
+            key_rot(arm, "thigh_" + s, _q(Y, -roll) @ _q(X, -H), f)
+            key_rot(arm, "calf_" + s, _q(X, K), f)
+            key_rot(arm, "foot_" + s, _q(X, -A), f)
+            key_rot(arm, "ball_" + s, _q(X, -T), f)
+            # ръцете: обратно на крака от същата страна
+            S = -P["arm_k"] * (H - 10.0) + P["arm_off"]
+            E = P["elbow"][0] + P["elbow"][1] * max(0.0, S)
+            key_rot(arm, "upperarm_" + s, _q(X, -S) @ _q(Y, -side * 3.0), f)
+            key_rot(arm, "lowerarm_" + s, _q(X, -E), f)
+            key_rot(arm, "hand_" + s, _q(X, -4.0), f)
+            if P["fist"] > 0.0:
+                finger_curl(arm, s, side, P["fist"], f)
+        # гърбът се завърта обратно на таза, главата гледа напред
+        key_rot(arm, "spine_01", _q(Z, -0.8 * yaw) @ _q(Y, -0.6 * roll) @ _q(X, P["lean"] * 0.5), f)
+        key_rot(arm, "spine_02", _q(X, P["lean"] * 0.3), f)
+        key_rot(arm, "spine_03", _q(Z, -0.7 * yaw) @ _q(X, P["lean"] * 0.2 + 1.0 * math.cos(4 * math.pi * ph)), f)
+        key_rot(arm, "neck_01", _q(Z, 0.3 * yaw), f)
+        key_rot(arm, "head", _q(Z, 0.2 * yaw) @ _q(Y, 0.4 * roll) @ _q(X, P["head"] - 0.5 * math.cos(4 * math.pi * ph)), f)
+    act.use_fake_user = True
+    trk = arm.animation_data.nla_tracks.new()
+    trk.name = name
+    trk.strips.new(name, 1, act)
+    arm.animation_data.action = None
+    # естествена скорост: колко назад минава стъпалото на опорния крак за една стъпка
+    i0, i1 = 0, int(0.5 * n)
+    v = (ankle_x[i0] - ankle_x[i1]) / (0.5 * P["T"])
+    print("АНИМАЦИЯ %s: цикъл %.2f с, скорост %.2f м/с" % (name, P["T"], v))
+    return v
+
+
+def idle_anim(arm):
+    X, Y, Z = (1, 0, 0), (0, 1, 0), (0, 0, 1)
+    act = bpy.data.actions.new("idle")
+    arm.animation_data.action = act
+    n = 4 * FPS
+    for fi in range(0, n + 1, 2):
+        ph = fi / n
+        f = fi + 1
+        br = math.sin(2 * math.pi * ph * 2)               # дишане (2 вдишвания)
+        w = math.sin(2 * math.pi * ph)                    # бавно пренасяне на тежестта
+        key_loc(arm, "pelvis", (0.012 * w, 0.0, -0.004 - 0.003 * abs(w)), f)
+        key_rot(arm, "pelvis", _q(Y, 1.2 * w), f)
+        for s, side in (("r", -1), ("l", 1)):
+            bend = 4.0 + 3.0 * max(0.0, side * w)          # кракът без тежест е леко свит
+            key_rot(arm, "thigh_" + s, _q(Y, -1.2 * w) @ _q(X, -bend * 0.5), f)
+            key_rot(arm, "calf_" + s, _q(X, bend), f)
+            key_rot(arm, "foot_" + s, _q(X, -bend * 0.5), f)
+            key_rot(arm, "upperarm_" + s, _q(X, 1.5 * br - 2.0) @ _q(Y, -side * 2.0), f)
+            key_rot(arm, "lowerarm_" + s, _q(X, -8.0 - 1.0 * br), f)
+        key_rot(arm, "spine_01", _q(Y, -0.8 * w), f)
+        key_rot(arm, "spine_03", _q(X, 0.8 * br), f)
+        key_rot(arm, "head", _q(Z, 7.0 * math.sin(2 * math.pi * ph * 0.5 + 0.6)) @ _q(X, -1.5), f)
+    act.use_fake_user = True
+    trk = arm.animation_data.nla_tracks.new()
+    trk.name = "idle"
+    trk.strips.new("idle", 1, act)
+    arm.animation_data.action = None
+
+
+def make_anims(arm):
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode="POSE")
+    arm.animation_data_create()
+    speeds = {"walk": gait(arm, "walk", WALK), "run": gait(arm, "run", RUN)}
+    idle_anim(arm)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    return speeds
+
 
 
 # ------------------------------------------------------------ хората

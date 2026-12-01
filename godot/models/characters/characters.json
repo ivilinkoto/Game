@@ -89,7 +89,11 @@
    "young_asian_male",
    "young_african_male",
    "middleage_african_male"
-  ]
+  ],
+  "speeds": {
+   "walk": 1.1388189867958078,
+   "run": 2.164904939047656
+  }
  },
  "female": {
   "outfits": [
@@ -153,6 +157,10 @@
    "young_asian_female",
    "young_african_female",
    "middleage_african_female"
-  ]
+  ],
+  "speeds": {
+   "walk": 0.9958697490610429,
+   "run": 1.8932261733560185
+  }
  }
 }

@@ -1,19 +1,19 @@
 [gd_resource type="StandardMaterial3D" load_steps=5 format=3]
 
-[ext_resource type="Texture2D" path="res://assets/pbr/grass/albedo.jpg" id="1_2nrnk"]
-[ext_resource type="Texture2D" path="res://assets/pbr/grass/ao.jpg" id="2_7j0qq"]
-[ext_resource type="Texture2D" path="res://assets/pbr/grass/normal.jpg" id="3_5cfxb"]
-[ext_resource type="Texture2D" path="res://assets/pbr/grass/rough.jpg" id="4_e0yaa"]
+[ext_resource type="Texture2D" path="res://assets/pbr/grass/albedo.jpg" id="1_xp4ie"]
+[ext_resource type="Texture2D" path="res://assets/pbr/grass/ao.jpg" id="2_htelo"]
+[ext_resource type="Texture2D" path="res://assets/pbr/grass/normal.jpg" id="3_d04x1"]
+[ext_resource type="Texture2D" path="res://assets/pbr/grass/rough.jpg" id="4_efvdr"]
 
 [resource]
 albedo_color = Color(1.55, 1.25, 0.5, 1)
-albedo_texture = ExtResource("1_2nrnk")
-roughness_texture = ExtResource("4_e0yaa")
+albedo_texture = ExtResource("1_xp4ie")
+roughness_texture = ExtResource("4_efvdr")
 normal_enabled = true
-normal_texture = ExtResource("3_5cfxb")
+normal_texture = ExtResource("3_d04x1")
 ao_enabled = true
 ao_light_affect = 0.4
-ao_texture = ExtResource("2_7j0qq")
+ao_texture = ExtResource("2_htelo")
 uv1_scale = Vector3(0.25, 0.25, 0.25)
 uv1_triplanar = true
 uv1_triplanar_sharpness = 4.0

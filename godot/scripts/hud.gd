@@ -262,11 +262,11 @@ func _build_speedo() -> void:
 	speedo.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	speedo.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	speedo.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	speedo.custom_minimum_size = Vector2(380, 290)
-	speedo.offset_left = -190
-	speedo.offset_right = 190
-	speedo.offset_top = -296
-	speedo.offset_bottom = -6
+	speedo.custom_minimum_size = Vector2(340, 186)
+	speedo.offset_left = -170
+	speedo.offset_right = 170
+	speedo.offset_top = -186
+	speedo.offset_bottom = 0
 	root.add_child(speedo)
 	speedo.mouse_filter = Control.MOUSE_FILTER_STOP
 	speedo.gui_input.connect(func(ev: InputEvent):
@@ -278,7 +278,7 @@ func _build_speedo() -> void:
 	speedo_menu.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	speedo_menu.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	speedo_menu.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	speedo_menu.offset_bottom = -300
+	speedo_menu.offset_bottom = -196
 	speedo_menu.visible = false
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)

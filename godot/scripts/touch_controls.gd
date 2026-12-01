@@ -185,8 +185,8 @@ func _layout() -> void:
 	buttons["settings"].position = Vector2(s.x - 68 - 18 - 74, 22)
 	# клаксонът – над кормилните бутони, между тях; мигачите – от двете страни на таблото
 	buttons["horn"].position = Vector2(m + 159 - 42, s.y - 148 - m - 100)
-	buttons["blink_left"].position = Vector2(s.x / 2 - 190 - 80, s.y - 96)
-	buttons["blink_right"].position = Vector2(s.x / 2 + 190 + 16, s.y - 96)
+	buttons["blink_left"].position = Vector2(s.x / 2 - 175 - 72, s.y - 84)
+	buttons["blink_right"].position = Vector2(s.x / 2 + 175 + 8, s.y - 84)
 	buttons["chat"].position = Vector2(26, left_y)
 	buttons["players"].position = Vector2(96, left_y)
 	buttons["interact"].position = Vector2(s.x / 2 - 62, s.y - 124 - m - 300)

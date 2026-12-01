@@ -1,18 +1,18 @@
 [gd_resource type="StandardMaterial3D" load_steps=5 format=3]
 
-[ext_resource type="Texture2D" path="res://assets/pbr/asphalt/albedo.jpg" id="1_rk3g0"]
-[ext_resource type="Texture2D" path="res://assets/pbr/asphalt/ao.jpg" id="2_p3ktb"]
-[ext_resource type="Texture2D" path="res://assets/pbr/asphalt/normal.jpg" id="3_3s1qa"]
-[ext_resource type="Texture2D" path="res://assets/pbr/asphalt/rough.jpg" id="4_jarjf"]
+[ext_resource type="Texture2D" path="res://assets/pbr/asphalt/albedo.jpg" id="1_572la"]
+[ext_resource type="Texture2D" path="res://assets/pbr/asphalt/ao.jpg" id="2_s3ygd"]
+[ext_resource type="Texture2D" path="res://assets/pbr/asphalt/normal.jpg" id="3_3f777"]
+[ext_resource type="Texture2D" path="res://assets/pbr/asphalt/rough.jpg" id="4_1eo7r"]
 
 [resource]
 albedo_color = Color(0.72, 0.72, 0.75, 1)
-albedo_texture = ExtResource("1_rk3g0")
-roughness_texture = ExtResource("4_jarjf")
+albedo_texture = ExtResource("1_572la")
+roughness_texture = ExtResource("4_1eo7r")
 normal_enabled = true
-normal_texture = ExtResource("3_3s1qa")
+normal_texture = ExtResource("3_3f777")
 ao_enabled = true
 ao_light_affect = 0.4
-ao_texture = ExtResource("2_p3ktb")
+ao_texture = ExtResource("2_s3ygd")
 uv1_scale = Vector3(1.33333, 1.33333, 1)
 texture_filter = 5

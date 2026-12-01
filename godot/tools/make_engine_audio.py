@@ -205,7 +205,7 @@ if __name__ == "__main__":
             print("двигател %d об/мин (%s): %.2f с" % (rpm, load, n / SR))
     for name, sig in (("air_brake", one_shot_air(1.3, 1.0)), ("air_shift", one_shot_air(0.35, 0.6, 7000)),
                       ("starter", starter()), ("impact", impact()), ("reverse_beep", reverse_beep()),
-                      ("road", road_loop()), ("horn", horn_loop()), ("blink_tick", relay(True)),
+                      ("horn", horn_loop()), ("blink_tick", relay(True)),
                       ("blink_tock", relay(False))):
         sig = sig / np.max(np.abs(sig)) * 0.85
         write_wav(os.path.join(OUT, "truck_%s.wav" % name), sig)

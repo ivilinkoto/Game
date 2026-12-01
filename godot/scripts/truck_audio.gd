@@ -20,7 +20,6 @@ const REV_RATIO := 14.0
 var truck: VehicleBody3D
 var on_layers: Array[AudioStreamPlayer] = []
 var off_layers: Array[AudioStreamPlayer] = []
-var road: AudioStreamPlayer
 var beep: AudioStreamPlayer
 var oneshots: Array[AudioStreamPlayer] = []
 var sounds := {}
@@ -46,7 +45,6 @@ func _ready() -> void:
 	for r in RPMS:
 		on_layers.append(_loop_player("res://assets/audio/engine_%d_on.wav" % int(r), "Engine"))
 		off_layers.append(_loop_player("res://assets/audio/engine_%d_off.wav" % int(r), "Engine"))
-	road = _loop_player("res://assets/audio/truck_road.wav", "SFX")
 	horn = _loop_player("res://assets/audio/truck_horn.wav", "SFX")
 	beep = _loop_player("res://assets/audio/truck_reverse_beep.wav", "SFX")
 	for n in ["air_brake", "air_shift", "starter", "impact", "blink_tick", "blink_tock"]:
@@ -102,14 +100,14 @@ func start_engine() -> void:
 	rpm = IDLE
 	gear = 1
 	_shot("starter", -3.0)
-	for p in on_layers + off_layers + [road]:
+	for p in on_layers + off_layers:
 		p.play()
 
 
 ## Гасене (менюто)
 func stop_engine() -> void:
 	running = false
-	for p in on_layers + off_layers + [road, beep]:
+	for p in on_layers + off_layers + [beep]:
 		p.stop()
 
 
@@ -208,9 +206,6 @@ func _process(delta: float) -> void:
 		on_layers[i].volume_db = linear_to_db(maxf(w * load * level, 0.00001))
 		off_layers[i].volume_db = linear_to_db(maxf(w * (1.0 - load) * level * 0.6, 0.00001))
 
-	# --- гуми и вятър
-	road.volume_db = linear_to_db(maxf(clampf(kmh / 90.0, 0.0, 1.0) * 0.5, 0.00001)) - (6.0 if cab else 0.0)
-	road.pitch_scale = 0.8 + clampf(kmh / 90.0, 0.0, 1.0) * 0.5
 
 	# --- бипкане на заден ход
 	var beeping := reverse and kmh > 0.3 and not dead

@@ -91,41 +91,6 @@ def save_texture(src, dst, size):
     bpy.data.images.remove(img)
 
 
-def run_anim(arm):
-    """Бягане: 0.72 с цикъл, по-големи движения, наклон напред."""
-    X, Z = (1, 0, 0), (0, 0, 1)
-    run = bpy.data.actions.new("run")
-    arm.animation_data.action = run
-    n = int(0.72 * FPS)
-    for fi in range(n + 1):
-        ph = fi / n
-        f = fi + 1
-        for s, off in (("l", 0.0), ("r", 0.5)):
-            p = (ph + off) % 1.0
-            sw = math.sin(2 * math.pi * p)
-            thigh = -40.0 * sw - 8.0
-            knee = 18.0 + 85.0 * max(0.0, math.cos(2 * math.pi * (p - 0.06))) ** 2
-            foot = -0.5 * (thigh + knee) + 10.0
-            rot_bone(arm, "thigh_" + s, X, thigh, f)
-            rot_bone(arm, "calf_" + s, X, knee, f)
-            rot_bone(arm, "foot_" + s, X, foot, f)
-            rot_bone(arm, "upperarm_" + s, X, 32.0 * sw - 4.0, f)
-            rot_bone(arm, "lowerarm_" + s, X, -42.0 - 8.0 * max(0.0, sw), f)   # в покой лакътят вече е свит ~45°
-        bob = math.cos(4 * math.pi * ph)
-        rot_bone(arm, "spine_01", X, -9.0, f)
-        rot_bone(arm, "pelvis", Z, 7.0 * math.sin(2 * math.pi * ph), f)
-        rot_bone(arm, "spine_03", Z, -6.0 * math.sin(2 * math.pi * ph), f)
-        pb = arm.pose.bones["pelvis"]
-        M = pb.bone.matrix_local.to_3x3()
-        pb.location = M.inverted() @ Vector((0, 0, 0.04 * bob - 0.05))
-        pb.keyframe_insert("location", frame=f)
-    run.use_fake_user = True
-    trk = arm.animation_data.nla_tracks.new()
-    trk.name = "run"
-    trk.strips.new("run", 1, run)
-    arm.animation_data.action = None
-
-
 def build_gender(gname, spec):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     g = spec["gender"]
@@ -255,6 +220,7 @@ def build_gender(gname, spec):
 
     # ---- ръцете надолу (за всички, вкл. вариантите), после формите като shape keys
     arms_down_rest(arm)
+    relax_rest(arm)
     for objs in shaped_objs:
         base = objs["base"]
         for vn in ("heavy", "thin", "muscle"):
@@ -266,8 +232,7 @@ def build_gender(gname, spec):
             base.data.shape_keys.key_blocks[-1].name = vn
             bpy.data.objects.remove(objs[vn], do_unlink=True)
 
-    animate(arm)
-    run_anim(arm)
+    speeds = make_anims(arm)
     bpy.ops.object.select_all(action="SELECT")
     path = os.path.join(CHAR_OUT, "character_%s.glb" % gname)
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=False,
@@ -284,7 +249,7 @@ def build_gender(gname, spec):
         tex = mhmat(os.path.join(d, [f for f in os.listdir(d) if f.endswith(".mhmat")][0])).get("diffuseTexture")
         save_texture(os.path.join(d, os.path.basename(tex)), os.path.join(ASSET_OUT, "skins", sk + ".jpg"), 1024)
         skins.append(sk)
-    return {"outfits": outfit_info, "hairs": spec["hairs"], "skins": skins}
+    return {"outfits": outfit_info, "hairs": spec["hairs"], "skins": skins, "speeds": speeds}
 
 
 meta = {"eyes": EYES}

@@ -36,6 +36,7 @@ func _ready() -> void:
 
 
 func _build_routes() -> void:
+	var hw: PackedVector2Array = GD.all_roads()[0]["pts"]
 	for rd in GD.all_roads():
 		if rd["kind"] != "street":
 			continue
@@ -43,6 +44,9 @@ func _build_routes() -> void:
 		if pts.size() < 2:
 			continue
 		var village: bool = float(rd["w"]) < 9.5
+		pts = _trim(pts, village, hw)
+		if pts.size() < 2 or pts[0].distance_to(pts[pts.size() - 1]) < 30.0:
+			continue
 		var off: float = float(rd["w"]) / 2.0 + (1.8 if village else 2.0)
 		var left := _offset(pts, off)
 		var right := _offset(pts, -off)
@@ -61,6 +65,37 @@ func _build_routes() -> void:
 			walkers.append({"route": routes.size() - 1, "phase": rng.randf() * total,
 				"speed": rng.randf_range(1.05, 1.55) * (1.0 if rng.randf() < 0.5 else -1.0),
 				"model": rng.randi() % MODELS.size(), "delay": 0.0, "waiting": false, "pos": Vector2.ZERO})
+
+
+## Само частта от улицата, където има тротоари: в града (не в полето до него)
+## и далеч от магистралата – иначе хората вървят и пресичат по магистралата
+func _trim(pts: PackedVector2Array, village: bool, hw: PackedVector2Array) -> PackedVector2Array:
+	var dense := PackedVector2Array()
+	for i in pts.size() - 1:
+		var n := maxi(1, int(pts[i].distance_to(pts[i + 1]) / 4.0))
+		for k in n:
+			dense.append(pts[i].lerp(pts[i + 1], float(k) / n))
+	dense.append(pts[pts.size() - 1])
+	var best := PackedVector2Array()
+	var cur := PackedVector2Array()
+	for p in dense:
+		var ok := GD._closest_on(hw, p).distance_to(p) > GD.HIGHWAY["w"] * 0.5 + 12.0
+		if ok and not village:
+			ok = false
+			for c in GD.CITIES:
+				var xs: Array = c["xs"]
+				var zs: Array = c["zs"]
+				if p.x > float(xs.min()) - 12.0 and p.x < float(xs.max()) + 12.0 and p.y > float(zs.min()) - 12.0 and p.y < float(zs.max()) + 12.0:
+					ok = true
+		if ok:
+			cur.append(p)
+		else:
+			if cur.size() > best.size():
+				best = cur
+			cur = PackedVector2Array()
+	if cur.size() > best.size():
+		best = cur
+	return best
 
 
 func _offset(pts: PackedVector2Array, d: float) -> PackedVector2Array:
@@ -208,7 +243,7 @@ func _anim(node: Node3D, name: String, speed: float) -> void:
 	var anim := ap.get_animation(a)
 	anim.loop_mode = Animation.LOOP_LINEAR
 	ap.play(a, 0.25)
-	ap.speed_scale = speed / 1.3 if name == "walk" else 1.0
+	ap.speed_scale = speed / 1.08 if name == "walk" else 1.0
 	ap.seek(randf() * anim.length, true)
 
 
