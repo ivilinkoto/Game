@@ -603,6 +603,19 @@ def relax_rest(arm):
         M = b.matrix_local.to_3x3()
         pb.rotation_mode = "QUATERNION"
         pb.rotation_quaternion = (M.inverted() @ d.rotation_difference(want).to_matrix() @ M).to_quaternion()
+        # краката: в покой (A-поза) стъпалата са разкрачени – изправяме ги под таза,
+        # стъпалото остава хоризонтално
+        tb = arm.pose.bones["thigh_" + s]
+        hip = tb.bone.head_local
+        ank = arm.pose.bones["foot_" + s].bone.head_local
+        Rl = (ank - hip).normalized().rotation_difference(Vector((0.012 * side, 0.0, -1.0)).normalized())
+        TM = tb.bone.matrix_local.to_3x3()
+        tb.rotation_mode = "QUATERNION"
+        tb.rotation_quaternion = (TM.inverted() @ Rl.to_matrix() @ TM).to_quaternion()
+        fb_ = arm.pose.bones["foot_" + s]
+        FM_ = fb_.bone.matrix_local.to_3x3()
+        fb_.rotation_mode = "QUATERNION"
+        fb_.rotation_quaternion = (FM_.inverted() @ Rl.inverted().to_matrix() @ FM_).to_quaternion()
         palm = Vector((-side, 0.0, 0.0))            # дланите гледат към бедрата
         for fname, curls in (("index", (14, 22, 14)), ("middle", (16, 24, 14)), ("ring", (18, 26, 14)), ("pinky", (20, 28, 14))):
             for k, deg in enumerate(curls):
@@ -664,15 +677,15 @@ WALK = dict(
     knee=[(0.0, 4), (0.13, 16), (0.3, 7), (0.42, 5), (0.6, 36), (0.72, 60), (0.84, 38), (0.94, 6)],
     ankle=[(0.0, 0), (0.07, -6), (0.25, 6), (0.45, 11), (0.55, 0), (0.64, -17), (0.75, -4), (0.9, 2)],
     toe=[(0.0, 0), (0.4, 0), (0.55, 22), (0.65, 12), (0.75, 0)],
-    lean=3.0, arm_k=0.8, arm_off=-3.0, elbow=(12.0, 0.7), fist=0.0, yaw_k=0.14, roll=3.5, sway=0.022, flight=0.0,
+    lean=3.0, arm_k=0.8, arm_off=-3.0, elbow=(12.0, 0.7), fist=0.0, add=1.5, cross=2.0, thorax=0.7, yaw_k=0.14, roll=3.5, sway=0.022, flight=0.0,
     head=-2.0)
 RUN = dict(
     T=0.70,
-    hip=[(0.0, 34), (0.12, 18), (0.3, -10), (0.4, -14), (0.55, 10), (0.7, 42), (0.85, 48), (0.95, 40)],
-    knee=[(0.0, 22), (0.12, 42), (0.3, 22), (0.4, 30), (0.55, 92), (0.68, 110), (0.82, 70), (0.94, 30)],
+    hip=[(0.0, 26), (0.12, 14), (0.3, -10), (0.4, -15), (0.55, 8), (0.7, 38), (0.82, 46), (0.93, 34)],
+    knee=[(0.0, 26), (0.12, 44), (0.3, 24), (0.4, 32), (0.55, 98), (0.68, 118), (0.82, 72), (0.94, 32)],
     ankle=[(0.0, 4), (0.12, 16), (0.3, -12), (0.4, -26), (0.55, -10), (0.75, 4), (0.9, 6)],
     toe=[(0.0, 0), (0.25, 10), (0.38, 26), (0.5, 0)],
-    lean=10.0, arm_k=0.55, arm_off=-14.0, elbow=(88.0, 0.3), fist=1.0, yaw_k=0.18, roll=4.5, sway=0.015, flight=0.05,
+    lean=11.0, arm_k=0.6, arm_off=-12.0, elbow=(90.0, 0.25), fist=1.0, add=4.0, cross=10.0, thorax=1.4, yaw_k=0.18, roll=4.5, sway=0.015, flight=0.05,
     head=-7.0)
 
 
@@ -727,24 +740,27 @@ def gait(arm, name, P):
         for s, side in (("r", -1), ("l", 1)):
             H, K, A, T = legs[s]
             # бедрото компенсира наклона на таза, за да остане кракът изправен
-            key_rot(arm, "thigh_" + s, _q(Y, -roll) @ _q(X, -H), f)
+            # бедрото компенсира наклона на таза; при бягане стъпалата падат почти на една линия
+            key_rot(arm, "thigh_" + s, _q(Y, -roll + side * P["add"]) @ _q(X, -H), f)
             key_rot(arm, "calf_" + s, _q(X, K), f)
-            key_rot(arm, "foot_" + s, _q(X, -A), f)
+            key_rot(arm, "foot_" + s, _q(Y, -side * P["add"]) @ _q(X, -A), f)
             key_rot(arm, "ball_" + s, _q(X, -T), f)
             # ръцете: обратно на крака от същата страна
             S = -P["arm_k"] * (H - 10.0) + P["arm_off"]
             E = P["elbow"][0] + P["elbow"][1] * max(0.0, S)
-            key_rot(arm, "upperarm_" + s, _q(X, -S) @ _q(Y, -side * 3.0), f)
+            # ръката напред леко към средата на тялото
+            inward = P["cross"] * max(0.0, S) / 20.0
+            key_rot(arm, "upperarm_" + s, _q(Z, -side * inward) @ _q(X, -S) @ _q(Y, -side * 3.0), f)
             key_rot(arm, "lowerarm_" + s, _q(X, -E), f)
             key_rot(arm, "hand_" + s, _q(X, -4.0), f)
             if P["fist"] > 0.0:
                 finger_curl(arm, s, side, P["fist"], f)
         # гърбът се завърта обратно на таза, главата гледа напред
-        key_rot(arm, "spine_01", _q(Z, -0.8 * yaw) @ _q(Y, -0.6 * roll) @ _q(X, P["lean"] * 0.5), f)
+        key_rot(arm, "spine_01", _q(Z, -0.8 * yaw * P["thorax"]) @ _q(Y, -0.6 * roll) @ _q(X, P["lean"] * 0.5), f)
         key_rot(arm, "spine_02", _q(X, P["lean"] * 0.3), f)
-        key_rot(arm, "spine_03", _q(Z, -0.7 * yaw) @ _q(X, P["lean"] * 0.2 + 1.0 * math.cos(4 * math.pi * ph)), f)
-        key_rot(arm, "neck_01", _q(Z, 0.3 * yaw), f)
-        key_rot(arm, "head", _q(Z, 0.2 * yaw) @ _q(Y, 0.4 * roll) @ _q(X, P["head"] - 0.5 * math.cos(4 * math.pi * ph)), f)
+        key_rot(arm, "spine_03", _q(Z, -0.7 * yaw * P["thorax"]) @ _q(X, P["lean"] * 0.2 + 1.0 * math.cos(4 * math.pi * ph)), f)
+        key_rot(arm, "neck_01", _q(Z, 0.3 * yaw + 0.5 * yaw * (P["thorax"] - 1.0)), f)
+        key_rot(arm, "head", _q(Z, 0.2 * yaw + 0.5 * yaw * (P["thorax"] - 1.0)) @ _q(Y, 0.4 * roll) @ _q(X, P["head"] - 0.5 * math.cos(4 * math.pi * ph)), f)
     act.use_fake_user = True
     trk = arm.animation_data.nla_tracks.new()
     trk.name = name
