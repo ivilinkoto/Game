@@ -25,6 +25,9 @@ var solo_money := 500                # парите в режим „сам“ (
 var solo_deliveries := 0
 var solo_fuel := GameData.FUEL_CAPACITY
 var solo_damage := 0.0
+var solo_look := {}                  # външният вид на персонажа в режим „сам“
+var look := {}                       # текущият външен вид (онлайн – от сървъра)
+var char_creator: Node3D
 var report_timer := 0.0
 var low_fuel_warned := false
 var pending_service := false
@@ -176,6 +179,10 @@ func _ready() -> void:
 	add_child(showroom)
 	showroom.repair_pressed.connect(func(): _buy_service("repair"))
 	showroom.closed.connect(_close_showroom)
+	char_creator = preload("res://scripts/char_creator.gd").new()
+	char_creator.name = "CharCreator"
+	add_child(char_creator)
+	char_creator.done.connect(_on_creator_done)
 	settings_menu = preload("res://scripts/settings_menu.gd").new()
 	add_child(settings_menu)
 	menu.open_settings.connect(settings_menu.open_menu)
@@ -254,6 +261,8 @@ func _on_logged_in(profile: Dictionary) -> void:
 	_apply_profile(profile)
 	_spawn_at_depot(randi() % DEPOTS.size())
 	hud.toast("Здравей, %s!" % profile["name"], Color(0.6, 1.0, 0.6))
+	if typeof(profile.get("look")) != TYPE_DICTIONARY or (profile["look"] as Dictionary).is_empty():
+		_open_creator({})
 
 
 func _apply_profile(profile: Dictionary) -> void:
@@ -266,6 +275,8 @@ func _apply_profile(profile: Dictionary) -> void:
 		truck.fuel = float(profile["fuel"])
 		truck.damage = float(profile["damage"])
 	hud.set_profile(profile["name"], profile.get("rank", ""), int(profile.get("admin", 0)))
+	if typeof(profile.get("look")) == TYPE_DICTIONARY and not (profile["look"] as Dictionary).is_empty():
+		look = profile["look"]
 
 
 func _on_menu_solo(n: String) -> void:
@@ -274,6 +285,8 @@ func _on_menu_solo(n: String) -> void:
 	net.leave()
 	_set_mode(false)
 	_show_menu(false)
+	if solo_look.is_empty():
+		_open_creator({})
 
 
 ## Смяна между „онлайн“ (поръчки и пари от сървъра) и „сам“ (всичко на устройството)
@@ -297,6 +310,7 @@ func _set_mode(online: bool) -> void:
 		truck.damage = solo_damage
 		daynight.time_offset = 0.0
 		hud.set_profile(nick if nick != "" else "Шофьор", "", 0)
+		look = solo_look
 		for d in DEPOTS.size():
 			_make_offer(d)
 	hud.set_money(money, deliveries)
@@ -480,6 +494,41 @@ func _open_showroom() -> void:
 	hud.visible = false
 	touch.visible = false
 	daynight.sun.visible = false                  # студиото е под картата – само неговите светлини
+
+
+## „Създай персонаж“ – след регистрация (или ако профилът още няма персонаж)
+func _open_creator(start: Dictionary) -> void:
+	if char_creator.active:
+		return
+	Input.action_press("handbrake")
+	Input.action_release("handbrake")
+	truck.linear_velocity = Vector3.ZERO
+	# менюто първо се скрива с анимация – после студиото
+	var go := func():
+		char_creator.open(start)
+		hud.visible = false
+		touch.visible = false
+		daynight.sun.visible = false
+		truck_audio.stop_engine()
+	if menu.visible:
+		get_tree().create_timer(0.38).timeout.connect(go)
+	else:
+		go.call()
+
+
+func _on_creator_done(l: Dictionary) -> void:
+	look = l
+	if online_mode and net.online:
+		net.send_look(l)
+	else:
+		solo_look = l
+		_save()
+	hud.visible = true
+	touch.visible = DisplayServer.is_touchscreen_available()
+	daynight.sun.visible = true
+	cam.current = true
+	truck_audio.start_engine()
+	hud.toast("Персонажът е готов!", Color(0.6, 1.0, 0.6))
 
 
 func _close_showroom() -> void:
@@ -927,7 +976,7 @@ func _process(delta: float) -> void:
 		for r in wind_rotors.get_children():
 			(r as Node3D).rotate_object_local(Vector3.BACK, delta * 0.9)
 	hud.set_speed(truck.speed_kmh())
-	truck.controlled = playing and not hud.is_chat_open() and not settings_menu.is_open() and not showroom.active
+	truck.controlled = playing and not hud.is_chat_open() and not settings_menu.is_open() and not showroom.active and not char_creator.active
 	if playing and Input.is_action_just_pressed("settings") and not settings_menu.is_open():
 		settings_menu.open_menu()
 	minimap.position = hud.minimap_slot
@@ -1005,6 +1054,7 @@ func _save() -> void:
 		solo_damage = truck.damage
 	cfg.set_value("player", "fuel", solo_fuel)
 	cfg.set_value("player", "damage", solo_damage)
+	cfg.set_value("player", "look", solo_look)
 	cfg.set_value("settings", "name", nick)
 	cfg.set_value("settings", "server", server_address)
 	cfg.save(SAVE_PATH)
@@ -1017,6 +1067,7 @@ func _load() -> void:
 		solo_deliveries = cfg.get_value("player", "deliveries", solo_deliveries)
 		solo_fuel = cfg.get_value("player", "fuel", solo_fuel)
 		solo_damage = cfg.get_value("player", "damage", solo_damage)
+		solo_look = cfg.get_value("player", "look", {})
 		nick = cfg.get_value("settings", "name", "")
 		server_address = cfg.get_value("settings", "server", "")
 

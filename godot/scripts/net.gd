@@ -32,6 +32,7 @@ const MAX_SPEED := 32.0            # м/с (~115 км/ч) – по-бърза д
 const RemotePlayer := preload("res://scripts/remote_player.gd")
 const GameData := preload("res://scripts/game_data.gd")
 const Accounts := preload("res://scripts/accounts.gd")
+const Character := preload("res://scripts/character.gd")
 const TrafficSim := preload("res://scripts/traffic_sim.gd")
 const TRAFFIC_DT := 0.1
 const TRAFFIC_RADIUS := 900.0
@@ -191,7 +192,8 @@ func _profile(id: int) -> Dictionary:
 	var lvl := int(acc.get("admin", 0))
 	return {"name": acc["name"], "money": int(acc["money"]), "deliveries": int(acc["deliveries"]),
 		"admin": lvl, "rank": Accounts.rank_name(lvl),
-		"fuel": float(acc.get("fuel", GameData.FUEL_CAPACITY)), "damage": float(acc.get("damage", 0.0))}
+		"fuel": float(acc.get("fuel", GameData.FUEL_CAPACITY)), "damage": float(acc.get("damage", 0.0)),
+		"look": acc.get("look", {})}
 
 
 func _kick(id: int, text: String) -> void:
@@ -287,6 +289,11 @@ func request_delivery(cargo_damage := 0.0) -> void:
 func report_truck(fuel: float, damage: float) -> void:
 	if online:
 		truck_report.rpc_id(1, fuel, damage)
+
+
+func send_look(look: Dictionary) -> void:
+	if online:
+		set_look.rpc_id(1, look)
 
 
 func request_service(kind: String) -> void:
@@ -730,6 +737,20 @@ func buy_service(kind: String) -> void:
 		accounts.save()
 		_log("%s: %s" % [players[id]["name"], text])
 	service_result.rpc_id(id, ok, text, _profile(id))
+
+
+## Външният вид на персонажа (сървърът го проверява и пази в профила)
+@rpc("any_peer", "reliable")
+func set_look(look: Dictionary) -> void:
+	if not is_server:
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not sessions.has(id):
+		return
+	var acc: Dictionary = accounts.accounts[sessions[id]]
+	acc["look"] = Character.sanitize(look)
+	accounts.save()
+	profile_push.rpc_id(id, _profile(id))
 
 
 @rpc("authority", "reliable")
