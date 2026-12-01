@@ -160,7 +160,7 @@ func step(dt: float, obstacles: Array) -> void:
 			if signf(side) != float(dir) and absf(side) > 0.5:
 				continue
 			var olat := inverse_lerp(LANE_OUT, LANE_IN, absf(side))
-			if absf(olat - lane_lat) > 0.75 or absf(side) > 9.5:
+			if absf(olat - lane_lat) > 0.92 or absf(side) > 10.5:
 				continue
 			var g: float = ob["s"] * dir - my_p - (ob["len"] + c["len"]) * 0.5
 			if g > -2.0 and g < gap:
@@ -169,6 +169,11 @@ func step(dt: float, obstacles: Array) -> void:
 		# IDM
 		var v: float = c["v"]
 		var v0: float = c["v0"]
+		# предпазливост: камион на/до пътя отпред (до 150 м) – шофьорите намаляват до неговата скорост
+		for ob in obstacles:
+			var ahead: float = (ob["s"] - c["s"]) * dir
+			if ahead > -5.0 and ahead < 150.0 and (signf(ob["lat_off"]) == float(dir) or absf(ob["lat_off"]) < 3.0):
+				v0 = minf(v0, maxf(9.0, float(ob["v"]) + 7.0 + ahead * 0.08))
 		var amax := 1.0 if c["kind"] >= 5 else 1.6
 		var b := 2.8
 		var acc := amax * (1.0 - pow(v / maxf(v0, 0.1), 4.0))
@@ -224,19 +229,39 @@ func _lane_free(id: int, dir: int, s: float, lat: float, obstacles: Array) -> bo
 	return true
 
 
-## Препятствия от позиции на играчи: [Vector3 позиция, Vector3 скорост, дължина]
+## Препятствия от играчите: [позиция, скорост, дължина, посока напред (по избор)].
+## Камионът и ремаркето стават поредица от точки по цялата им дължина (при завой заемат
+## няколко ленти), плюс прогноза къде ще бъдат след малко – колите спират навреме.
 static func obstacles_from(list: Array) -> Array:
 	var out := []
 	for e in list:
 		var p: Vector3 = e[0]
-		var pr := project(p)
-		if absf(pr[1]) > 11.0:
-			continue                                     # не е на магистралата
-		var pd := path_at(pr[0])
-		var d: Vector2 = pd[1]
 		var vel: Vector3 = e[1]
-		var along := Vector2(vel.x, vel.z).dot(d) * signf(pr[1] if absf(pr[1]) > 0.5 else 1.0)
-		out.append({"s": pr[0], "lat_off": pr[1], "v": absf(along), "len": e[2]})
+		var length: float = e[2]
+		var fwd: Vector3 = e[3] if e.size() > 3 else Vector3.ZERO
+		fwd.y = 0.0
+		var pts := [p]
+		if fwd.length() > 0.1:
+			fwd = fwd.normalized()
+			var n := maxi(2, int(ceil(length / 3.0)) + 1)
+			pts.clear()
+			for k in n:
+				pts.append(p + fwd * (float(k) / (n - 1) - 0.5) * length)
+		# прогноза: къде ще е предницата след 1.2 с (ако се движи)
+		var flat := Vector3(vel.x, 0, vel.z)
+		if flat.length() > 1.0:
+			var ahead: Array = []
+			for q in pts:
+				ahead.append(q + flat * 1.2)
+			pts += ahead
+		for q in pts:
+			var pr := project(q)
+			if absf(pr[1]) > 14.0:
+				continue                                     # не е на магистралата
+			var pd := path_at(pr[0])
+			var d: Vector2 = pd[1]
+			var along := Vector2(vel.x, vel.z).dot(d) * signf(pr[1] if absf(pr[1]) > 0.5 else 1.0)
+			out.append({"s": pr[0], "lat_off": pr[1], "v": maxf(0.0, along), "len": 3.2})
 	return out
 
 

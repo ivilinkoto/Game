@@ -437,6 +437,8 @@ func push_state(data: PackedFloat32Array) -> void:
 		"truck": tpos,
 		"has": data[7] > 0.5,
 		"trailer": Vector3(data[8], data[9], data[10]),
+		"tfwd": Basis(Quaternion(data[3], data[4], data[5], data[6]).normalized()).z,
+		"rfwd": Basis(Quaternion(data[11], data[12], data[13], data[14]).normalized()).z if data[7] > 0.5 else Vector3.FORWARD,
 		"vel": vel,
 		"t": now,
 	}
@@ -750,9 +752,9 @@ func _traffic_tick(delta: float) -> void:
 		var st: Dictionary = last_state.get(id, {})
 		if st.is_empty():
 			continue
-		obs.append([st["truck"], st.get("vel", Vector3.ZERO), 8.0])
+		obs.append([st["truck"], st.get("vel", Vector3.ZERO), 7.5, st.get("tfwd", Vector3.BACK)])
 		if st["has"]:
-			obs.append([st["trailer"], st.get("vel", Vector3.ZERO), 13.0])
+			obs.append([st["trailer"], st.get("vel", Vector3.ZERO), 13.6, st.get("rfwd", Vector3.BACK)])
 	traffic.step(dt, TrafficSim.obstacles_from(obs))
 	for id in sessions:
 		var st: Dictionary = last_state.get(id, {})

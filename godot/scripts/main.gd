@@ -1,4 +1,5 @@
 extends Node3D
+const Router := preload("res://scripts/router.gd")
 ## CARGO STATE — прототип.
 ## Малка карта с пътища и 5 бази. Закачаш ремарке с товар на една база и го караш до друга.
 
@@ -294,6 +295,9 @@ var traffic_view: Node3D
 var stations: Node3D
 var showcase: Camera3D
 var truck_audio: Node
+var route := PackedVector2Array()       # маршрутът до целта (по пътищата)
+var route_target := Vector3.INF
+var route_timer := 0.0
 var wind_rotors: Node3D            # роторите на ветрогенераторите (въртят се)
 var local_traffic: RefCounted = null        # симулация при „сам“ (онлайн я прави сървърът)
 var local_traffic_t := 0.0
@@ -343,9 +347,9 @@ func _update_traffic(delta: float) -> void:
 	local_traffic_t += delta
 	if local_traffic_t < 0.1:
 		return
-	var obs := [[truck.global_position, truck.linear_velocity, 8.0]]
+	var obs := [[truck.global_position, truck.linear_velocity, 7.5, truck.global_transform.basis.z]]
 	if attached != null:
-		obs.append([attached.global_position, attached.linear_velocity, 13.0])
+		obs.append([attached.global_position, attached.linear_velocity, 13.6, attached.global_transform.basis.z])
 	local_traffic.step(local_traffic_t, local_traffic.obstacles_from(obs))
 	if not playing and showcase != null and showcase.active:
 		local_traffic_t = 0.0
@@ -799,6 +803,27 @@ func _maintain_trailers() -> void:
 			_make_offer(d)
 
 
+## Маршрутът до целта: изчислява се при нова цел и при отклонение от него
+func _update_route(delta: float) -> void:
+	var tgt: Vector3 = minimap.target
+	if tgt == Vector3.INF:
+		route = PackedVector2Array()
+	else:
+		route_timer -= delta
+		var me := Vector2(truck.global_position.x, truck.global_position.z)
+		var changed := route_target == Vector3.INF or route_target.distance_to(tgt) > 5.0
+		if changed or (route_timer <= 0.0 and Router.distance_to(route, me) > 35.0):
+			route = Router.route(me, Vector2(tgt.x, tgt.z))
+			route_timer = 1.0
+		elif route_timer <= 0.0:
+			route_timer = 1.0
+	route_target = tgt
+	minimap.route = route
+	world_map.route = route
+	if nav_map != null:
+		nav_map.route = route
+
+
 func _update_job_text() -> void:
 	if attached != null:
 		var dest: Vector3 = DEPOTS[attached.to_depot]["pos"]
@@ -894,6 +919,7 @@ func _process(delta: float) -> void:
 	beacon.global_position = Vector3(t.x, 30, t.z)
 	minimap.target = t if t != truck.global_position else Vector3.INF
 	world_map.target = minimap.target
+	_update_route(delta)
 	clock_label.text = daynight.clock_text()
 	beacon.visible = truck.global_position.distance_to(t) > 25.0
 

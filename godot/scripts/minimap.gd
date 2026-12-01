@@ -8,6 +8,7 @@ const RADIUS_M := 450.0        # колко метра се виждат до р
 var roads := []
 var truck: Node3D
 var target := Vector3.INF
+var route := PackedVector2Array()       # маршрутът до целта (от router.gd)
 var size_px := 220.0
 
 
@@ -69,6 +70,32 @@ func _draw() -> void:
 					b = _clip(a, b, mid, r - 2)
 				draw_line(a, b, col, w, true)
 			prev = q
+	# маршрутът: само частта пред камиона, отрязана по кръга
+	if route.size() > 1:
+		var i0 := 0
+		var bd := INF
+		for k in route.size():
+			var dd := route[k].distance_squared_to(center)
+			if dd < bd:
+				bd = dd
+				i0 = k
+		var pts := PackedVector2Array([mid])
+		for k in range(i0 + 1, route.size()):
+			pts.append(_to_map(route[k], center, rot))
+		for pass_i in 2:
+			for k in pts.size() - 1:
+				var a: Vector2 = pts[k]
+				var b: Vector2 = pts[k + 1]
+				if a.distance_to(mid) > r - 3 and b.distance_to(mid) > r - 3:
+					continue
+				if a.distance_to(mid) > r - 3:
+					a = _clip(b, a, mid, r - 3)
+				if b.distance_to(mid) > r - 3:
+					b = _clip(a, b, mid, r - 3)
+				if pass_i == 0:
+					draw_line(a, b, Color(0.0, 0.1, 0.2, 0.7), 8.0, true)
+				else:
+					draw_line(a, b, Color(0.3, 0.8, 1.0), 4.5, true)
 	for d in GameData.DEPOTS:
 		var p: Vector3 = d["pos"]
 		var q := _to_map(Vector2(p.x, p.z), center, rot)

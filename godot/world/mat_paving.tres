@@ -1,19 +1,19 @@
 [gd_resource type="StandardMaterial3D" load_steps=5 format=3]
 
-[ext_resource type="Texture2D" path="res://assets/pbr/paving/albedo.jpg" id="1_orjcu"]
-[ext_resource type="Texture2D" path="res://assets/pbr/paving/ao.jpg" id="2_67ohd"]
-[ext_resource type="Texture2D" path="res://assets/pbr/paving/normal.jpg" id="3_oi0br"]
-[ext_resource type="Texture2D" path="res://assets/pbr/paving/rough.jpg" id="4_8mc2e"]
+[ext_resource type="Texture2D" path="res://assets/pbr/paving/albedo.jpg" id="1_54ty0"]
+[ext_resource type="Texture2D" path="res://assets/pbr/paving/ao.jpg" id="2_8n51k"]
+[ext_resource type="Texture2D" path="res://assets/pbr/paving/normal.jpg" id="3_ymm58"]
+[ext_resource type="Texture2D" path="res://assets/pbr/paving/rough.jpg" id="4_65sqg"]
 
 [resource]
 albedo_color = Color(1.05, 1.05, 1.05, 1)
-albedo_texture = ExtResource("1_orjcu")
-roughness_texture = ExtResource("4_8mc2e")
+albedo_texture = ExtResource("1_54ty0")
+roughness_texture = ExtResource("4_65sqg")
 normal_enabled = true
-normal_texture = ExtResource("3_oi0br")
+normal_texture = ExtResource("3_ymm58")
 ao_enabled = true
 ao_light_affect = 0.4
-ao_texture = ExtResource("2_67ohd")
+ao_texture = ExtResource("2_8n51k")
 uv1_scale = Vector3(0.333333, 0.333333, 0.333333)
 uv1_triplanar = true
 uv1_triplanar_sharpness = 4.0

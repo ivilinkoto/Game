@@ -843,12 +843,13 @@ func _burgas_port() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var colors := [Color(0.75, 0.15, 0.1), Color(0.1, 0.35, 0.65), Color(0.2, 0.55, 0.3), Color(0.85, 0.6, 0.1), Color(0.6, 0.6, 0.62)]
-	for row in 6:
-		for col in 3:
+	# на кея, между крановете и морето (не по улиците)
+	for row in 12:
+		for col in 4:
 			var stack := rng.randi_range(1, 3)
 			for lvl in stack:
 				var cc: Color = colors[rng.randi() % colors.size()]
-				_vbox(st, Vector3(2470 + col * 3.0, lvl * 2.6, 520 + row * 13.0), Vector3(2.44, 2.59, 12.2), cc)
+				_vbox(st, Vector3(2600 + col * 3.0, lvl * 2.6, 600 + row * 13.5), Vector3(2.44, 2.59, 12.2), cc)
 	var mi := MeshInstance3D.new()
 	mi.name = "Containers"
 	mi.mesh = st.commit()
@@ -856,9 +857,9 @@ func _burgas_port() -> void:
 	wroot.add_child(mi)
 	var cs := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
-	bs.size = Vector3(9, 7.8, 78)
+	bs.size = Vector3(12.5, 7.8, 162)
 	cs.shape = bs
-	cs.position = Vector3(2473, 3.9, 552)
+	cs.position = Vector3(2604.5, 3.9, 674)
 	city_body.add_child(cs)
 
 

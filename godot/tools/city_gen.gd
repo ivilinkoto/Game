@@ -163,6 +163,7 @@ func plan() -> void:
 	_plan_villages()
 	_plan_furniture()
 	_plan_countryside()
+	_clear_roads()
 	print("план на градовете: ", items.size(), " обекта")
 
 
@@ -630,6 +631,38 @@ func _plan_countryside() -> void:
 			boards.append([p, rot, ADS[ai % ADS.size()]])
 			ai += 1
 		s += rng.randf_range(450, 700)
+
+
+# ---- нищо да не стои на пътя
+
+## Махаме всеки обект, който застъпва път (сграда, дърво, ограда, лампа…)
+func _clear_roads() -> void:
+	var kept := []
+	var removed := {}
+	for it in items:
+		var name: String = it[0]
+		var p: Vector2 = it[1]
+		var sz: Vector3 = assets[name]["size"] * float(it[4])
+		var r: float
+		if name in ["lamp", "traffic_light"]:
+			r = 0.4
+		elif name in ["tree_round", "tree_pine", "tree_poplar", "bush"]:
+			r = 1.2 * float(it[4])
+		elif name == "fence":
+			r = 2.0
+		else:
+			r = minf(sz.x, sz.z) * 0.5                       # по-късата страна – сградите са успоредни на улиците
+		var bad := false
+		for rd in roads:
+			if GD._closest_on(rd["pts"], p).distance_to(p) < float(rd["w"]) / 2.0 + r + 0.3:
+				bad = true
+				break
+		if bad:
+			removed[name] = int(removed.get(name, 0)) + 1
+		else:
+			kept.append(it)
+	items = kept
+	print("махнати от пътищата: ", removed)
 
 
 # ---- улично обзавеждане: лампи, дървета, светофари, спирки

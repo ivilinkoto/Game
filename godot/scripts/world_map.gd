@@ -11,6 +11,7 @@ signal closed
 
 var truck: Node3D
 var target := Vector3.INF
+var route := PackedVector2Array()
 var others: Callable                     # () -> [[позиция, цвят, име]] – другите играчи онлайн
 
 var canvas: Control
@@ -180,6 +181,13 @@ func _draw_map() -> void:
 				c.draw_polyline(sp, Color(0, 0, 0, 0.5), w + 3.0, true)
 			else:
 				c.draw_polyline(sp, col, w, true)
+	# маршрутът до целта
+	if route.size() > 1:
+		var rp := PackedVector2Array()
+		for q in route:
+			rp.append(_to_screen(q))
+		c.draw_polyline(rp, Color(0.0, 0.1, 0.2, 0.7), 10.0, true)
+		c.draw_polyline(rp, Color(0.3, 0.8, 1.0), 6.0, true)
 	# имената на градовете
 	for city in GameData.CITIES:
 		var q := _to_screen(city["center"])
