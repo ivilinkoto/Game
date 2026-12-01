@@ -1,0 +1,158 @@
+{
+ "eyes": [
+  "brown",
+  "brownlight",
+  "blue",
+  "lightblue",
+  "bluegreen",
+  "green",
+  "grey"
+ ],
+ "male": {
+  "outfits": [
+   {
+    "id": "shirt",
+    "label": "Риза и дънки",
+    "hide": [
+     "Body_1",
+     "Body_2",
+     "Body_3",
+     "Body_4",
+     "Body_6"
+    ]
+   },
+   {
+    "id": "stripes",
+    "label": "Раирана риза",
+    "hide": [
+     "Body_1",
+     "Body_2",
+     "Body_3",
+     "Body_4",
+     "Body_5"
+    ]
+   },
+   {
+    "id": "jacket",
+    "label": "Яке",
+    "hide": [
+     "Body_1",
+     "Body_2",
+     "Body_3",
+     "Body_4",
+     "Body_5"
+    ]
+   },
+   {
+    "id": "tee",
+    "label": "Тениска",
+    "hide": [
+     "Body_3",
+     "Body_5"
+    ]
+   },
+   {
+    "id": "suit",
+    "label": "Костюм",
+    "hide": [
+     "Body_2",
+     "Body_3",
+     "Body_4",
+     "Body_5",
+     "Body_7",
+     "Body_8"
+    ]
+   },
+   {
+    "id": "work",
+    "label": "Работен гащеризон",
+    "hide": [
+     "Body_3",
+     "Body_4",
+     "Body_5",
+     "Body_8"
+    ]
+   }
+  ],
+  "hairs": [
+   "short02",
+   "short01",
+   "short03",
+   "short04",
+   "afro01"
+  ],
+  "skins": [
+   "young_caucasian_male",
+   "young_caucasian_male2",
+   "middleage_caucasian_male",
+   "old_caucasian_male",
+   "young_asian_male",
+   "young_african_male",
+   "middleage_african_male"
+  ]
+ },
+ "female": {
+  "outfits": [
+   {
+    "id": "tee",
+    "label": "Тениска и дънки",
+    "hide": [
+     "Body_2",
+     "Body_3",
+     "Body_4",
+     "Body_5",
+     "Body_6",
+     "Body_7",
+     "Body_8"
+    ]
+   },
+   {
+    "id": "shorts",
+    "label": "Тениска и шорти",
+    "hide": [
+     "Body_2",
+     "Body_3",
+     "Body_5",
+     "Body_6"
+    ]
+   },
+   {
+    "id": "blouse",
+    "label": "Блуза и пола",
+    "hide": [
+     "Body_1",
+     "Body_2",
+     "Body_3",
+     "Body_4"
+    ]
+   },
+   {
+    "id": "sport",
+    "label": "Спортен екип",
+    "hide": [
+     "Body_2",
+     "Body_4",
+     "Body_5",
+     "Body_7"
+    ]
+   }
+  ],
+  "hairs": [
+   "ponytail01",
+   "bob01",
+   "bob02",
+   "long01",
+   "braid01",
+   "afro01"
+  ],
+  "skins": [
+   "young_caucasian_female",
+   "young_caucasian_female2",
+   "middleage_caucasian_female",
+   "old_caucasian_female",
+   "young_asian_female",
+   "young_african_female",
+   "middleage_african_female"
+  ]
+ }
+}
