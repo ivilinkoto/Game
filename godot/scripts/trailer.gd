@@ -39,7 +39,17 @@ func set_blink(left: bool, right: bool) -> void:
 	preload("res://scripts/blinkers.gd").show(blink_nodes, left, right)
 
 
+var _guard := {}
+
+
+## Без нереални тласъци при удари (виж physics_guard.gd)
+func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	preload("res://scripts/physics_guard.gd").tame(self, state, _guard)
+
+
 func _init() -> void:
+	contact_monitor = true            # за physics_guard: с какво се допира
+	max_contacts_reported = 8
 	mass = 3200.0
 	can_sleep = false
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM

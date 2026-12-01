@@ -11,6 +11,7 @@ var models := {}               # вид -> PackedScene
 var paint_cache := {}          # "вид:цвят" -> материал
 var head_mats := []            # фаровете на всички коли (общи по вид) – светят нощем
 var night := 0.0
+var blockers: Array = []       # точки по камиона и ремаркето на играча (подават се от играта)
 var beams := []                # няколко истински фара (SpotLight) – за най-близките коли нощем
 const BEAMS := 4
 
@@ -175,6 +176,17 @@ func _physics_process(delta: float) -> void:
 	for id in cars:
 		var c: Dictionary = cars[id]
 		# напред със скоростта + плавно към последните данни
+		# кола, която вече опира в камиона/ремаркето, спира (не го бута като булдозер)
+		var hold := false
+		for ob in blockers:
+			var bp: Vector3 = (c["node"] as Node3D).global_position
+			var rel := Vector3(ob.x - bp.x, 0, ob.z - bp.z)
+			var fwd: Vector3 = (c["node"] as Node3D).global_transform.basis.z
+			if rel.length() < 5.5 and rel.dot(fwd) > 0.0:
+				hold = true
+		if hold:
+			c["target_s"] = c["s"]
+			continue
 		c["target_s"] = c["target_s"] + c["v"] * c["dir"] * delta
 		var err: float = c["target_s"] - c["s"]
 		if absf(err) > 40.0:

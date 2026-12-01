@@ -170,6 +170,9 @@ func _ready() -> void:
 	menu.set_fields(nick, server_address)
 	menu.play_online.connect(_on_menu_online)
 	menu.play_solo.connect(_on_menu_solo)
+	settings_menu = preload("res://scripts/settings_menu.gd").new()
+	add_child(settings_menu)
+	menu.open_settings.connect(settings_menu.open_menu)
 	add_child(preload("res://scripts/updater.gd").new())
 	_show_menu(true)
 
@@ -299,6 +302,7 @@ var nav_vp: SubViewport
 var traffic_view: Node3D
 var stations: Node3D
 var pedestrians: Node3D
+var settings_menu: CanvasLayer
 var showcase: Camera3D
 var truck_audio: Node
 var route := PackedVector2Array()       # маршрутът до целта (по пътищата)
@@ -343,6 +347,16 @@ func _auto_upright(delta: float) -> void:
 # ---------------------------------------------------------------- гориво, щети, бензиностанции
 
 func _update_traffic(delta: float) -> void:
+	# точки по дължината на камиона и ремаркето – колите не „влизат“ в тях
+	var bl := []
+	for body in [truck, attached]:
+		if body == null:
+			continue
+		var z: Vector3 = body.global_transform.basis.z
+		var half := 3.5 if body == truck else 6.5
+		for k in 5:
+			bl.append(body.global_position + z * lerpf(-half, half, k / 4.0))
+	traffic_view.blockers = bl
 	traffic_view.set_night(daynight.night)
 	stations.set_night(daynight.night)
 	if online_mode:
@@ -524,6 +538,7 @@ func _setup_input() -> void:
 	_add_key("blink_right", [KEY_BRACKETRIGHT, KEY_P])
 	_add_key("hazard", [KEY_X])
 	_add_key("horn", [KEY_H])
+	_add_key("settings", [KEY_O])
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -865,7 +880,9 @@ func _process(delta: float) -> void:
 		for r in wind_rotors.get_children():
 			(r as Node3D).rotate_object_local(Vector3.BACK, delta * 0.9)
 	hud.set_speed(truck.speed_kmh())
-	truck.controlled = playing and not hud.is_chat_open()
+	truck.controlled = playing and not hud.is_chat_open() and not settings_menu.is_open()
+	if playing and Input.is_action_just_pressed("settings") and not settings_menu.is_open():
+		settings_menu.open_menu()
 	minimap.position = hud.minimap_slot
 	touch.set_left_y(hud.minimap_slot.y + 248)
 	hud.chat_log.position.y = hud.minimap_slot.y + 330

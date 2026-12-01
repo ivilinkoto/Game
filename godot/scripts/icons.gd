@@ -99,6 +99,15 @@ static func button(kind: String, size := 72, ring := Color(1, 1, 1, 0.5)) -> Ima
 			var X := func(x: float) -> float: return 36.0 + (x - 36.0) * sx
 			_poly(img, PackedVector2Array([P.call(X.call(50), 36), P.call(X.call(34), 20), P.call(X.call(34), 29), P.call(X.call(20), 29),
 				P.call(X.call(20), 43), P.call(X.call(34), 43), P.call(X.call(34), 52)]), g)
+		"gear":
+			for k in 8:
+				var a := TAU * k / 8.0
+				var c0: Vector2 = P.call(36, 36)
+				var d := Vector2(cos(a), sin(a))
+				var e := Vector2(-d.y, d.x)
+				_poly(img, PackedVector2Array([c0 + (d * 12 - e * 4.5) * s, c0 + (d * 21 - e * 3.5) * s, c0 + (d * 21 + e * 3.5) * s, c0 + (d * 12 + e * 4.5) * s]), w)
+			_circle(img, P.call(36, 36), 15.0 * s, w)
+			_circle(img, P.call(36, 36), 6.5 * s, Color(0.06, 0.08, 0.11, 1))
 		"hazard":
 			var red := Color(1.0, 0.35, 0.3, 0.95)
 			_poly(img, PackedVector2Array([P.call(36, 16), P.call(57, 53), P.call(15, 53)]), red)

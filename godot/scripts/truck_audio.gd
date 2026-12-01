@@ -252,4 +252,4 @@ func _process(delta: float) -> void:
 	# --- в кабината звукът е по-приглушен
 	if lp != null:
 		lp.cutoff_hz = lerpf(lp.cutoff_hz, 1100.0 if cab else 16000.0, clampf(delta * 6.0, 0.0, 1.0))
-	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Engine"), -4.0 if cab else 0.0)
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Engine"), (-4.0 if cab else 0.0) + Settings.engine_db())

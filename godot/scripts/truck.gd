@@ -36,6 +36,8 @@ var nav_mat: StandardMaterial3D
 var cab_light: OmniLight3D
 var throttle := 0.0
 var engine_rpm := 0.0
+var gas_s := 0.0                   # газ и спирачка след плавното „натискане“
+var brk_s := 0.0
 var blink_left := false           # мигач наляво
 var blink_right := false
 var hazard := false               # аварийни светлини
@@ -55,7 +57,17 @@ var controlled := true            # false: камионът не слуша кл
 var remote := false               # чужд камион в мултиплейъра: само се показва
 
 
+var _guard := {}
+
+
+## Без нереални тласъци при удари (виж physics_guard.gd)
+func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	preload("res://scripts/physics_guard.gd").tame(self, state, _guard)
+
+
 func _init() -> void:
+	contact_monitor = true            # за physics_guard: с какво се допира
+	max_contacts_reported = 8
 	mass = 2600.0
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0, -0.2, 0.2)
@@ -353,6 +365,13 @@ func _physics_process(delta: float) -> void:
 		gas = Input.get_action_strength("accelerate")
 		brk = Input.get_action_strength("brake")
 		steer_in = Input.get_action_strength("steer_left") - Input.get_action_strength("steer_right")
+	# плавност: газта и спирачката се „натискат“ постепенно (колко бързо – от настройките)
+	var ss: float = Settings.steer_sharp if has_node("/root/Settings") else 0.4
+	var bs: float = Settings.brake_sharp if has_node("/root/Settings") else 0.45
+	gas_s = move_toward(gas_s, gas, delta * lerpf(1.1, 5.0, ss))
+	brk_s = move_toward(brk_s, brk, delta * (lerpf(1.0, 6.0, bs) if brk > brk_s else 4.0))
+	gas = gas_s
+	brk = brk_s
 	var v := forward_speed()
 	var kmh := absf(v) * 3.6
 	_consume_fuel(delta, kmh, gas)
@@ -370,7 +389,7 @@ func _physics_process(delta: float) -> void:
 			force = (ENGINE_POWER_LOADED if has_trailer else ENGINE_POWER) * gas * power_k
 	if brk > 0.0:
 		if v > 0.5:
-			brake_force = BRAKE_POWER * brk
+			brake_force = BRAKE_POWER * brk * lerpf(0.22, 0.6, bs)       # плавните спирачки спират по-меко (камион: 4–7 м/с²)
 		elif kmh < REVERSE_KMH:
 			force = -(ENGINE_POWER_LOADED if has_trailer else ENGINE_POWER) * 0.6 * brk         # заден ход
 	if gas == 0.0 and brk == 0.0:
@@ -382,8 +401,10 @@ func _physics_process(delta: float) -> void:
 	engine_force = force
 	brake = brake_force
 
-	var max_steer := lerpf(STEER_LOW, STEER_HIGH, clampf(kmh / 80.0, 0.0, 1.0))
-	steer_value = move_toward(steer_value, steer_in * max_steer, delta * 1.8)
+	var max_steer := lerpf(STEER_LOW, STEER_HIGH, clampf(kmh / 80.0, 0.0, 1.0)) * lerpf(0.85, 1.05, ss)
+	# воланът се завърта с ограничена скорост (плавно … рязко); при скорост – още по-бавно
+	var rate := lerpf(0.55, 2.2, ss) * lerpf(1.0, 0.6, clampf(kmh / 90.0, 0.0, 1.0))
+	steer_value = move_toward(steer_value, steer_in * max_steer, delta * rate)
 	steering = steer_value
 	if steering_wheel != null:
 		steering_wheel.basis = steering_base * Basis(Vector3.UP, steer_value * 7.0)

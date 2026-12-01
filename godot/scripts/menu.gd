@@ -4,6 +4,7 @@ extends CanvasLayer
 
 signal play_online(nick: String, password: String, address: String, register_new: bool)
 signal play_solo(nick: String)
+signal open_settings
 
 const UI := preload("res://scripts/ui_theme.gd")
 const DEFAULT_SERVER := "45.144.155.205"
@@ -210,6 +211,21 @@ func _ready() -> void:
 		sound_icon.kind = "mute" if Audio.muted else "sound"
 		sound_icon.queue_redraw())
 	root.add_child(sound_btn)
+	var gear := Button.new()
+	gear.custom_minimum_size = Vector2(64, 64)
+	for st in ["normal", "hover", "pressed", "focus"]:
+		gear.add_theme_stylebox_override(st, sbs)
+	gear.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	gear.offset_left = -172
+	gear.offset_right = -108
+	gear.offset_top = 28
+	gear.offset_bottom = 92
+	var gi := TextureRect.new()
+	gi.texture = preload("res://scripts/icons.gd").button("gear", 64, Color(1, 1, 1, 0.0))
+	gi.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gear.add_child(gi)
+	gear.pressed.connect(func(): open_settings.emit())
+	root.add_child(gear)
 
 	fade = ColorRect.new()
 	fade.color = Color(0, 0, 0, 0)
