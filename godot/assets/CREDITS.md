@@ -36,3 +36,9 @@
 ## Пешеходци
 - Тела, дрехи, коси, кожи, очи, скелет: MakeHuman (base mesh hm08, targets, system assets) – CC0,
   http://www.makehumancommunity.org; сглобени с `models/src/build_people.py`, анимациите са собствени
+
+## Запис на движение (бягане)
+
+The data used in this project was obtained from mocap.cs.cmu.edu.
+The database was created with funding from NSF EIA-0196217.
+(CMU Graphics Lab Motion Capture Database, subject 35, trial 17 – пренесено върху скелета на персонажите.)

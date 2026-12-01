@@ -7,6 +7,7 @@ const RADIUS_M := 450.0        # колко метра се виждат до р
 
 var roads := []
 var truck: Node3D
+var heading_fn: Callable          # пеша: накъдето гледа камерата (иначе – накъдето е камионът)
 var target := Vector3.INF
 var route := PackedVector2Array()       # маршрутът до целта (от router.gd)
 var size_px := 220.0
@@ -51,7 +52,7 @@ func _draw() -> void:
 	draw_circle(mid, r, Color(0.035, 0.05, 0.075, 0.86))
 	draw_arc(mid, r * 0.5, 0, TAU, 48, Color(1, 1, 1, 0.04), 1.0, true)
 	var center := Vector2(truck.global_position.x, truck.global_position.z)
-	var fwd := truck.global_transform.basis.z
+	var fwd: Vector3 = heading_fn.call() if heading_fn.is_valid() else truck.global_transform.basis.z
 	var rot := -PI / 2.0 - atan2(fwd.z, fwd.x)      # посоката на движение сочи нагоре
 	var scale := r / RADIUS_M
 	for road in roads:
@@ -113,6 +114,12 @@ func _draw() -> void:
 		if q.distance_to(mid) > r - 8:
 			q = mid + (q - mid).normalized() * (r - 8)        # на ръба, за да се знае посоката
 		MapIcons.station(self, q, "service", 9.0)
+	for dm in GameData.DORMS:
+		var dp: Vector3 = dm["pos"]
+		var q := _to_map(Vector2(dp.x, dp.z), center, rot)
+		if q.distance_to(mid) > r - 8:
+			q = mid + (q - mid).normalized() * (r - 8)
+		MapIcons.dorm(self, q, 9.0)
 	if target != Vector3.INF:
 		var q := _to_map(Vector2(target.x, target.z), center, rot)
 		if q.distance_to(mid) > r - 10:

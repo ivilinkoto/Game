@@ -229,7 +229,7 @@ func set_on_foot(on: bool) -> void:
 	on_foot = on
 	for id in DRIVE_BUTTONS:
 		buttons[id].visible = not on
-	buttons["run"].visible = on
+	buttons["run"].visible = false          # тичане: джойстикът докрай
 	stick_ctrl.visible = on
 	stick = Vector2.ZERO
 	stick_finger = -1

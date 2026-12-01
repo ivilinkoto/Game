@@ -4,7 +4,7 @@ extends CharacterBody3D
 
 const Character := preload("res://scripts/character.gd")
 const WALK := 1.45
-const RUN := 4.0
+const RUN := 3.4
 const GRAVITY := 18.0
 
 var body: Node3D                 # видимият персонаж
@@ -40,7 +40,7 @@ func _physics_process(delta: float) -> void:
 		input = Vector2(Input.get_axis("steer_left", "steer_right"), Input.get_axis("brake", "accelerate"))
 		if stick.length() > 0.08:
 			input = stick
-		running = run_held or Input.is_key_pressed(KEY_SHIFT) or stick.length() > 0.92
+		running = run_held or Input.is_key_pressed(KEY_SHIFT) or stick.length() > 0.85
 	input = input.limit_length(1.0)
 	var fwd := Vector3.FORWARD
 	if cam != null:

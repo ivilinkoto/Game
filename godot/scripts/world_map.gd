@@ -10,6 +10,7 @@ const UI := preload("res://scripts/ui_theme.gd")
 signal closed
 
 var truck: Node3D
+var heading_fn: Callable
 var target := Vector3.INF
 var route := PackedVector2Array()
 var others: Callable                     # () -> [[позиция, цвят, име]] – другите играчи онлайн
@@ -224,6 +225,12 @@ func _draw_map() -> void:
 		MapIcons.station(c, q, "service", 13.0)
 		if zoom > 0.18:
 			_tag(q + Vector2(18, 6), st["name"], Color(0.6, 1.0, 0.7))
+	for dm in GameData.DORMS:
+		var p: Vector3 = dm["pos"]
+		var q := _to_screen(Vector2(p.x, p.z))
+		MapIcons.dorm(c, q, 13.0)
+		if zoom > 0.18:
+			_tag(q + Vector2(18, 6), dm["name"], Color(0.82, 0.7, 1.0))
 	# целта
 	if target != Vector3.INF:
 		var q := _to_screen(Vector2(target.x, target.z))
@@ -240,7 +247,7 @@ func _draw_map() -> void:
 	# камионът: стрелка по посоката на движение
 	if truck != null:
 		var q := _to_screen(Vector2(truck.global_position.x, truck.global_position.z))
-		var f := truck.global_transform.basis.z
+		var f: Vector3 = heading_fn.call() if heading_fn.is_valid() else truck.global_transform.basis.z
 		var ang := atan2(f.z, f.x)
 		var poly := PackedVector2Array()
 		for v in [Vector2(16, 0), Vector2(-11, 10), Vector2(-5, 0), Vector2(-11, -10)]:

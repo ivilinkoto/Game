@@ -1078,19 +1078,18 @@ func _process(delta: float) -> void:
 	_update_job_text()
 
 	# Стрелка над кабината и светъл стълб над целта
+	# маршрут и стълб – само до целта на взета поръчка (не автоматично до най-близкото ремарке)
 	var t := truck.global_position
-	if attached != null:
+	if attached != null and not attached.delivered:
 		t = DEPOTS[attached.to_depot]["pos"]
-	else:
-		var tr := _nearest_trailer()
-		if tr != null:
-			t = tr.kingpin_global()
 	beacon.global_position = Vector3(t.x, 30, t.z)
 	minimap.target = t if t != truck.global_position else Vector3.INF
 	world_map.target = minimap.target
 	_update_route(delta)
 	clock_label.text = daynight.clock_text()
-	beacon.visible = truck.global_position.distance_to(t) > 25.0
+	beacon.visible = minimap.target != Vector3.INF and truck.global_position.distance_to(t) > 25.0
+	# карта с поръчката – само когато има ремарке (закачено или точно зад камиона)
+	hud.job_card.visible = walker == null and (attached != null or _attach_candidate() != null)
 
 
 # ---------------------------------------------------------------- запис
@@ -1189,6 +1188,9 @@ func _make_walker() -> void:
 	hud.speedo.visible = false
 	minimap.truck = walker
 	world_map.truck = walker
+	var cam_heading := func() -> Vector3: return -cam.global_transform.basis.z
+	minimap.heading_fn = cam_heading
+	world_map.heading_fn = cam_heading
 	touch.set_on_foot(true)
 	truck_audio.stop_engine()
 
@@ -1225,6 +1227,8 @@ func _board() -> void:
 	cam.near = 0.1
 	minimap.truck = truck
 	world_map.truck = truck
+	minimap.heading_fn = Callable()
+	world_map.heading_fn = Callable()
 	touch.set_on_foot(false)
 	hud.speedo.visible = true
 	if playing:

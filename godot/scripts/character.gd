@@ -167,8 +167,8 @@ func _load_model(g: String) -> void:
 func play_move(v: float) -> void:
 	var sp: Dictionary = meta()[_gender].get("speeds", {})
 	var walk_nat: float = float(sp.get("walk", 1.1))
-	var run_nat: float = float(sp.get("run", 2.0)) * 1.75     # при бягане има и фаза „във въздуха“
-	if v > 2.6:
+	var run_nat: float = float(sp.get("run", 3.0))
+	if v > 2.3:
 		play("run", clampf(v / run_nat, 0.7, 1.4))
 	elif v > 0.25:
 		play("walk", clampf(v / walk_nat, 0.6, 1.5))

@@ -114,7 +114,7 @@ func _physics_process(delta: float) -> void:
 	var moving := true
 	if target is RigidBody3D:
 		moving = (target as RigidBody3D).linear_velocity.length() > 2.0
-	if idle_time > RETURN_DELAY and moving and touches.is_empty() and not mouse_drag:
+	if idle_time > RETURN_DELAY and moving and touches.is_empty() and not mouse_drag and not (target is CharacterBody3D):
 		var k := clampf(delta * 1.5, 0.0, 1.0)
 		yaw = lerp_angle(yaw, 0.0, k)
 		pitch = lerpf(pitch, 0.0, k)

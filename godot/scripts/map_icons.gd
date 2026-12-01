@@ -36,6 +36,17 @@ static func station(ci: CanvasItem, p: Vector2, kind: String, r: float) -> void:
 		ci.draw_arc(c + Vector2(1.6 * s, -2.4 * s), 2.0 * s, deg_to_rad(-200), deg_to_rad(80), 10, w, maxf(1.2, 1.4 * s), true)
 
 
+## Общежитие
+static func dorm(ci: CanvasItem, p: Vector2, r: float) -> void:
+	var t := _tex("dorm")
+	if t != null:
+		ci.draw_texture_rect(t, Rect2(p - Vector2(r, r) * 1.25, Vector2(r, r) * 2.5), false)
+		return
+	ci.draw_circle(p, r + 1.5, Color(0, 0, 0, 0.55))
+	ci.draw_circle(p, r, Color(0.54, 0.36, 0.84))
+	ci.draw_rect(Rect2(p - Vector2(r, r) * 0.45, Vector2(r, r) * 0.9), Color.WHITE)
+
+
 ## База (склад)
 static func depot(ci: CanvasItem, p: Vector2, r: float) -> void:
 	var t := _tex("depot")

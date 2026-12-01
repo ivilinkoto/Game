@@ -802,11 +802,227 @@ def idle_anim(arm):
     arm.animation_data.action = None
 
 
+# ------------------------------------------------------------ запис на движение (motion capture)
+# CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu) – ASF (скелет) + AMC (движение).
+# Пренасяме го върху нашия скелет по посоките на костите, вземаме един цял цикъл (две крачки),
+# махаме движението напред (анимацията е на място) и съединяваме края с началото.
+MOCAP = os.environ.get("CS_MOCAP", "")
+
+
+def _rot_xyz(rx, ry, rz):
+    """Ойлер XYZ (статични оси, както в ASF/AMC): Rz · Ry · Rx."""
+    return (Matrix.Rotation(math.radians(rz), 3, "Z") @ Matrix.Rotation(math.radians(ry), 3, "Y")
+            @ Matrix.Rotation(math.radians(rx), 3, "X"))
+
+
+def load_asf(path):
+    bones = {}
+    hier = {}
+    lines = open(path).read().split("\n")
+    i = 0
+    mode = None
+    cur = None
+    while i < len(lines):
+        t = lines[i].split()
+        i += 1
+        if not t:
+            continue
+        if t[0] == ":bonedata":
+            mode = "bones"
+            continue
+        if t[0] == ":hierarchy":
+            mode = "hier"
+            continue
+        if mode == "bones":
+            if t[0] == "begin":
+                cur = {"dof": [], "axis": (0, 0, 0)}
+            elif t[0] == "end":
+                bones[cur["name"]] = cur
+            elif t[0] == "name":
+                cur["name"] = t[1]
+            elif t[0] == "direction":
+                cur["dir"] = Vector([float(v) for v in t[1:4]])
+            elif t[0] == "length":
+                cur["len"] = float(t[1])
+            elif t[0] == "axis":
+                cur["axis"] = tuple(float(v) for v in t[1:4])
+            elif t[0] == "dof":
+                cur["dof"] = t[1:]
+        elif mode == "hier":
+            if t[0] in ("begin", "end"):
+                continue
+            hier[t[0]] = t[1:]
+    return bones, hier
+
+
+def load_amc(path):
+    frames = []
+    cur = None
+    for line in open(path):
+        t = line.split()
+        if not t or t[0].startswith("#") or t[0].startswith(":"):
+            continue
+        if len(t) == 1 and t[0].isdigit():
+            cur = {}
+            frames.append(cur)
+        elif cur is not None:
+            cur[t[0]] = [float(v) for v in t[1:]]
+    return frames
+
+
+def mocap_positions(bones, hier, fr):
+    """Позициите на краищата на костите (в метри, Y нагоре) за един кадър."""
+    pos = {}
+    mat = {}
+    r = fr["root"]
+    pos["root"] = Vector(r[0:3]) * (0.0254 / 0.45)
+    mat["root"] = _rot_xyz(r[3], r[4], r[5])
+    order = ["root"]
+    k = 0
+    while k < len(order):
+        par = order[k]
+        k += 1
+        for ch in hier.get(par, []):
+            b = bones[ch]
+            C = _rot_xyz(*b["axis"])
+            rot = [0.0, 0.0, 0.0]
+            for j, d in enumerate(b["dof"]):
+                if ch in fr:
+                    rot[{"rx": 0, "ry": 1, "rz": 2}[d]] = fr[ch][j]
+            M = mat[par] @ C @ _rot_xyz(*rot) @ C.inverted()
+            mat[ch] = M
+            pos[ch] = pos[par] + M @ (b["dir"] * b["len"] * (0.0254 / 0.45))
+            order.append(ch)
+    return pos
+
+
+# наша кост -> (начална точка, крайна точка) в записа
+MOCAP_MAP = {
+    "thigh_l": ("lhipjoint", "lfemur"), "calf_l": ("lfemur", "ltibia"), "foot_l": ("ltibia", "lfoot"), "ball_l": ("lfoot", "ltoes"),
+    "thigh_r": ("rhipjoint", "rfemur"), "calf_r": ("rfemur", "rtibia"), "foot_r": ("rtibia", "rfoot"), "ball_r": ("rfoot", "rtoes"),
+    "spine_01": ("root", "lowerback"), "spine_02": ("lowerback", "upperback"), "spine_03": ("upperback", "thorax"),
+    "neck_01": ("lowerneck", "upperneck"), "head": ("upperneck", "head"),
+    "upperarm_l": ("lclavicle", "lhumerus"), "lowerarm_l": ("lhumerus", "lradius"), "hand_l": ("lradius", "lhand"),
+    "upperarm_r": ("rclavicle", "rhumerus"), "lowerarm_r": ("rhumerus", "rradius"), "hand_r": ("rradius", "rhand"),
+}
+
+
+def mocap_cycle(arm, name, asf, amc, start_frac=0.3, cross=0.0):
+    """Един цикъл от записа като действие „name“. Връща естествената скорост (м/с)."""
+    bones, hier = load_asf(asf)
+    frames = load_amc(amc)
+    P = [mocap_positions(bones, hier, f) for f in frames]
+    # Y нагоре -> Z нагоре; посоката на движение -> -Y (напред за нашия персонаж)
+    def conv(v):
+        return Vector((v.x, -v.z, v.y))
+    P = [{k: conv(v) for k, v in p.items()} for p in P]
+    n_all = len(P)
+    travel = P[-1]["root"] - P[0]["root"]
+    travel.z = 0.0
+    heading = travel.normalized()
+    R = Vector((0, -1, 0)).rotation_difference(heading).to_matrix().inverted()
+    P = [{k: R @ v for k, v in p.items()} for p in P]
+    # цикъл: от един момент, когато десният глезен е най-напред, до следващия (след една лява крачка)
+    fwd = [-(p["rtibia"].y - p["root"].y) for p in P]
+    i0 = int(n_all * start_frac)
+    peaks = [i for i in range(i0 + 1, n_all - 1) if fwd[i] >= fwd[i - 1] and fwd[i] > fwd[i + 1]]
+    a, b = peaks[0], peaks[1]
+    T = (b - a) / 120.0
+    speed = (P[a]["root"] - P[b]["root"]).y / T
+    # височина: нашият скелет е с друг ръст
+    hip_m = sum(p["root"].z for p in P[a:b]) / (b - a)
+    rest_hip = (arm.data.bones["thigh_l"].head_local.z + arm.data.bones["thigh_r"].head_local.z) / 2
+    sc = rest_hip / hip_m
+    n = int(round(T * FPS))
+    act = bpy.data.actions.new(name)
+    arm.animation_data.action = act
+    rest_dir = {bn: (arm.data.bones[bn].tail_local - arm.data.bones[bn].head_local).normalized() for bn in MOCAP_MAP}
+    parent = {bn: arm.data.bones[bn].parent.name for bn in MOCAP_MAP}
+
+    def sample(t):
+        x = a + t * (b - a)
+        i = min(int(x), n_all - 2)
+        u = x - i
+        return {k: P[i][k].lerp(P[i + 1][k], u) for k in P[i]}
+
+    start = sample(0.0)
+    end = sample(1.0)
+    root_mean = sum((sample(i / n)["root"] for i in range(n)), Vector()) / n
+    for fi in range(n + 1):
+        u = fi / n
+        p = sample(u)
+        # затваряне на цикъла: разликата между края и началото се разпределя по кадрите
+        p = {k: v + ((start[k] - start["root"]) - (end[k] - end["root"])) * u for k, v in p.items()}
+        f = fi + 1
+        G = {"pelvis": Quaternion()}
+        # таз: ориентация по оста ляво-дясно на ханша
+        lr = (p["lhipjoint"] - p["rhipjoint"])
+        lr.z = 0.0
+        yaw = Vector((1, 0, 0)).rotation_difference(lr.normalized()) if lr.length > 1e-4 else Quaternion()
+        G["pelvis"] = yaw
+        key_rot(arm, "pelvis", yaw, f)
+        dz = (p["root"].z - root_mean.z) * sc
+        dx = (p["root"].x - root_mean.x) * sc
+        key_loc(arm, "pelvis", (dx, 0.0, dz), f)
+        for bn in MOCAP_MAP:
+            s_, e_ = MOCAP_MAP[bn]
+            v = (p[e_] - p[s_])
+            if v.length < 1e-5:
+                continue
+            want = v.normalized()
+            side = 1.0 if bn.endswith("_l") else -1.0
+            if bn.startswith("thigh"):
+                want = (want + Vector((side * 0.01, 0, 0))).normalized()
+            elif bn.startswith("upperarm"):
+                want = (want + Vector((side * 0.32, 0, 0))).normalized()     # лактите – малко встрани от тялото
+            elif bn.startswith("lowerarm"):
+                want = (want + Vector((side * 0.22, 0, 0))).normalized()     # ръцете не се кръстосват пред корема
+            Gp = G.get(parent[bn], G["pelvis"])
+            cur = Gp @ rest_dir[bn]
+            Gb = cur.rotation_difference(want) @ Gp
+            G[bn] = Gb
+            key_rot(arm, bn, Gp.inverted() @ Gb, f)
+            if bn in ("hand_l", "hand_r"):
+                finger_curl(arm, bn[-1], side, 0.9, f)
+            if bn == "spine_03":
+                G["clavicle_l"] = Gb
+                G["clavicle_r"] = Gb
+    # височината: най-ниското стъпало през цикъла – на земята
+    bpy.context.view_layer.update()
+    a0 = arm.data.bones["foot_l"].head_local.z
+    low = 9.0
+    for fi in range(n + 1):
+        bpy.context.scene.frame_set(fi + 1)
+        bpy.context.view_layer.update()
+        for s_ in ("l", "r"):
+            low = min(low, arm.pose.bones["foot_" + s_].head.z)
+    shift = a0 - low
+    pb = arm.pose.bones["pelvis"]
+    M = pb.bone.matrix_local.to_3x3()
+    for fi in range(n + 1):
+        bpy.context.scene.frame_set(fi + 1)
+        loc_w = M @ Vector(pb.location)
+        pb.location = M.inverted() @ (loc_w + Vector((0, 0, shift)))
+        pb.keyframe_insert("location", frame=fi + 1)
+    act.use_fake_user = True
+    trk = arm.animation_data.nla_tracks.new()
+    trk.name = name
+    trk.strips.new(name, 1, act)
+    arm.animation_data.action = None
+    print("ЗАПИС %s: цикъл %.2f с (%d кадъра), скорост %.2f м/с, мащаб %.2f" % (name, T, n, speed * sc, sc))
+    return speed * sc
+
+
 def make_anims(arm):
     bpy.context.view_layer.objects.active = arm
     bpy.ops.object.mode_set(mode="POSE")
     arm.animation_data_create()
-    speeds = {"walk": gait(arm, "walk", WALK), "run": gait(arm, "run", RUN)}
+    speeds = {}
+    if MOCAP and os.path.exists(os.path.join(MOCAP, "35.asf")):
+        speeds["walk"] = gait(arm, "walk", WALK)
+        speeds["run"] = mocap_cycle(arm, "run", os.path.join(MOCAP, "35.asf"), os.path.join(MOCAP, "35_17.amc"))
+    else:
+        speeds = {"walk": gait(arm, "walk", WALK), "run": gait(arm, "run", RUN)}
     idle_anim(arm)
     bpy.ops.object.mode_set(mode="OBJECT")
     return speeds
