@@ -37,6 +37,8 @@ var cab := false
 var was_handbrake := false
 var braking_to_stop := false
 var lp: AudioEffectLowPassFilter
+var horn: AudioStreamPlayer
+var blink_phase := false
 
 
 func _ready() -> void:
@@ -45,8 +47,9 @@ func _ready() -> void:
 		on_layers.append(_loop_player("res://assets/audio/engine_%d_on.wav" % int(r), "Engine"))
 		off_layers.append(_loop_player("res://assets/audio/engine_%d_off.wav" % int(r), "Engine"))
 	road = _loop_player("res://assets/audio/truck_road.wav", "SFX")
+	horn = _loop_player("res://assets/audio/truck_horn.wav", "SFX")
 	beep = _loop_player("res://assets/audio/truck_reverse_beep.wav", "SFX")
-	for n in ["air_brake", "air_shift", "starter", "impact"]:
+	for n in ["air_brake", "air_shift", "starter", "impact", "blink_tick", "blink_tock"]:
 		sounds[n] = load("res://assets/audio/truck_%s.wav" % n)
 	for i in 3:
 		var p := AudioStreamPlayer.new()
@@ -228,6 +231,23 @@ func _process(delta: float) -> void:
 		_shot("air_brake", -9.0, 1.1)
 	if gas > 0.0:
 		braking_to_stop = false
+
+	# --- клаксон (държи се) – меко начало и край, за да няма щракане
+	if truck.horn and not dead:
+		if not horn.playing:
+			horn.volume_db = -30.0
+			horn.play()
+		horn.volume_db = move_toward(horn.volume_db, -3.0 if not cab else -7.0, delta * 400.0)
+	elif horn.playing:
+		horn.volume_db = move_toward(horn.volume_db, -40.0, delta * 500.0)
+		if horn.volume_db <= -39.0:
+			horn.stop()
+
+	# --- релето на мигачите: „тик“ при светване, „так“ при угасване
+	var on := fmod(Time.get_unix_time_from_system(), 0.72) < 0.36
+	if (truck.left_on() or truck.right_on()) and on != blink_phase:
+		_shot("blink_tick" if on else "blink_tock", -12.0 if cab else -17.0)
+	blink_phase = on
 
 	# --- в кабината звукът е по-приглушен
 	if lp != null:

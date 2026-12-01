@@ -25,8 +25,8 @@ signal traffic_received(data: PackedFloat32Array)
 const PORT := 7780
 const MAX_PLAYERS := 64
 const SEND_INTERVAL := 1.0 / 15.0
-const PROTOCOL := "cs-0.7"
-const STATE_SIZE := 19
+const PROTOCOL := "cs-0.8"
+const STATE_SIZE := 20
 const OFFER_RESPAWN := 20.0        # секунди до нова поръчка на базата
 const MAX_SPEED := 32.0            # м/с (~115 км/ч) – по-бърза доставка е невъзможна
 const RemotePlayer := preload("res://scripts/remote_player.gd")

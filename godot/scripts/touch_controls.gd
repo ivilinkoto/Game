@@ -19,6 +19,11 @@ func _ready() -> void:
 	_make("brake", "brake", "", _pedal_tex(150, 120, UI.BAD, false), 24)
 	_make("hand", "handbrake", "P", _round_tex(38, glass, Color(1, 0.4, 0.35, 0.9)), 24)
 	_make("camera", "camera", "", Icons.button("camera", 68), 13)
+	_make("horn", "horn", "", Icons.button("horn", 84, Color(1, 1, 1, 0.45)), 13)
+	_make("blink_left", "blink_left", "", Icons.button("blink_left", 64, Color(0.45, 1.0, 0.55, 0.55)), 13)
+	_make("blink_right", "blink_right", "", Icons.button("blink_right", 64, Color(0.45, 1.0, 0.55, 0.55)), 13)
+	buttons["blink_left"].passby_press = false
+	buttons["blink_right"].passby_press = false
 	_make("chat", "chat", "", Icons.button("chat", 60), 13)
 	_make("players", "players", "", Icons.button("players", 60), 13)
 	_make("interact", "interact", "ТОВАР", _round_tex(62, Color(1.0, 0.62, 0.16, 0.92), Color(1.0, 0.36, 0.18, 1.0)), 21)
@@ -156,6 +161,10 @@ func _layout() -> void:
 	buttons["brake"].position = Vector2(s.x - 112 - m - 170, s.y - 120 - m)
 	buttons["hand"].position = Vector2(s.x - 112 - m - 100, s.y - 120 - m - 92)
 	buttons["camera"].position = Vector2(s.x - 68 - 18, 18)
+	# клаксонът – над кормилните бутони, между тях; мигачите – от двете страни на таблото
+	buttons["horn"].position = Vector2(m + 159 - 42, s.y - 148 - m - 100)
+	buttons["blink_left"].position = Vector2(s.x / 2 - 190 - 80, s.y - 96)
+	buttons["blink_right"].position = Vector2(s.x / 2 + 190 + 16, s.y - 96)
 	buttons["chat"].position = Vector2(26, left_y)
 	buttons["players"].position = Vector2(96, left_y)
 	buttons["interact"].position = Vector2(s.x / 2 - 62, s.y - 124 - m - 300)

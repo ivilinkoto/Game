@@ -85,4 +85,23 @@ static func button(kind: String, size := 72, ring := Color(1, 1, 1, 0.5)) -> Ima
 			_poly(img, pts, w)
 			for k in 3:
 				_rect(img, Rect2(P.call(41, 26 + k * 8), Vector2(14, 3.2) * s), w, 1.5 * s)
+		"horn":
+			# двоен въздушен клаксон: две тръби, които се разширяват като фунии
+			for k in 2:
+				var y := 28.0 + k * 16.0
+				var l := 14.0 + k * 6.0          # долната тръба е по-къса
+				_rect(img, Rect2(P.call(l, y - 2.6), Vector2(40 - l, 5.2) * s), w, 2.0 * s)
+				_poly(img, PackedVector2Array([P.call(38, y - 2.6), P.call(56, y - 8.5), P.call(56, y + 8.5), P.call(38, y + 2.6)]), w)
+			_rect(img, Rect2(P.call(22, 30), Vector2(4, 16) * s), w, 1.5 * s)
+		"blink_left", "blink_right":
+			var g := Color(0.45, 1.0, 0.55, 0.95)
+			var sx := -1.0 if kind == "blink_left" else 1.0
+			var X := func(x: float) -> float: return 36.0 + (x - 36.0) * sx
+			_poly(img, PackedVector2Array([P.call(X.call(50), 36), P.call(X.call(34), 20), P.call(X.call(34), 29), P.call(X.call(20), 29),
+				P.call(X.call(20), 43), P.call(X.call(34), 43), P.call(X.call(34), 52)]), g)
+		"hazard":
+			var red := Color(1.0, 0.35, 0.3, 0.95)
+			_poly(img, PackedVector2Array([P.call(36, 16), P.call(57, 53), P.call(15, 53)]), red)
+			_poly(img, PackedVector2Array([P.call(36, 27), P.call(47, 47), P.call(25, 47)]), Color(0.06, 0.08, 0.11, 1))
+			_poly(img, PackedVector2Array([P.call(36, 32), P.call(43, 44), P.call(29, 44)]), red)
 	return _finish(img, size)

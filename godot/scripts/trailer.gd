@@ -32,6 +32,13 @@ func setup(cargo_index: int, color: Color, from_i: int, to_i: int, pay_amount: i
 	label.text = text
 
 
+var blink_nodes := []
+
+
+func set_blink(left: bool, right: bool) -> void:
+	preload("res://scripts/blinkers.gd").show(blink_nodes, left, right)
+
+
 func _init() -> void:
 	mass = 3200.0
 	can_sleep = false
@@ -70,6 +77,7 @@ func _init() -> void:
 	model.remove_child(legs_mesh)
 	legs_mesh.position = Vector3(0, BODY_Y, 0)
 	add_child(legs_mesh)
+	blink_nodes = preload("res://scripts/blinkers.gd").attach(mesh, preload("res://scripts/blinkers.gd").TRAILER)
 	var wheel_mesh: Mesh = model.get_node("WheelTrailer").mesh
 	TruckScript.upgrade_wheel(wheel_mesh)
 	model.free()

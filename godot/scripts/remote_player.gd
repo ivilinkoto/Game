@@ -16,6 +16,11 @@ var player_name := ""
 
 var t_pos := Vector3.ZERO
 var engine: AudioStreamPlayer3D
+var horn: AudioStreamPlayer3D
+var flags := 0
+var blink_nodes := []
+var trailer_blink := []
+const Blinkers := preload("res://scripts/blinkers.gd")
 var est_speed := 0.0
 var prev_pos := Vector3.ZERO
 var t_rot := Quaternion.IDENTITY
@@ -56,6 +61,7 @@ func _ready() -> void:
 	var src: TruckScript = TruckScript.new()
 	src.set_paint(color)
 	head_mat = src.head_mat
+	blink_nodes = src.blink_nodes
 	truck = _copy_body(src)
 	src.free()
 	add_child(truck)
@@ -82,12 +88,19 @@ func _ready() -> void:
 	engine.volume_db = -6.0
 	truck.add_child(engine)
 	engine.play()
+	horn = AudioStreamPlayer3D.new()
+	horn.stream = load("res://assets/audio/truck_horn.wav")
+	horn.bus = "SFX"
+	horn.unit_size = 25.0
+	horn.max_distance = 400.0
+	truck.add_child(horn)
 
 
 func _make_trailer(cargo_color: Color) -> void:
 	var src: TrailerScript = TrailerScript.new()
 	src.set_attached(true)
 	trailer_mat = src.box_mat
+	trailer_blink = src.blink_nodes
 	trailer = _copy_body(src)
 	src.free()
 	trailer_mat.albedo_color = cargo_color
@@ -101,6 +114,7 @@ func apply_state(data: PackedFloat32Array) -> void:
 		return
 	if head_mat != null:
 		head_mat.emission_energy_multiplier = 5.0 if data[18] > 0.5 else 1.5
+	flags = int(data[19]) if data.size() > 19 else 0
 	t_pos = Vector3(data[0], data[1], data[2])
 	t_rot = Quaternion(data[3], data[4], data[5], data[6]).normalized()
 	has_trailer = data[7] > 0.5
@@ -161,3 +175,14 @@ func _physics_process(delta: float) -> void:
 		trailer.global_transform = Transform3D(Basis(rq), trailer.global_position.lerp(r_pos, k))
 	name_label.global_position = truck.global_position + Vector3(0, 5.2, 0)
 	_update_engine(delta)
+	# мигачи (бит 0 – ляв, бит 1 – десен) и клаксон (бит 2)
+	var bl := (flags & 1) != 0
+	var br := (flags & 2) != 0
+	Blinkers.show(blink_nodes, bl, br)
+	if trailer != null:
+		Blinkers.show(trailer_blink, bl, br)
+	var honk := (flags & 4) != 0
+	if honk and not horn.playing:
+		horn.play()
+	elif not honk and horn.playing:
+		horn.stop()

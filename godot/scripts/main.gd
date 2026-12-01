@@ -151,6 +151,7 @@ func _ready() -> void:
 	truck_audio.truck = truck
 	add_child(truck_audio)
 	truck.impact.connect(truck_audio.impact)
+	hud.hazard_pressed.connect(func(): truck.hazard = not truck.hazard)
 
 	menu = preload("res://scripts/menu.gd").new()
 	add_child(menu)
@@ -470,8 +471,9 @@ func _spawn_at_depot(d: int) -> void:
 func pack_state() -> PackedFloat32Array:
 	var q := truck.global_transform.basis.get_rotation_quaternion()
 	var p := truck.global_position
-	var d := PackedFloat32Array([p.x, p.y, p.z, q.x, q.y, q.z, q.w, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0])
+	var d := PackedFloat32Array([p.x, p.y, p.z, q.x, q.y, q.z, q.w, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0])
 	d[18] = 1.0 if truck.lights_on else 0.0
+	d[19] = float((1 if truck.left_on() else 0) | (2 if truck.right_on() else 0) | (4 if truck.horn else 0))
 	if attached != null:
 		var tq := attached.global_transform.basis.get_rotation_quaternion()
 		var tp := attached.global_position
@@ -506,6 +508,10 @@ func _setup_input() -> void:
 	_add_key("chat", [KEY_T])
 	_add_key("lights", [KEY_L])
 	_add_key("players", [KEY_TAB])
+	_add_key("blink_left", [KEY_Q, KEY_BRACKETLEFT])
+	_add_key("blink_right", [KEY_BRACKETRIGHT, KEY_P])
+	_add_key("hazard", [KEY_X])
+	_add_key("horn", [KEY_H])
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -840,6 +846,10 @@ func _process(delta: float) -> void:
 	hud.set_indicators(truck.lights_on, Input.is_action_pressed("handbrake"), attached != null, truck.forward_speed() < -0.5)
 	if attached != null:
 		attached.brake = truck.brake
+	for tr in trailers:
+		if is_instance_valid(tr):
+			tr.set_blink(tr == attached and truck.left_on(), tr == attached and truck.right_on())
+	hud.set_signals(truck.left_on(), truck.right_on(), truck.hazard)
 	cam.with_trailer = attached != null
 	cam.docking = false
 	if attached == null:

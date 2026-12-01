@@ -4,6 +4,7 @@ extends CanvasLayer
 signal chat_submitted(text: String)
 signal lights_pressed
 signal service_pressed(kind: String)
+signal hazard_pressed
 const Icons := preload("res://scripts/icons.gd")
 
 const UI := preload("res://scripts/ui_theme.gd")
@@ -39,6 +40,7 @@ var chat_lines: Array = []       # [Control, време на изчезване]
 var minimap_slot := Vector2(20, 132)
 var speedo_menu: PanelContainer
 var lights_btn: TextureButton
+var hazard_btn: TextureButton
 var menu_time := 0.0
 var players_panel: PanelContainer
 var players_box: VBoxContainer
@@ -292,7 +294,25 @@ func _build_speedo() -> void:
 	lbl.text = "ФАРОВЕ"
 	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(lbl)
+	hazard_btn = TextureButton.new()
+	hazard_btn.texture_normal = Icons.button("hazard", 64)
+	hazard_btn.pressed.connect(func():
+		Audio.sfx("click", -4.0)
+		hazard_pressed.emit()
+		menu_time = 3.0)
+	row.add_child(hazard_btn)
+	var hl := _label(18, UI.TEXT, true, 800, true)
+	hl.text = "АВАРИЙНИ"
+	hl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(hl)
 	root.add_child(speedo_menu)
+
+
+func set_signals(left: bool, right: bool, hazard: bool) -> void:
+	speedo.sig_left = left
+	speedo.sig_right = right
+	speedo.sig_hazard = hazard
+	hazard_btn.modulate = Color(1.0, 0.6, 0.55) if hazard else Color(1, 1, 1, 0.85)
 
 
 func set_speed(kmh: float) -> void:

@@ -35,7 +35,14 @@ var cluster_mat: StandardMaterial3D
 var nav_mat: StandardMaterial3D
 var cab_light: OmniLight3D
 var throttle := 0.0
-var engine_rpm := 0.0             # от звука (truck_audio.gd) – за оборотомера
+var engine_rpm := 0.0
+var blink_left := false           # мигач наляво
+var blink_right := false
+var hazard := false               # аварийни светлини
+var horn := false
+var blink_nodes := []
+var turn_armed := false            # завоят е започнал – мигачът ще се изключи след него
+const Blinkers := preload("res://scripts/blinkers.gd")             # от звука (truck_audio.gd) – за оборотомера
 
 # Гориво и щети
 const GD := preload("res://scripts/game_data.gd")
@@ -94,6 +101,7 @@ func _build_body() -> void:
 	model.remove_child(body)
 	body.position = Vector3(0, BODY_Y, 0)
 	add_child(body)
+	blink_nodes = Blinkers.attach(body, Blinkers.TRACTOR)
 	paint_mat = own_material(body, "Paint")
 	paint_mat.cull_mode = BaseMaterial3D.CULL_BACK     # отвътре кабината не закрива стъклата
 	# метален лак с лаков слой (clearcoat) – отразява небето
@@ -381,6 +389,7 @@ func _physics_process(delta: float) -> void:
 		steering_wheel.basis = steering_base * Basis(Vector3.UP, steer_value * 7.0)
 	throttle = gas
 	_update_needles(kmh)
+	_update_signals()
 
 	brake_light_mat.emission_energy_multiplier = 3.0 if brake_force > 10.0 else 0.3
 
@@ -450,3 +459,39 @@ func _detect_impact(delta: float) -> void:
 		var strength := jolt - 1.0
 		damage = clampf(damage + strength * strength * 0.0015 + strength * 0.004, 0.0, 1.0)
 		impact.emit(strength)
+
+
+func left_on() -> bool:
+	return blink_left or hazard
+
+
+func right_on() -> bool:
+	return blink_right or hazard
+
+
+## Мигачи и клаксон: бутоните превключват, след завой мигачът сам се изключва (като в колата)
+func _update_signals() -> void:
+	if controlled:
+		if Input.is_action_just_pressed("blink_left"):
+			blink_left = not blink_left
+			blink_right = false
+			turn_armed = false
+		if Input.is_action_just_pressed("blink_right"):
+			blink_right = not blink_right
+			blink_left = false
+			turn_armed = false
+		if Input.is_action_just_pressed("hazard"):
+			hazard = not hazard
+		horn = Input.is_action_pressed("horn")
+	else:
+		horn = false
+	# автоматично изключване: воланът е завъртян в посоката на мигача и после се изправя
+	var dir := 1.0 if blink_left else (-1.0 if blink_right else 0.0)
+	if dir != 0.0:
+		if steer_value * dir > 0.22:
+			turn_armed = true
+		elif turn_armed and absf(steer_value) < 0.04:
+			blink_left = false
+			blink_right = false
+			turn_armed = false
+	Blinkers.show(blink_nodes, left_on(), right_on())

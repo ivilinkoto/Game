@@ -166,6 +166,36 @@ def road_loop():
     return l / np.max(np.abs(l))
 
 
+def horn_loop():
+    """Въздушен клаксон: два тона (ре диез и фа диез), богати на хармоници, „медни“.
+    Честотите са закръглени до цяло число периоди в цикъла – безшевен."""
+    n = int(1.0 * SR)
+    t = np.arange(n) / SR
+    out = np.zeros(n)
+    for f0, amp in ((311.1, 1.0), (370.0, 0.85), (155.6, 0.35)):
+        f = round(f0 * n / SR) * SR / n
+        for k in range(1, 22):
+            fk = f * k
+            if fk > 9000:
+                break
+            a = amp / k ** 0.9 / (1.0 + (fk / 2200.0) ** 2)
+            out += a * np.sin(2 * np.pi * fk * t + k * 0.7)
+    out = shape(out, [(900, 300, 1.2), (2300, 500, 0.8)], lo=120, hi=6000)
+    out = np.tanh(out / np.max(np.abs(out)) * 2.2)
+    out += shape(rng.standard_normal(n), [(3000, 1500, 1.0)], lo=1500, hi=8000) * 0.03       # въздухът
+    return out
+
+
+def relay(click_hi):
+    """Релето на мигачите: кратко сухо щракане (tick – по-високо, tock – по-ниско)."""
+    n = int(0.06 * SR)
+    t = np.arange(n) / SR
+    body = np.sin(2 * np.pi * (2600 if click_hi else 1700) * t) * np.exp(-t * 260)
+    snap = fft_filter(rng.standard_normal(n), lo=2500, hi=9000) * np.exp(-t * 700)
+    thump = np.sin(2 * np.pi * 180 * t) * np.exp(-t * 120) * 0.4
+    return body * 0.6 + snap * 0.8 + thump
+
+
 if __name__ == "__main__":
     for rpm in (600, 1000, 1400, 1800):
         for load in ("on", "off"):
@@ -175,7 +205,8 @@ if __name__ == "__main__":
             print("двигател %d об/мин (%s): %.2f с" % (rpm, load, n / SR))
     for name, sig in (("air_brake", one_shot_air(1.3, 1.0)), ("air_shift", one_shot_air(0.35, 0.6, 7000)),
                       ("starter", starter()), ("impact", impact()), ("reverse_beep", reverse_beep()),
-                      ("road", road_loop())):
+                      ("road", road_loop()), ("horn", horn_loop()), ("blink_tick", relay(True)),
+                      ("blink_tock", relay(False))):
         sig = sig / np.max(np.abs(sig)) * 0.85
         write_wav(os.path.join(OUT, "truck_%s.wav" % name), sig)
         print("звук:", name)

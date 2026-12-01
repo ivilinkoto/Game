@@ -19,6 +19,9 @@ var fuel := 1.0          # 0..1
 var damage := 0.0        # 0..1
 var cargo := -1.0        # щети по товара (0..1), -1 = без товар
 var flash_until := 0.0
+var sig_left := false
+var sig_right := false
+var sig_hazard := false
 
 
 func _ready() -> void:
@@ -81,6 +84,22 @@ func _draw() -> void:
 	var uf := UI.font(600)
 	var uw := uf.get_string_size(unit, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 	draw_string(uf, c + Vector2(-uw / 2.0, 38.0), unit, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UI.MUTED)
+	# мигачи: зелени стрелки от двете страни на скоростта (мигат в такт)
+	var blink_on := fmod(Time.get_unix_time_from_system(), 0.72) < 0.36
+	for side in [-1, 1]:
+		var active: bool = sig_left if side < 0 else sig_right
+		var col: Color = Color(0.35, 1.0, 0.45) if active and blink_on else Color(1, 1, 1, 0.1)
+		var ax: float = c.x + side * r * 0.62
+		var ay := c.y - r * 0.32
+		var pts := PackedVector2Array()
+		for p in [Vector2(14, 0), Vector2(0, -11), Vector2(0, -5), Vector2(-11, -5), Vector2(-11, 5), Vector2(0, 5), Vector2(0, 11)]:
+			pts.append(Vector2(ax + p.x * side, ay + p.y))
+		if active and blink_on:
+			draw_circle(Vector2(ax, ay), 16.0, Color(0.35, 1.0, 0.45, 0.18))
+		draw_colored_polygon(pts, col)
+	if sig_hazard and blink_on:
+		var hp := Vector2(c.x, c.y - r * 0.55)
+		draw_colored_polygon(PackedVector2Array([hp + Vector2(0, -10), hp + Vector2(10, 7), hp + Vector2(-10, 7)]), UI.BAD)
 	# индикатори в долната празнина
 	var iy := c.y + r * 0.62
 	_ind_reverse(Vector2(c.x - 54.0, iy), reverse)
