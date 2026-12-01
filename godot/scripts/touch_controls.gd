@@ -34,6 +34,9 @@ func _ready() -> void:
 	buttons["blink_right"].passby_press = false
 	_make("chat", "chat", "", Icons.button("chat", 60), 13)
 	_make("players", "players", "", Icons.button("players", 60), 13)
+	_make("voice", "voice", "", _mic_tex(60), 13)
+	buttons["voice"].passby_press = false
+	buttons["voice"].visible = false
 	_make("interact", "interact", "ТОВАР", _round_tex(62, Color(1.0, 0.62, 0.16, 0.92), Color(1.0, 0.36, 0.18, 1.0)), 21)
 	buttons["interact"].visible = false
 	_make("door", "exit_vehicle", "СЛЕЗ", _round_tex(52, Color(0.2, 0.85, 0.76, 0.9), Color(0.1, 0.5, 0.45, 1.0)), 18)
@@ -189,6 +192,7 @@ func _layout() -> void:
 	buttons["blink_right"].position = Vector2(s.x / 2 + 175 + 8, s.y - 84)
 	buttons["chat"].position = Vector2(26, left_y)
 	buttons["players"].position = Vector2(96, left_y)
+	buttons["voice"].position = Vector2(166, left_y)
 	buttons["interact"].position = Vector2(s.x / 2 - 62, s.y - 124 - m - 300)
 	buttons["door"].position = Vector2(s.x - 104 - m - 10, s.y - 190 - m - 140)
 	buttons["run"].position = Vector2(s.x - 124 - m, s.y - 124 - m)
@@ -205,6 +209,36 @@ func is_on_button(pos: Vector2) -> bool:
 		if b.visible and Rect2(b.position, b.texture_normal.get_size()).grow(12).has_point(pos):
 			return true
 	return is_on_stick(pos)
+
+
+## Бутон с микрофон (рисуван): стъклен кръг + микрофон
+func _mic_tex(d: int) -> ImageTexture:
+	var img := Image.create(d, d, false, Image.FORMAT_RGBA8)
+	var c := Vector2(d, d) / 2.0
+	var r := d / 2.0
+	for y in d:
+		for x in d:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var dist := p.distance_to(c)
+			var col := Color(0, 0, 0, 0)
+			if dist < r - 1.0:
+				col = Color(0.035, 0.05, 0.075, 0.62).lightened(0.15 * (1.0 - float(y) / d))
+				if dist > r - 3.0:
+					col = Color(1, 1, 1, 0.3)
+				var q := p - c
+				# корпус на микрофона, дъга и стойка
+				var cap := Vector2(q.x, q.y - clampf(q.y, -d * 0.2, -d * 0.02)).length()
+				if cap < d * 0.11:
+					col = Color(1, 1, 1, 0.92)
+				var ring := absf(Vector2(q.x, q.y + d * 0.04).length() - d * 0.2)
+				if ring < d * 0.025 and q.y > -d * 0.04:
+					col = Color(1, 1, 1, 0.92)
+				if absf(q.x) < d * 0.025 and q.y > d * 0.16 and q.y < d * 0.28:
+					col = Color(1, 1, 1, 0.92)
+				if absf(q.y - d * 0.28) < d * 0.025 and absf(q.x) < d * 0.12:
+					col = Color(1, 1, 1, 0.92)
+			img.set_pixel(x, y, col)
+	return ImageTexture.create_from_image(img)
 
 
 ## Показва бутона с даден надпис ("" = скрит)

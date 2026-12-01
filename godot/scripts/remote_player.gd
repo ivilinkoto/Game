@@ -31,6 +31,9 @@ var got_state := false
 var local_truck: Node3D        # моят камион: докато сме един в друг, чуждият е „призрак“
 var solid := false
 var look := {}
+var voice: AudioStreamPlayer3D
+var voice_pb: AudioStreamGeneratorPlayback
+var voice_until := 0.0
 var person: Node3D             # персонажът, когато играчът е пеша
 var on_foot := false
 var f_pos := Vector3.ZERO
@@ -203,6 +206,12 @@ func _physics_process(delta: float) -> void:
 		person.play_move(f_speed if f_speed > 0.3 else 0.0)
 		name_label.global_position = person.global_position + Vector3(0, 2.15, 0)
 	name_label.pixel_size = 0.008 if person != null else 0.02
+	# гласът – от персонажа (пеша) или от кабината
+	if voice != null:
+		voice.global_position = person.global_position + Vector3(0, 1.6, 0) if person != null else truck.global_position + Vector3(0, 2.2, 0)
+	var speaking := Time.get_ticks_msec() / 1000.0 < voice_until
+	name_label.text = ("● " + player_name) if speaking else player_name
+	name_label.modulate = Color(0.45, 1.0, 0.55) if speaking else color.lightened(0.3)
 	# вътре в сградите (под картата) – виждат се само хората в същото пространство
 	if person != null:
 		var cam := get_viewport().get_camera_3d()
@@ -229,3 +238,24 @@ func set_look(l: Dictionary) -> void:
 	look = l
 	if person != null:
 		person.apply(look)
+
+
+## Гласът на този играч (декодирани семпли, 12 kHz)
+func play_voice(frames: PackedVector2Array) -> void:
+	if voice == null:
+		voice = AudioStreamPlayer3D.new()
+		var gen := AudioStreamGenerator.new()
+		gen.mix_rate = 12000.0
+		gen.buffer_length = 0.4
+		voice.stream = gen
+		voice.bus = "Voice"
+		voice.unit_size = 8.0
+		voice.max_distance = 85.0
+		voice.attenuation_filter_cutoff_hz = 9000.0
+		add_child(voice)
+	if not voice.playing:
+		voice.play()
+		voice_pb = voice.get_stream_playback()
+	if voice_pb != null and voice_pb.can_push_buffer(frames.size()):
+		voice_pb.push_buffer(frames)
+	voice_until = Time.get_ticks_msec() / 1000.0 + 0.35

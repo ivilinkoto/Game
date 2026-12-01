@@ -86,6 +86,7 @@ func _ready() -> void:
 	_slider(page_snd, "music", "Музика", "в менюто", func(v): Settings.music_vol = v)
 	_slider(page_snd, "sfx", "Звуци в играта", "бутони, клаксон, мигачи, въздух, гуми", func(v): Settings.sfx_vol = v)
 	_slider(page_snd, "engine", "Двигател", "звукът на двигателя", func(v): Settings.engine_vol = v)
+	_slider(page_snd, "voice", "Гласов чат", "гласовете на другите играчи (0 – изключен)", func(v): Settings.voice_vol = v)
 
 	Audio.hook_buttons(self)
 	_select(true)
@@ -178,7 +179,7 @@ func _select(ctrl: bool) -> void:
 
 func _refresh() -> void:
 	var vals := {"steer": Settings.steer_sharp, "brake": Settings.brake_sharp, "music": Settings.music_vol,
-		"sfx": Settings.sfx_vol, "engine": Settings.engine_vol}
+		"sfx": Settings.sfx_vol, "engine": Settings.engine_vol, "voice": Settings.voice_vol}
 	for k in sliders:
 		var s: HSlider = sliders[k][0]
 		s.set_value_no_signal(roundf(vals[k] * 100.0))

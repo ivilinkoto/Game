@@ -37,6 +37,8 @@ var solo_rent_until := 0.0
 var rent_check := 0.0
 var was_indoors := false
 var gps: CanvasLayer
+var voice: Node
+var talk_label: Label
 var gps_target := Vector3.INF        # избраното място в GPS-а (или с докосване на картата)
 var gps_name := ""
 var last_door := ""
@@ -130,6 +132,16 @@ func _ready() -> void:
 	world_map.closed.connect(func(): touch.visible = touch_was_visible)
 	add_child(world_map)
 	world_map.waypoint_chosen.connect(_set_waypoint)
+	voice = preload("res://scripts/voice.gd").new()
+	voice.name = "Voice"
+	add_child(voice)
+	voice.send = net.send_voice
+	Settings.changed.connect(voice.apply_volume)
+	talk_label = UI.label(18, Color(0.45, 1.0, 0.55), 800, true)
+	talk_label.text = "● ГОВОРИШ"
+	talk_label.visible = false
+	hud.add_child(talk_label)
+	voice.talking_changed.connect(func(on): talk_label.visible = on)
 	gps = preload("res://scripts/gps.gd").new()
 	add_child(gps)
 	gps.chosen.connect(_set_waypoint)
@@ -726,6 +738,7 @@ func _setup_input() -> void:
 	_add_key("settings", [KEY_O])
 	_add_key("exit_vehicle", [KEY_F])
 	_add_key("run", [KEY_SHIFT])
+	_add_key("voice", [KEY_V])
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1065,6 +1078,11 @@ func _process(delta: float) -> void:
 		walker.run_held = Input.is_action_pressed("run")
 	_update_door()
 	_update_indoors(delta)
+	# гласов чат: само онлайн, докато държиш бутона (V)
+	var can_talk: bool = online_mode and net.online and playing and not hud.is_chat_open()
+	touch.buttons["voice"].visible = can_talk
+	voice.set_talking(can_talk and Input.is_action_pressed("voice"))
+	talk_label.position = Vector2(26, hud.minimap_slot.y + 316)
 	if playing and Input.is_action_just_pressed("settings") and not settings_menu.is_open():
 		settings_menu.open_menu()
 	minimap.position = hud.minimap_slot

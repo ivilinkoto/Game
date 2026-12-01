@@ -13,6 +13,7 @@ var brake_sharp := 0.45
 var music_vol := 0.8
 var sfx_vol := 0.9
 var engine_vol := 0.9
+var voice_vol := 1.0              # гласовият чат на другите играчи
 
 
 func _ready() -> void:
@@ -23,6 +24,7 @@ func _ready() -> void:
 		music_vol = float(cfg.get_value("audio", "music", music_vol))
 		sfx_vol = float(cfg.get_value("audio", "sfx", sfx_vol))
 		engine_vol = float(cfg.get_value("audio", "engine", engine_vol))
+		voice_vol = float(cfg.get_value("audio", "voice", voice_vol))
 	apply_audio()
 
 
@@ -33,6 +35,7 @@ func save() -> void:
 	cfg.set_value("audio", "music", music_vol)
 	cfg.set_value("audio", "sfx", sfx_vol)
 	cfg.set_value("audio", "engine", engine_vol)
+	cfg.set_value("audio", "voice", voice_vol)
 	cfg.save(PATH)
 	apply_audio()
 	changed.emit()
@@ -51,7 +54,7 @@ static func to_db(v: float) -> float:
 
 
 func apply_audio() -> void:
-	for pair in [["Music", music_vol], ["SFX", sfx_vol]]:
+	for pair in [["Music", music_vol], ["SFX", sfx_vol], ["Voice", voice_vol]]:
 		var i := AudioServer.get_bus_index(pair[0])
 		if i >= 0:
 			AudioServer.set_bus_volume_db(i, to_db(pair[1]))

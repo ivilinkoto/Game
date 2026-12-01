@@ -67,6 +67,9 @@ var depot_timer := {}              # база -> кога да се появи �
 var jobs := {}                     # id -> поръчка + "started"
 var time_offset := 0.0             # изместване на часа (команди /day, /night, /time)
 var rent_timer := 0.0
+var voice_count := {}              # id -> [секунда, пакети] (ограничение)
+const VOICE_RANGE := 80.0
+const Voice := preload("res://scripts/voice.gd")
 
 
 func _ready() -> void:
@@ -689,6 +692,45 @@ func _command(id: int, text: String) -> void:
 						player_level.rpc_id(other, pid, new_lvl)
 		_:
 			_say(id, "Непозната команда. Напиши /help")
+
+
+# ================================================================ гласов чат
+
+func send_voice(data: PackedByteArray) -> void:
+	if online:
+		voice_up.rpc_id(1, data)
+
+
+func _voice_pos(st: Dictionary) -> Vector3:
+	return st["fpos"] if st.get("foot", false) else st["truck"]
+
+
+## Сървърът праща гласа само на играчите наблизо (и в същата сграда – позициите са различни)
+@rpc("any_peer", "unreliable")
+func voice_up(data: PackedByteArray) -> void:
+	if not is_server:
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not sessions.has(id) or data.size() > 400 or not last_state.has(id):
+		return
+	var sec := int(_now())
+	var vc: Array = voice_count.get(id, [sec, 0])
+	if vc[0] != sec:
+		vc = [sec, 0]
+	vc[1] += 1
+	voice_count[id] = vc
+	if vc[1] > 40:
+		return
+	var p := _voice_pos(last_state[id])
+	for pid in sessions:
+		if pid != id and last_state.has(pid) and _voice_pos(last_state[pid]).distance_to(p) < VOICE_RANGE:
+			voice_down.rpc_id(pid, id, data)
+
+
+@rpc("authority", "unreliable")
+func voice_down(id: int, data: PackedByteArray) -> void:
+	if remotes.has(id):
+		remotes[id].play_voice(Voice.decode(data))
 
 
 # ================================================================ общежития
