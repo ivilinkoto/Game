@@ -32,3 +32,7 @@
 
 ## Музика и звуци
 - `assets/audio/*` – собствени, синтезирани с `tools/make_audio.py` (без чужди записи)
+
+## Пешеходци
+- Тела, дрехи, коси, кожи, очи, скелет: MakeHuman (base mesh hm08, targets, system assets) – CC0,
+  http://www.makehumancommunity.org; сглобени с `models/src/build_people.py`, анимациите са собствени

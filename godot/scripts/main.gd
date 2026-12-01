@@ -144,6 +144,11 @@ func _ready() -> void:
 	hud.service_pressed.connect(_buy_service)
 	net.service_answer.connect(_on_service_answer)
 	stations = preload("res://scripts/stations.gd").new(); stations.name = "Stations"; add_child(stations)
+	pedestrians = preload("res://scripts/pedestrians.gd").new()
+	pedestrians.name = "Pedestrians"
+	pedestrians.truck = truck
+	pedestrians.trailer_fn = func() -> Node3D: return attached
+	add_child(pedestrians)
 	traffic_view = preload("res://scripts/traffic_view.gd").new()
 	traffic_view.name = "Traffic"
 	add_child(traffic_view)
@@ -293,6 +298,7 @@ var flipped_time := 0.0
 var nav_vp: SubViewport
 var traffic_view: Node3D
 var stations: Node3D
+var pedestrians: Node3D
 var showcase: Camera3D
 var truck_audio: Node
 var route := PackedVector2Array()       # маршрутът до целта (по пътищата)

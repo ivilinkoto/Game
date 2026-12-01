@@ -1,19 +1,19 @@
 [gd_resource type="StandardMaterial3D" load_steps=5 format=3]
 
-[ext_resource type="Texture2D" path="res://assets/pbr/corrugated/albedo.jpg" id="1_225od"]
-[ext_resource type="Texture2D" path="res://assets/pbr/corrugated/ao.jpg" id="2_exfp1"]
-[ext_resource type="Texture2D" path="res://assets/pbr/corrugated/normal.jpg" id="3_hgmoq"]
-[ext_resource type="Texture2D" path="res://assets/pbr/corrugated/rough.jpg" id="4_8m7rt"]
+[ext_resource type="Texture2D" path="res://assets/pbr/corrugated/albedo.jpg" id="1_5q2gy"]
+[ext_resource type="Texture2D" path="res://assets/pbr/corrugated/ao.jpg" id="2_5rba3"]
+[ext_resource type="Texture2D" path="res://assets/pbr/corrugated/normal.jpg" id="3_r0ix6"]
+[ext_resource type="Texture2D" path="res://assets/pbr/corrugated/rough.jpg" id="4_cwb1q"]
 
 [resource]
 albedo_color = Color(1, 1, 1.02, 1)
-albedo_texture = ExtResource("1_225od")
-roughness_texture = ExtResource("4_8m7rt")
+albedo_texture = ExtResource("1_5q2gy")
+roughness_texture = ExtResource("4_cwb1q")
 normal_enabled = true
-normal_texture = ExtResource("3_hgmoq")
+normal_texture = ExtResource("3_r0ix6")
 ao_enabled = true
 ao_light_affect = 0.4
-ao_texture = ExtResource("2_exfp1")
+ao_texture = ExtResource("2_5rba3")
 uv1_scale = Vector3(0.4, 0.4, 0.4)
 uv1_triplanar = true
 uv1_triplanar_sharpness = 4.0

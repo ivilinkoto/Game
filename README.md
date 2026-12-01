@@ -61,6 +61,10 @@
 - Декор (дървета, лампи, далекопровод…): `blender --background --python models/src/build_props.py -- models/props`
 - Музика и звуци (синтез, собствени): `python3 tools/make_audio.py assets/audio`
 - Звук на камиона (двигател, въздух, гуми): `python3 tools/make_engine_audio.py assets/audio`
+- Пешеходци: `blender --background --python models/src/build_people.py -- <mpfb>/data <system_assets> models/people`
+  (данни: папката `data/` от MPFB 2 – https://extensions.blender.org/add-ons/mpfb/ и
+  MakeHuman system assets – https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip;
+  кодът на MPFB не се ползва, само данните, CC0)
 - Иконки за картата (по желание): `assets/icons/map_fuel.png`, `map_service.png`, `map_depot.png` – ако ги няма, се рисуват векторни
 - Карта: `python3 tools/make_textures.py && godot --headless --import && xvfb-run godot --rendering-driver opengl3 -s res://tools/build_world.gd`
 - Текстури и небе: `python3 tools/fetch_assets.py`

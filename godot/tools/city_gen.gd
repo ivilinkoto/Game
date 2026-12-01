@@ -825,6 +825,7 @@ func _build_pads() -> void:
 				while x < r.end.x:
 					w._quad(lines, Vector3(x - 0.06, 0.08, z + 5.0), Vector3(x + 0.06, 0.08, z + 5.0), Vector3(x + 0.06, 0.08, z - 5.0), Vector3(x - 0.06, 0.08, z - 5.0), Vector3.UP)
 					x += 2.7
+	_zebras(lines)
 	w._mesh_node("Sidewalks", sts["paving"], "paving")
 	w._mesh_node("Parking", sts["parking"], "asphalt_dark")
 	w._mesh_node("Yards", sts["concrete"], "concrete")
@@ -958,3 +959,43 @@ func in_field(p: Vector2) -> bool:
 		if absf(q.dot(ax)) < size.x * 0.5 + 3.0 and absf(q.dot(Vector2(-ax.y, ax.x))) < size.y * 0.5 + 3.0:
 			return true
 	return false
+
+
+## Пешеходни пътеки на кръстовищата: там, където пешеходците пресичат (на 7 м от центъра)
+func _zebras(st: SurfaceTool) -> void:
+	var hw: PackedVector2Array = roads[0]["pts"]
+	var n_z := 0
+	for j in w.junctions:
+		if GD._closest_on(hw, j).distance_to(j) < 20.0:
+			continue                                       # не на магистралата
+		for rd in roads:
+			if rd["kind"] != "street":
+				continue
+			var pts: PackedVector2Array = rd["pts"]
+			var q := GD._closest_on(pts, j)
+			if q.distance_to(j) > 3.0:
+				continue
+			# посока на улицата при кръстовището
+			var k := 0
+			var bd := INF
+			for i in pts.size() - 1:
+				var dd := Geometry2D.get_closest_point_to_segment(j, pts[i], pts[i + 1]).distance_to(j)
+				if dd < bd:
+					bd = dd
+					k = i
+			var d := (pts[k + 1] - pts[k]).normalized()
+			var n := Vector2(-d.y, d.x)
+			var half: float = float(rd["w"]) / 2.0 - 0.4
+			for side in [-1.0, 1.0]:
+				var c: Vector2 = j + d * side * 7.0
+				var x := -half + 0.25
+				while x <= half - 0.25:
+					var m: Vector2 = c + n * x
+					var a0: Vector2 = m - d * 1.5 - n * 0.25
+					var a1: Vector2 = m + d * 1.5 - n * 0.25
+					var a2: Vector2 = m + d * 1.5 + n * 0.25
+					var a3: Vector2 = m - d * 1.5 + n * 0.25
+					w._quad(st, Vector3(a0.x, 0.06, a0.y), Vector3(a3.x, 0.06, a3.y), Vector3(a2.x, 0.06, a2.y), Vector3(a1.x, 0.06, a1.y), Vector3.UP)
+					x += 1.0
+				n_z += 1
+	print("пешеходни пътеки: ", n_z)

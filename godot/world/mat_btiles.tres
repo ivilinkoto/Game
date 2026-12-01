@@ -1,18 +1,18 @@
 [gd_resource type="StandardMaterial3D" load_steps=5 format=3]
 
-[ext_resource type="Texture2D" path="res://assets/pbr/roof_tiles/albedo.jpg" id="1_rv067"]
-[ext_resource type="Texture2D" path="res://assets/pbr/roof_tiles/ao.jpg" id="2_rjo8l"]
-[ext_resource type="Texture2D" path="res://assets/pbr/roof_tiles/normal.jpg" id="3_2ouyh"]
-[ext_resource type="Texture2D" path="res://assets/pbr/roof_tiles/rough.jpg" id="4_063pk"]
+[ext_resource type="Texture2D" path="res://assets/pbr/roof_tiles/albedo.jpg" id="1_ved0q"]
+[ext_resource type="Texture2D" path="res://assets/pbr/roof_tiles/ao.jpg" id="2_w2e2e"]
+[ext_resource type="Texture2D" path="res://assets/pbr/roof_tiles/normal.jpg" id="3_nwtj5"]
+[ext_resource type="Texture2D" path="res://assets/pbr/roof_tiles/rough.jpg" id="4_btvjt"]
 
 [resource]
-albedo_texture = ExtResource("1_rv067")
-roughness_texture = ExtResource("4_063pk")
+albedo_texture = ExtResource("1_ved0q")
+roughness_texture = ExtResource("4_btvjt")
 normal_enabled = true
-normal_texture = ExtResource("3_2ouyh")
+normal_texture = ExtResource("3_nwtj5")
 ao_enabled = true
 ao_light_affect = 0.4
-ao_texture = ExtResource("2_rjo8l")
+ao_texture = ExtResource("2_w2e2e")
 uv1_scale = Vector3(0.4, 0.4, 0.4)
 uv1_triplanar = true
 uv1_triplanar_sharpness = 4.0
