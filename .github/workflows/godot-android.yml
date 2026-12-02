@@ -52,6 +52,16 @@ jobs:
           sed -i "s/^config\/version=.*/config\/version=\"$VERSION\"\nconfig\/build=$BUILD/" project.godot
           grep -n "version\|build" project.godot export_presets.cfg | head
 
+      # Внесените файлове (.godot/) от предишното издание: Godot внася наново само променените,
+      # така непроменените модели/звуци остават байт по байт същите и обновяването тегли само новото
+      - name: Кеш на внесените файлове
+        uses: actions/cache@v4
+        with:
+          path: godot/.godot
+          key: godot-import-${{ hashFiles('godot/**/*.import', 'godot/**/*.glb', 'godot/**/*.png', 'godot/**/*.jpg', 'godot/**/*.wav', 'godot/**/*.ogg', 'godot/**/*.ttf', 'godot/**/*.scn', 'godot/**/*.tres') }}
+          restore-keys: |
+            godot-import-
+
       - name: Import
         run: |
           cd $PROJECT_PATH
