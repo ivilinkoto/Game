@@ -193,6 +193,22 @@ func marker_at(p: Vector3) -> Dictionary:
 
 # ---------------------------------------------------------------- вътрешности
 
+## Служител (npc.gd) на рецепция/гише; видът е винаги същият за мястото (seed)
+func npc(pos: Vector3, facing: Vector3, seed_: int, role: String, uniform := "", g := "") -> Node3D:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_
+	var l: Dictionary = preload("res://scripts/character.gd").random_look(rng, g)
+	l["height"] = clampf(float(l["height"]), 0.97, 1.03)
+	if uniform != "":
+		l["uniform"] = uniform
+	var n: Node3D = preload("res://scripts/npc.gd").new()
+	n.setup(l, role)
+	n.position = pos
+	n.face(facing)
+	add_child(n)
+	return n
+
+
 ## Строи фоайето и етажите на общежитието (веднъж)
 func ensure_inside(d: int) -> void:
 	if built.has(d):
@@ -204,6 +220,7 @@ func ensure_inside(d: int) -> void:
 	_lights(GD.dorm_space(d), [Vector3(-4, 3.0, -2), Vector3(4, 3.0, -2), Vector3(0, 3.0, 3)], 9.0)
 	_marker(GD.dorm_space(d) + Vector3(0, 0, 4.7), "ИЗЛЕЗ", "exit", [d])
 	_marker(GD.dorm_space(d) + Vector3(0, 0, -4.6), "АСАНСЬОР", "elevator", [d])
+	npc(GD.dorm_space(d) + Vector3(-5.9, 0.0, -0.25), Vector3(0, 0, 1), 7100 + d, "Рецепция")
 	var info := Label3D.new()
 	info.text = GD.DORMS[d]["name"].to_upper()
 	info.font = UI.font(900, true)

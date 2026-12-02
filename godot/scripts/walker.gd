@@ -27,6 +27,7 @@ func _ready() -> void:
 	floor_max_angle = deg_to_rad(50.0)
 	body = Character.new()
 	add_child(body)
+	add_to_group("player_body")           # служителите (npc.gd) се обръщат към него
 
 
 func set_look(l: Dictionary) -> void:

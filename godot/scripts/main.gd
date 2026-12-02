@@ -1105,7 +1105,9 @@ func _update_route(delta: float) -> void:
 		var pp := _player_pos()
 		if GameData.indoors(pp):            # вътре: маршрутът тръгва от входа на сградата
 			var pi: int = post.post_at(pp)
-			if pi >= 0:
+			if pp.distance_to(GameData.school_space()) < 20.0:
+				pp = school.spot("outside")[0]
+			elif pi >= 0:
 				pp = post.spot("outside", pi)[0]
 			else:
 				var di := clampi(int(round((pp.x - GameData.INTERIORS.x) / 600.0)), 0, GameData.DORMS.size() - 1)
@@ -1441,7 +1443,7 @@ func admin_repair() -> void:
 
 const MARKER_BUTTON := {"enter": "ВЛЕЗ", "exit": "ИЗЛЕЗ", "elevator": "АСАНСЬОР", "door": "ВЛЕЗ",
 	"room_exit": "ИЗЛЕЗ", "wardrobe": "ГАРДЕРОБ", "desk": "БЮРО", "post_enter": "ВЛЕЗ", "post_exit": "ИЗЛЕЗ",
-	"post_job": "ГИШЕ", "post_parcels": "ПРАТКИ", "deliver": "ПРЕДАЙ", "school": "АВТОШКОЛА", "company": "ОФИС"}
+	"post_job": "ГИШЕ", "post_parcels": "ПРАТКИ", "deliver": "ПРЕДАЙ", "school": "РЕЦЕПЦИЯ", "school_enter": "ВЛЕЗ", "school_exit": "ИЗЛЕЗ", "company": "ОФИС"}
 
 
 ## Начало на играта: в стаята, камионът – на паркинга пред общежитието
@@ -1520,6 +1522,11 @@ func _marker_action(mk: Dictionary) -> void:
 			_post_deliver(a[1])
 		"school":
 			school.open_panel()
+		"school_enter":
+			school.ensure_inside()
+			_teleport(school.spot("inside"))
+		"school_exit":
+			_teleport(school.spot("outside"))
 		"company":
 			_company_panel(a[0])
 

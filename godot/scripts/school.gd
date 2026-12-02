@@ -101,7 +101,51 @@ func _building() -> void:
 	name_l.position = (s["pos"] as Vector3) + Vector3(0, 11.0, 0)
 	name_l.visibility_range_end = 700.0
 	add_child(name_l)
-	game.dorm._marker((s["pos"] as Vector3) + b * Vector3(0, 0, GD.POST_SIZE.y * 0.5 + 1.7), "АВТОШКОЛА", "school", [])
+	game.dorm._marker((s["pos"] as Vector3) + b * Vector3(0, 0, GD.POST_SIZE.y * 0.5 + 1.7), "АВТОШКОЛА", "school_enter", [])
+
+
+## Салонът вътре: рецепция (записване за изпит), класна стая, симулатор; строи се при първото влизане
+var built := false
+
+
+func ensure_inside() -> void:
+	if built:
+		return
+	built = true
+	var o := GD.school_space()
+	var inside: Node3D = load("res://models/school/school_interior.glb").instantiate()
+	inside.position = o
+	add_child(inside)
+	for p in [Vector3(-6, 3.2, 1), Vector3(0, 3.2, -2.5), Vector3(6, 3.2, 1), Vector3(5, 3.2, -4)]:
+		var l := OmniLight3D.new()
+		l.position = o + p
+		l.omni_range = 9.0
+		l.light_energy = 0.8
+		l.light_color = Color(1.0, 0.97, 0.9)
+		add_child(l)
+	game.dorm._marker(o + Vector3(0, 0, 4.7), "ИЗЛЕЗ", "school_exit", [])
+	game.dorm._marker(o + Vector3(-6.9, 0, 3.6), "РЕЦЕПЦИЯ", "school", [])
+	game.dorm.npc(o + Vector3(-6.9, 0.0, 1.55), Vector3(0, 0, 1), 9001, "Рецепция", "", "female")
+	game.dorm.npc(o + Vector3(7.0, 0.0, -5.0), Vector3(-0.3, 0, 1), 9002, "Инструктор", "", "male")
+	var t := Label3D.new()
+	t.text = "АВТОШКОЛА"
+	t.font = UI.font(900, true)
+	t.font_size = 64
+	t.pixel_size = 0.008
+	t.outline_size = 0
+	t.modulate = Color(0.95, 0.95, 0.95)
+	t.position = o + Vector3(-9.92, 2.0, 1.5)
+	t.rotation.y = PI / 2
+	add_child(t)
+
+
+## [позиция, посока] за преместване
+func spot(where: String) -> Array:
+	var s: Dictionary = GD.SCHOOL
+	var dir: Vector3 = s["dir"]
+	if where == "inside":
+		return [GD.school_space() + Vector3(0, 0.05, 3.8), PI]
+	return [(s["pos"] as Vector3) + dir * (GD.POST_SIZE.y * 0.5 + 3.0) + Vector3.UP * 0.1, atan2(dir.x, dir.z)]
 
 
 # ---------------------------------------------------------------- прозорецът

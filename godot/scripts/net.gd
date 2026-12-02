@@ -828,7 +828,7 @@ func exam_start_rpc(kind: String) -> void:
 		err = "Първо вземи категория C."
 	elif int(acc["money"]) < fee:
 		err = "Изпитът струва $%d." % fee
-	elif _player_pos_srv(id).distance_to(GameData.SCHOOL["pos"]) > 60.0:
+	elif _player_pos_srv(id).distance_to(GameData.SCHOOL["pos"]) > 60.0 and _player_pos_srv(id).distance_to(GameData.school_space()) > 30.0:
 		err = "Трябва да си в автошколата."
 	if err != "":
 		exam_result.rpc_id(id, false, kind, err)

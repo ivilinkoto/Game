@@ -66,6 +66,18 @@ func ensure_inside(i: int) -> void:
 	var inside: Node3D = int_scene.instantiate()
 	inside.position = o
 	add_child(inside)
+	# стъклата на гишетата – прозрачни, за да се виждат служителите
+	for mi in inside.find_children("*", "MeshInstance3D", true, false):
+		var mesh: Mesh = (mi as MeshInstance3D).mesh
+		for si in mesh.get_surface_count():
+			var m := mesh.surface_get_material(si) as StandardMaterial3D
+			if m != null and m.resource_name == "DmGlass":
+				var g := m.duplicate() as StandardMaterial3D
+				g.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				g.albedo_color = Color(0.75, 0.85, 0.9, 0.16)
+				g.metallic = 0.0
+				g.roughness = 0.05
+				(mi as MeshInstance3D).set_surface_override_material(si, g)
 	for p in [Vector3(-6, 3.2, -1), Vector3(0, 3.2, 2.5), Vector3(6, 3.2, -1)]:
 		var l := OmniLight3D.new()
 		l.position = o + p
@@ -75,6 +87,8 @@ func ensure_inside(i: int) -> void:
 		add_child(l)
 	dorm._marker(o + Vector3(0, 0, 4.7), "ИЗЛЕЗ", "post_exit", [i])
 	dorm._marker(o + Vector3(0.75, 0, 0.05), "ГИШЕ", "post_job", [i])
+	dorm.npc(o + Vector3(0.75, 0.0, -2.1), Vector3(0, 0, 1), 5200 + i * 2, "Гише", "post")
+	dorm.npc(o + Vector3(-5.3, 0.0, -2.1), Vector3(0, 0, 1), 5201 + i * 2, "Гише", "post")
 	dorm._marker(o + Vector3(7.8, 0, -1.4), "ПРАТКИ", "post_parcels", [i])
 	var t := Label3D.new()
 	t.text = GD.POSTS[i]["name"].to_upper()

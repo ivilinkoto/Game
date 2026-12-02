@@ -244,6 +244,11 @@ static func post_space(i: int) -> Vector3:
 	return INTERIORS + Vector3(i * 600.0 + 300.0, 0, 0)
 
 
+## Салонът на автошколата (под картата)
+static func school_space() -> Vector3:
+	return INTERIORS + Vector3(-300.0, 0, 0)
+
+
 ## Номер на стаята, както пише на вратата (101 … 406)
 static func room_number(idx: int) -> int:
 	return (idx / DORM_PER_FLOOR + 1) * 100 + idx % DORM_PER_FLOOR + 1
