@@ -10,6 +10,7 @@ var truck: AnimatableBody3D
 var trailer: AnimatableBody3D
 var trailer_mat: StandardMaterial3D
 var head_mat: StandardMaterial3D
+var paint_mat: StandardMaterial3D
 var name_label: Sprite3D            # табелката с името и ранга (nameplate.gd)
 var level := 0
 var color := Color.WHITE
@@ -51,6 +52,13 @@ func setup(nick: String, paint: Color, p_level := 0) -> void:
 	level = p_level
 
 
+## Нов цвят (влезе в компания)
+func set_color(c: Color) -> void:
+	color = c
+	if paint_mat != null:
+		paint_mat.albedo_color = c
+
+
 func set_level(l: int) -> void:
 	level = l
 	if name_label != null:
@@ -81,6 +89,7 @@ func _ready() -> void:
 	var src: TruckScript = TruckScript.new()
 	src.set_paint(color)
 	head_mat = src.head_mat
+	paint_mat = src.paint_mat
 	blink_nodes = src.blink_nodes
 	truck = _copy_body(src)
 	src.free()

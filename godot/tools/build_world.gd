@@ -361,6 +361,9 @@ func _distance_field() -> void:
 	for s in GD.STATIONS:
 		var p: Vector3 = s["pos"]
 		_stamp(Vector2(p.x, p.z), 50.0 if s["kind"] == "service" else 35.0)
+	var scp: Vector3 = GD.SCHOOL["pos"]          # автошколата и полигонът
+	_stamp(Vector2(scp.x, scp.z), 20.0)
+	_stamp(GD.SCHOOL_YARD.get_center(), 50.0)
 	for po in GD.POSTS:                         # пощите
 		var pp: Vector3 = po["pos"]
 		_stamp(Vector2(pp.x, pp.z), 20.0)

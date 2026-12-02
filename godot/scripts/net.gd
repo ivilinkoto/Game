@@ -24,11 +24,13 @@ signal traffic_received(data: PackedFloat32Array)
 signal dorm_received(dorm: int, rooms: Dictionary)
 signal post_received(job: bool, post: int, bag: Array)
 signal post_answer(ok: bool, text: String, pay: int)
+signal exam_answer(ok: bool, kind: String, text: String)
+signal player_color_changed(id: int, color: Color)
 
 const PORT := 7780
 const MAX_PLAYERS := 64
 const SEND_INTERVAL := 1.0 / 15.0
-const PROTOCOL := "cs-0.11"
+const PROTOCOL := "cs-0.12"
 const STATE_SIZE := 25          # ... 20: пеша (0/1), 21-23: позиция пеша, 24: посока
 const OFFER_RESPAWN := 20.0        # секунди до нова поръчка на базата
 const MAX_SPEED := 32.0            # м/с (~115 км/ч) – по-бърза доставка е невъзможна
@@ -70,6 +72,7 @@ var jobs := {}                     # id -> поръчка + "started"
 var time_offset := 0.0             # изместване на часа (команди /day, /night, /time)
 var rent_timer := 0.0
 var mute_timer := 0.0
+var exams := {}                   # id -> {"kind", "t"} (започнат изпит)
 var post_jobs := {}                # id -> {"post": i, "bag": [адреси]} (пощальони на смяна)
 var voice_count := {}              # id -> [секунда, пакети] (ограничение)
 const VOICE_RANGE := 80.0
@@ -190,6 +193,7 @@ func _on_peer_left(id: int) -> void:
 	if jobs.has(id):
 		jobs.erase(id)       # поръчката се губи; базата вече чака нова
 	post_jobs.erase(id)
+	exams.erase(id)
 	if not sessions.has(id):
 		return
 	var nick: String = players[id]["name"]
@@ -216,7 +220,8 @@ func _profile(id: int) -> Dictionary:
 		"look": acc.get("look", {}),
 		"room": [int(acc.get("room", {}).get("d", -1)), int(acc.get("room", {}).get("i", -1))],
 		"rent_until": float(acc.get("rent_until", 0.0)), "locked": bool(acc.get("locked", false)),
-		"voice_muted": _is_muted(sessions[id]), "voice_muted_until": float(acc.get("voice_muted_until", 0.0))}
+		"voice_muted": _is_muted(sessions[id]), "voice_muted_until": float(acc.get("voice_muted_until", 0.0)),
+		"lic_c": bool(acc.get("lic_c", false)), "lic_ce": bool(acc.get("lic_ce", false)), "company": str(acc.get("company", ""))}
 
 
 func _kick(id: int, text: String) -> void:
@@ -398,6 +403,17 @@ func _start_session(id: int, key: String) -> void:
 	sessions[id] = key
 	var acc: Dictionary = accounts.accounts[key]
 	var color := Color.from_hsv(randf(), 0.75, 0.85)
+	# книжки: досегашните шофьори (с курсове) ги получават автоматично и влизат в „Тракия Транс“
+	if not acc.has("lic_c"):
+		var old := int(acc.get("deliveries", 0)) > 0
+		acc["lic_c"] = old
+		acc["lic_ce"] = old
+		if old and not acc.has("company"):
+			acc["company"] = "trakia"
+		accounts.save()
+	var ci := GameData.company_index(str(acc.get("company", "")))
+	if ci >= 0:
+		color = GameData.COMPANIES[ci]["color"]
 	var lvl := int(acc.get("admin", 0))
 	for pid in players:
 		player_joined.rpc_id(id, pid, players[pid]["name"], players[pid]["color"], players[pid]["level"], players[pid]["look"])
@@ -538,7 +554,12 @@ func take_offer(offer_id: int) -> void:
 	else:
 		var o: Dictionary = offers[offer_id]
 		var st: Dictionary = last_state.get(id, {})
-		if st.is_empty() or (st["truck"] as Vector3).distance_to(GameData.offer_spot(o["depot"])) > 30.0:
+		var acc: Dictionary = accounts.accounts[sessions[id]]
+		if not acc.get("lic_ce", false):
+			err = "Трябва ти книжка категория CE (автошколата в Пловдив)"
+		elif GameData.company_index(str(acc.get("company", ""))) < 0:
+			err = "Трябва да си член на транспортна компания (офисите са до складовете)"
+		elif st.is_empty() or (st["truck"] as Vector3).distance_to(GameData.offer_spot(o["depot"])) > 30.0:
 			err = "Не си при това ремарке"
 	if err != "":
 		job_result.rpc_id(id, false, err)
@@ -584,7 +605,7 @@ func complete_job(cargo_damage := 0.0) -> void:
 		return
 	jobs.erase(id)
 	var acc: Dictionary = accounts.accounts[sessions[id]]
-	var paid := GameData.damaged_pay(int(job["pay"]), cargo_damage)
+	var paid := GameData.company_pay(GameData.damaged_pay(int(job["pay"]), cargo_damage), str(acc.get("company", "")))
 	acc["money"] = int(acc["money"]) + paid
 	acc["deliveries"] = int(acc["deliveries"]) + 1
 	accounts.save()
@@ -734,6 +755,113 @@ func _command(id: int, text: String) -> void:
 						player_level.rpc_id(other, pid, new_lvl)
 		_:
 			_say(id, "Непозната команда. Напиши /help")
+
+
+# ================================================================ книжки и компании
+
+func company_join(cid: String) -> void:
+	if online:
+		company_rpc.rpc_id(1, cid)
+
+
+func exam_start(kind: String) -> void:
+	if online:
+		exam_start_rpc.rpc_id(1, kind)
+
+
+func exam_pass(kind: String) -> void:
+	if online:
+		exam_pass_rpc.rpc_id(1, kind)
+
+
+func _player_pos_srv(id: int) -> Vector3:
+	return _voice_pos(last_state[id]) if last_state.has(id) else Vector3.INF
+
+
+## Влизане в компания ("" = напускане); трябва да си при офиса ѝ
+@rpc("any_peer", "reliable")
+func company_rpc(cid: String) -> void:
+	if not is_server:
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not sessions.has(id):
+		return
+	var acc: Dictionary = accounts.accounts[sessions[id]]
+	var ci := GameData.company_index(cid)
+	if cid != "":
+		if ci < 0 or _player_pos_srv(id).distance_to(GameData.company_office(ci)) > 25.0:
+			return
+	acc["company"] = cid
+	accounts.save()
+	var col: Color = GameData.COMPANIES[ci]["color"] if ci >= 0 else Color.from_hsv(randf(), 0.75, 0.85)
+	players[id]["color"] = col
+	for pid in sessions:
+		player_color.rpc_id(pid, id, col)
+	profile_push.rpc_id(id, _profile(id))
+	if ci >= 0:
+		_say(id, "Вече си шофьор на %s. Компанията задържа %d%% от курса за камиона." % [GameData.COMPANIES[ci]["name"], int(float(GameData.COMPANIES[ci]["cut"]) * 100)])
+	else:
+		_say(id, "Напусна компанията.")
+
+
+@rpc("authority", "reliable")
+func player_color(id: int, col: Color) -> void:
+	if players.has(id):
+		players[id]["color"] = col
+	player_color_changed.emit(id, col)
+
+
+## Изпит: таксата се плаща в началото; минава само ако е започнат и е траял поне малко
+@rpc("any_peer", "reliable")
+func exam_start_rpc(kind: String) -> void:
+	if not is_server:
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not sessions.has(id) or not GameData.EXAM_FEE.has(kind):
+		return
+	var acc: Dictionary = accounts.accounts[sessions[id]]
+	var fee: int = GameData.EXAM_FEE[kind]
+	var err := ""
+	if acc.get("lic_" + kind, false):
+		err = "Вече имаш тази категория."
+	elif kind == "ce" and not acc.get("lic_c", false):
+		err = "Първо вземи категория C."
+	elif int(acc["money"]) < fee:
+		err = "Изпитът струва $%d." % fee
+	elif _player_pos_srv(id).distance_to(GameData.SCHOOL["pos"]) > 60.0:
+		err = "Трябва да си в автошколата."
+	if err != "":
+		exam_result.rpc_id(id, false, kind, err)
+		return
+	acc["money"] = int(acc["money"]) - fee
+	accounts.save()
+	exams[id] = {"kind": kind, "t": _now()}
+	profile_push.rpc_id(id, _profile(id))
+	exam_result.rpc_id(id, true, kind, "")
+
+
+@rpc("any_peer", "reliable")
+func exam_pass_rpc(kind: String) -> void:
+	if not is_server:
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not exams.has(id) or exams[id]["kind"] != kind:
+		return
+	var took := _now() - float(exams[id]["t"])
+	exams.erase(id)
+	if took < 30.0 or took > 1200.0:
+		_log("ПОДОЗРИТЕЛНО: изпит %s на %s за %.0f с" % [kind, players[id]["name"], took])
+		return
+	var acc: Dictionary = accounts.accounts[sessions[id]]
+	acc["lic_" + kind] = true
+	accounts.save()
+	profile_push.rpc_id(id, _profile(id))
+	_chat_all("", "%s взе книжка категория %s!" % [players[id]["name"], kind.to_upper()])
+
+
+@rpc("authority", "reliable")
+func exam_result(ok: bool, kind: String, text: String) -> void:
+	exam_answer.emit(ok, kind, text)
 
 
 # ================================================================ пощальон

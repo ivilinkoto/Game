@@ -45,6 +45,8 @@ static func place(ci: CanvasItem, kind: String, p: Vector2, r: float) -> void:
 			post(ci, p, r)
 		"depot":
 			depot(ci, p, r * 0.85)
+		"school":
+			school(ci, p, r)
 		_:
 			station(ci, p, kind, r)
 
@@ -57,6 +59,17 @@ static func post(ci: CanvasItem, p: Vector2, r: float) -> void:
 		return
 	ci.draw_circle(p, r + 1.5, Color(0, 0, 0, 0.55))
 	ci.draw_circle(p, r, Color(0.97, 0.72, 0.08))
+
+
+## Автошкола
+static func school(ci: CanvasItem, p: Vector2, r: float) -> void:
+	var t := _tex("school")
+	if t != null:
+		ci.draw_texture_rect(t, Rect2(p - Vector2(r, r) * 1.25, Vector2(r, r) * 2.5), false)
+		return
+	ci.draw_circle(p, r + 1.5, Color(0, 0, 0, 0.55))
+	ci.draw_circle(p, r, Color(0.82, 0.14, 0.12))
+	ci.draw_arc(p, r * 0.55, 0, TAU, 20, Color.WHITE, maxf(1.5, r * 0.15), true)
 
 
 ## Общежитие

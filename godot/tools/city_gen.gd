@@ -58,6 +58,9 @@ func _init(builder) -> void:
 		var p: Vector3 = s["pos"]
 		blockers.append([Vector2(p.x, p.z), 50.0 if s["kind"] == "service" else 34.0])
 	blockers.append([Vector2(2520, 690), 70.0])
+	var scp: Vector3 = GD.SCHOOL["pos"]
+	blockers.append([Vector2(scp.x, scp.z), 18.0])
+	blockers.append([GD.SCHOOL_YARD.get_center(), 52.0])
 	for po in GD.POSTS:
 		var pp: Vector3 = po["pos"]
 		blockers.append([Vector2(pp.x, pp.z), 18.0])
@@ -249,7 +252,12 @@ func _plan_city(c: Dictionary) -> void:
 			var pp: Vector3 = d["pos"]
 			if r.grow(10.0).has_point(Vector2(pp.x, pp.z)):
 				st = "post"
+		var sp: Vector3 = GD.SCHOOL["pos"]
+		if r.grow(10.0).has_point(Vector2(sp.x, sp.z)):
+			st = "school"
 		match st:
+			"school":
+				_school_block(r)
 			"post":
 				_post_block(r)
 			"dorm":
@@ -278,6 +286,19 @@ func _plan_city(c: Dictionary) -> void:
 
 
 # ---- видове квартали
+
+## Автошкола: сградата (в играта), бетонен полигон за изпитите, пейки и дървета отстрани
+func _school_block(r: Rect2) -> void:
+	pads.append(["paving", Rect2(r.position.x - 1, r.position.y - 1, r.size.x + 2, 22)])
+	var y: Rect2 = GD.SCHOOL_YARD
+	pads.append(["concrete", Rect2(y.position.x, y.position.y, y.size.x, y.size.y)])
+	for k in 6:
+		for tp in [Vector2(r.position.x + 3.0, r.position.y + 25.0 + k * 13.0), Vector2(r.end.x - 3.0, r.position.y + 25.0 + k * 13.0)]:
+			if not y.grow(3.0).has_point(tp):          # не върху полигона
+				add("tree_round", tp, 0.0, _pick(PAL_LEAF), 1.0, false)
+	for k in 3:
+		add("lamp", Vector2(r.position.x + 20.0 + k * 30.0, r.position.y - 1.0), 0.0, Color.WHITE, 0.6, false)
+
 
 ## Поща: сградата (модел, слага се в играта), паркинг отпред, градинка и магазинчета отзад
 func _post_block(r: Rect2) -> void:

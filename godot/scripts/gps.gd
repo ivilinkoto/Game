@@ -15,6 +15,7 @@ const CATS := [
 	["dorm", "Общежития", "своя стая и наем", Color(0.55, 0.38, 0.86)],
 	["post", "Пощи", "работа като пощальон", Color(0.97, 0.72, 0.08)],
 	["depot", "Компании", "складове и товари", Color(0.3, 0.7, 1.0)],
+	["school", "Автошкола", "книжка C и CE", Color(0.86, 0.2, 0.16)],
 	["fuel", "Бензиностанции", "гориво", Color(0.2, 0.66, 0.42)],
 	["service", "Автосервизи", "ремонт и шоурум", Color(0.2, 0.5, 0.88)],
 ]
@@ -47,7 +48,7 @@ func _ready() -> void:
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	panel.custom_minimum_size = Vector2(820, 560)
+	panel.custom_minimum_size = Vector2(900, 560)
 	add_child(panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 14)
@@ -79,7 +80,7 @@ func _ready() -> void:
 	cur.add_child(clear_btn)
 	# страница 1: плочките с категориите
 	var grid := GridContainer.new()
-	grid.columns = 3
+	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 14)
 	grid.add_theme_constant_override("v_separation", 14)
 	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -116,7 +117,7 @@ func _ready() -> void:
 ## Голяма плочка: иконка, заглавие, подзаглавие и брой места
 func _tile(c: Array) -> Control:
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(250, 150)
+	b.custom_minimum_size = Vector2(200, 160)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var col: Color = c[3]

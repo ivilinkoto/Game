@@ -54,6 +54,16 @@ var post_on := false                 # на работа като пощальо
 var post_i := -1                     # в коя поща
 var post_bag := []                   # адресите на пратките в чантата
 var post_marks := []                 # маркерите на адресите
+var lic_c := false                   # книжка C (камион) – онлайн от сървъра
+var lic_ce := false                  # книжка CE (с ремарке)
+var company := ""                    # id на компанията (празно = никоя)
+var solo_lic_c := false
+var solo_lic_ce := false
+var solo_company := ""
+var dialog: CanvasLayer
+var school: Node3D
+var exam_trailer: TrailerScript = null
+var exam_back := Transform3D()       # къде беше камионът преди изпита
 var parcels_done := 0
 const DOOR_LOCAL := Vector3(2.0, 0.0, 2.1)   # пред вратата на шофьора (отляво)
 var report_timer := 0.0
@@ -235,6 +245,17 @@ func _ready() -> void:
 	post.dorm = dorm
 	add_child(post)
 	net.post_received.connect(_on_post_state)
+	dialog = preload("res://scripts/ui_dialog.gd").new()
+	add_child(dialog)
+	school = preload("res://scripts/school.gd").new()
+	school.name = "School"
+	school.game = self
+	school.dialog = dialog
+	add_child(school)
+	for ci in GameData.COMPANIES.size():
+		dorm._marker(GameData.company_office(ci), "Офис · " + str(GameData.COMPANIES[ci]["name"]), "company", [ci])
+	net.exam_answer.connect(_on_exam_answer)
+	net.player_color_changed.connect(_on_player_color)
 	net.post_answer.connect(_on_post_answer)
 	pedestrians = preload("res://scripts/pedestrians.gd").new()
 	pedestrians.name = "Pedestrians"
@@ -384,6 +405,9 @@ func _apply_profile(profile: Dictionary) -> void:
 	voice_muted = bool(profile.get("voice_muted", false))
 	voice_muted_until = float(profile.get("voice_muted_until", 0.0))
 	room_locked = bool(profile.get("locked", true))
+	lic_c = bool(profile.get("lic_c", false))
+	lic_ce = bool(profile.get("lic_ce", false))
+	company = str(profile.get("company", ""))
 	if dorm.panel_ui.visible:
 		_show_desk()
 
@@ -401,6 +425,8 @@ func _on_menu_solo(n: String) -> void:
 
 ## Смяна между „онлайн“ (поръчки и пари от сървъра) и „сам“ (всичко на устройството)
 func _set_mode(online: bool) -> void:
+	if school != null:
+		school.abort()
 	if post_on and post != null:
 		_on_post_state(false, post_i, [])
 	online_mode = online
@@ -423,6 +449,11 @@ func _set_mode(online: bool) -> void:
 		daynight.time_offset = 0.0
 		hud.set_profile(nick if nick != "" else "Шофьор", "", 0)
 		look = solo_look
+		lic_c = solo_lic_c
+		lic_ce = solo_lic_ce
+		company = solo_company
+		var ci := GameData.company_index(company)
+		truck.set_paint(GameData.COMPANIES[ci]["color"] if ci >= 0 else Color(0.85, 0.1, 0.1))
 		my_dorm = 1
 		my_room = 0
 		dorm.my_dorm = my_dorm
@@ -972,7 +1003,7 @@ func _detach() -> void:
 	tr.brake = 30.0
 	if not online_mode and at_target:
 		_mark_delivered(tr)
-		var paid := GameData.damaged_pay(tr.pay, tr.cargo_damage)
+		var paid := GameData.company_pay(GameData.damaged_pay(tr.pay, tr.cargo_damage), company)
 		solo_money += paid
 		solo_deliveries += 1
 		money = solo_money
@@ -1010,7 +1041,7 @@ func _on_delivery_answer(ok: bool, text: String, pay: int) -> void:
 
 
 func _interact() -> void:
-	if walker != null:
+	if walker != null or school.active:
 		return
 	if attached != null:
 		if truck.speed_kmh() < 3.0 and pending_job == null:
@@ -1018,6 +1049,13 @@ func _interact() -> void:
 		return
 	var tr := _attach_candidate()
 	if tr != null:
+		if tr != exam_trailer and not tr.delivered and not tr.confirmed:
+			if not lic_ce:
+				hud.toast("Нужна е книжка категория CE – автошколата е в Пловдив.", Color(1, 0.6, 0.5))
+				return
+			if GameData.company_index(company) < 0:
+				hud.toast("Влез в транспортна компания – офисите са до складовете.", Color(1, 0.6, 0.5))
+				return
 		_attach(tr)
 
 
@@ -1187,8 +1225,11 @@ func _process(delta: float) -> void:
 		btn = "ОТКАЧИ"
 	elif _attach_candidate() != null:
 		btn = "ЗАКАЧИ"
+	if school.active:
+		btn = ""
 	touch.set_interact(btn)
-	_update_job_text()
+	if not school.active:
+		_update_job_text()
 
 	# Стрелка над кабината и светъл стълб над целта
 	# маршрут и стълб – само до целта на взета поръчка (не автоматично до най-близкото ремарке)
@@ -1211,8 +1252,8 @@ func _process(delta: float) -> void:
 	clock_label.text = daynight.clock_text()
 	beacon.visible = minimap.target != Vector3.INF and truck.global_position.distance_to(t) > 25.0
 	# карта с поръчката – само когато има ремарке (закачено или точно зад камиона)
-	hud.job_card.visible = (walker == null and (attached != null or _attach_candidate() != null)) or (walker != null and post_on)
-	if walker != null and post_on:
+	hud.job_card.visible = school.active or (walker == null and (attached != null or _attach_candidate() != null)) or (walker != null and post_on)
+	if walker != null and post_on and not school.active:
 		_post_card()
 
 
@@ -1230,6 +1271,9 @@ func _save() -> void:
 	cfg.set_value("player", "look", solo_look)
 	cfg.set_value("player", "rent_until", solo_rent_until)
 	cfg.set_value("player", "room_locked", room_locked)
+	cfg.set_value("player", "lic_c", solo_lic_c)
+	cfg.set_value("player", "lic_ce", solo_lic_ce)
+	cfg.set_value("player", "company", solo_company)
 	cfg.set_value("settings", "name", nick)
 	cfg.set_value("settings", "server", server_address)
 	cfg.save(SAVE_PATH)
@@ -1245,6 +1289,10 @@ func _load() -> void:
 		solo_look = cfg.get_value("player", "look", {})
 		solo_rent_until = cfg.get_value("player", "rent_until", 0.0)
 		room_locked = cfg.get_value("player", "room_locked", true)
+		var old: bool = solo_deliveries > 0          # досегашните шофьори – с книжки и в „Тракия Транс“
+		solo_lic_c = cfg.get_value("player", "lic_c", old)
+		solo_lic_ce = cfg.get_value("player", "lic_ce", old)
+		solo_company = cfg.get_value("player", "company", "trakia" if old else "")
 		nick = cfg.get_value("settings", "name", "")
 		server_address = cfg.get_value("settings", "server", "")
 
@@ -1284,7 +1332,7 @@ func _update_door() -> void:
 			text = "ВЛЕЗ" if dorm.can_enter(mk["args"][0], mk["args"][1]) else ""
 	elif playing and not showroom.active and not char_creator.active:
 		if walker == null:
-			if truck.speed_kmh() < 2.0 and truck.global_transform.basis.y.y > 0.7:
+			if truck.speed_kmh() < 2.0 and truck.global_transform.basis.y.y > 0.7 and not school.active:
 				text = "СЛЕЗ"
 		elif walker.global_position.distance_to(_door_point()) < 2.6:
 			text = "КАЧИ СЕ"
@@ -1314,9 +1362,12 @@ func _door_action() -> void:
 			_bike_on()
 			return
 	if walker == null:
-		if truck.speed_kmh() < 2.0 and truck.global_transform.basis.y.y > 0.7:
+		if truck.speed_kmh() < 2.0 and truck.global_transform.basis.y.y > 0.7 and not school.active:
 			_get_out()
 	elif walker.global_position.distance_to(_door_point()) < 2.6:
+		if not lic_c and not school.active:
+			hud.toast("Нямаш книжка категория C – запиши се в автошколата в Пловдив.", Color(1, 0.6, 0.5))
+			return
 		_board()
 
 
@@ -1390,7 +1441,7 @@ func admin_repair() -> void:
 
 const MARKER_BUTTON := {"enter": "ВЛЕЗ", "exit": "ИЗЛЕЗ", "elevator": "АСАНСЬОР", "door": "ВЛЕЗ",
 	"room_exit": "ИЗЛЕЗ", "wardrobe": "ГАРДЕРОБ", "desk": "БЮРО", "post_enter": "ВЛЕЗ", "post_exit": "ИЗЛЕЗ",
-	"post_job": "ГИШЕ", "post_parcels": "ПРАТКИ", "deliver": "ПРЕДАЙ"}
+	"post_job": "ГИШЕ", "post_parcels": "ПРАТКИ", "deliver": "ПРЕДАЙ", "school": "АВТОШКОЛА", "company": "ОФИС"}
 
 
 ## Начало на играта: в стаята, камионът – на паркинга пред общежитието
@@ -1467,6 +1518,10 @@ func _marker_action(mk: Dictionary) -> void:
 			_post_take(a[0])
 		"deliver":
 			_post_deliver(a[1])
+		"school":
+			school.open_panel()
+		"company":
+			_company_panel(a[0])
 
 
 func _show_desk() -> void:
@@ -1764,5 +1819,133 @@ func _update_nav_banner() -> void:
 	var h2 := Vector2(heading.x, heading.z).normalized()
 	var to := (ahead - me).normalized()
 	var ang := h2.angle_to(to)
-	var nav_name := gps_name if gps_target != Vector3.INF else ("Доставка: %s" % DEPOTS[attached.to_depot]["name"] if attached != null else "")
+	var nav_name := gps_name if gps_target != Vector3.INF else ("Доставка: %s" % DEPOTS[attached.to_depot]["name"] if attached != null and not attached.delivered else "")
 	nav_banner.show_nav(nav_name, left + bd, ang)
+
+
+# ---------------------------------------------------------------- автошкола и компании
+
+## Прозорецът в офиса на компанията: влизане / напускане
+func _company_panel(ci: int) -> void:
+	var c: Dictionary = GameData.COMPANIES[ci]
+	var mine: bool = company == str(c["id"])
+	var body := "Курсове с ремарке от склада в %s. Компанията ти дава поръчките и задържа %d%% от заплащането за камиона и горивото." % [c["city"], int(float(c["cut"]) * 100)]
+	var btns := []
+	if mine:
+		body += "\n\nТи работиш тук."
+		btns.append(["НАПУСНИ КОМПАНИЯТА", false, func(): _company_set("")])
+	else:
+		var cur := GameData.company_index(company)
+		if cur >= 0:
+			body += "\n\nСега работиш за %s – ще я напуснеш." % GameData.COMPANIES[cur]["name"]
+		if not lic_ce:
+			body += "\n\nЗа курсовете ще ти трябва и книжка CE (автошколата в Пловдив)."
+		btns.append(["ПОСТЪПИ НА РАБОТА", true, func(): _company_set(c["id"])])
+	btns.append(["ЗАТВОРИ", false, Callable()])
+	dialog.open("ТРАНСПОРТНА КОМПАНИЯ", c["name"], body, btns, c["color"])
+
+
+func _company_set(cid: String) -> void:
+	if attached != null and not attached.delivered:
+		hud.toast("Първо доставѝ товара.", Color(1, 0.6, 0.5))
+		return
+	if online_mode:
+		net.company_join(cid)
+		return
+	solo_company = cid
+	company = cid
+	var ci := GameData.company_index(cid)
+	truck.set_paint(GameData.COMPANIES[ci]["color"] if ci >= 0 else Color(0.85, 0.1, 0.1))
+	hud.toast(("Вече работиш за %s!" % GameData.COMPANIES[ci]["name"]) if ci >= 0 else "Напусна компанията.", Color(0.6, 1.0, 0.6))
+	_save()
+
+
+func _on_player_color(id: int, col: Color) -> void:
+	if id == multiplayer.get_unique_id():
+		truck.set_paint(col)
+	elif net.remotes.has(id):
+		net.remotes[id].set_color(col)
+
+
+## Изпит: таксата (онлайн – от сървъра)
+func exam_pay(k: String) -> void:
+	if online_mode:
+		net.exam_start(k)
+		return
+	var fee: int = GameData.EXAM_FEE[k]
+	if solo_money < fee:
+		hud.toast("Изпитът струва $%d." % fee, Color(1, 0.6, 0.5))
+		return
+	solo_money -= fee
+	money = solo_money
+	hud.set_money(money, deliveries)
+	_save()
+	school.exam_started(k)
+
+
+func _on_exam_answer(ok: bool, k: String, text: String) -> void:
+	if ok:
+		school.exam_started(k)
+	elif text != "":
+		hud.toast(text, Color(1, 0.6, 0.5))
+
+
+## Практиката: камионът (и ремарке за CE) – на старта на полигона, играчът – зад волана
+func exam_place_truck(xf: Transform3D, with_trailer: bool) -> void:
+	if riding:
+		_bike_off()
+	exam_back = truck.global_transform
+	if attached != null:
+		_release_joint()
+	if walker != null:
+		_board()
+	truck.global_transform = xf
+	truck.linear_velocity = Vector3.ZERO
+	truck.angular_velocity = Vector3.ZERO
+	cam.behind(xf.basis.z)
+	if with_trailer:
+		var tr: TrailerScript = TrailerScript.new()
+		var fw: Vector3 = truck.fifth_wheel_global()
+		tr.transform = Transform3D(xf.basis, fw - xf.basis * TrailerScript.KINGPIN)
+		add_child(tr)
+		tr.setup(0, Color(0.82, 0.12, 0.1), 0, 0, 0, "АВТОШКОЛА")
+		tr.confirmed = true
+		exam_trailer = tr
+		trailers.append(tr)
+		_attach(tr)
+		tr.delivered = true          # без поръчка: без маршрут, без плащане
+
+
+func exam_done(k: String, ok: bool) -> void:
+	if exam_trailer != null and is_instance_valid(exam_trailer):
+		if attached == exam_trailer:
+			_release_joint()
+		trailers.erase(exam_trailer)
+		exam_trailer.queue_free()
+	exam_trailer = null
+	if ok:
+		if online_mode:
+			net.exam_pass(k)
+		else:
+			if k == "c":
+				solo_lic_c = true
+			else:
+				solo_lic_ce = true
+			lic_c = solo_lic_c
+			lic_ce = solo_lic_ce
+			_save()
+		if k == "c":
+			lic_c = true
+		else:
+			lic_ce = true
+		return
+	# провал: камионът се връща, а ти – пред автошколата
+	truck.global_transform = exam_back
+	truck.linear_velocity = Vector3.ZERO
+	truck.angular_velocity = Vector3.ZERO
+	if walker == null and not lic_c:
+		_make_walker()
+		var s: Dictionary = GameData.SCHOOL
+		var d: Vector3 = s["dir"]
+		var face := -d
+		_teleport([(s["pos"] as Vector3) + d * 10.0 + Vector3.UP * 0.3, atan2(face.x, face.z)])

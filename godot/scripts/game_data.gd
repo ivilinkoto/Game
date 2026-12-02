@@ -114,7 +114,7 @@ const INTERIORS := Vector3(0, -800, 0)    # вътрешностите са по
 
 
 ## Всички места за картата и GPS-а: {"kind": dorm/depot/fuel/service, "name", "pos", "city"}
-const PLACE_KINDS := [["dorm", "Общежития"], ["post", "Пощи"], ["depot", "Компании и складове"], ["fuel", "Бензиностанции"], ["service", "Автосервизи"]]
+const PLACE_KINDS := [["dorm", "Общежития"], ["post", "Пощи"], ["school", "Автошкола"], ["depot", "Компании и складове"], ["fuel", "Бензиностанции"], ["service", "Автосервизи"]]
 
 
 static func places() -> Array:
@@ -123,6 +123,9 @@ static func places() -> Array:
 		out.append({"kind": "dorm", "name": d["name"], "pos": dorm_door(d), "city": d["city"]})
 	for p in POSTS:
 		out.append({"kind": "post", "name": p["name"], "pos": (p["pos"] as Vector3) + (p["dir"] as Vector3) * 12.0, "city": p["city"]})
+	for i in COMPANIES.size():
+		out.append({"kind": "depot", "name": "Офис на %s" % COMPANIES[i]["name"], "pos": company_office(i), "city": COMPANIES[i]["city"]})
+	out.append({"kind": "school", "name": SCHOOL["name"], "pos": (SCHOOL["pos"] as Vector3) + (SCHOOL["dir"] as Vector3) * 12.0, "city": SCHOOL["city"]})
 	for d in DEPOTS:
 		out.append({"kind": "depot", "name": d["name"], "pos": d["pos"], "city": d["city"]})
 	for s in STATIONS:
@@ -136,6 +139,42 @@ static func places() -> Array:
 static func dorm_door(d: Dictionary) -> Vector3:
 	var dir: Vector3 = d["dir"]
 	return (d["pos"] as Vector3) + dir * 20.0
+
+
+# ---------------------------------------------------------------- книжки и компании
+# Транспортни компании: седалище (офис) до склад; дават камион под наем срещу % от курса.
+const COMPANIES := [
+	{"id": "balkan", "name": "Балкан Карго", "depot": 1, "color": Color(0.13, 0.36, 0.78), "cut": 0.25, "city": "София"},
+	{"id": "trakia", "name": "Тракия Транс", "depot": 2, "color": Color(0.88, 0.46, 0.1), "cut": 0.25, "city": "Пловдив"},
+	{"id": "more", "name": "Черноморие Логистик", "depot": 6, "color": Color(0.08, 0.6, 0.55), "cut": 0.25, "city": "Бургас"},
+]
+# Автошкола: сграда + полигон (цял квартал в Пловдив)
+const SCHOOL := {"name": "Автошкола Пловдив", "city": "Пловдив", "pos": Vector3(0, 0, 46), "dir": Vector3(0, 0, -1)}
+const SCHOOL_YARD := Rect2(-48, 62, 96, 80)       # x, z, ширина, дълбочина (полигонът)
+const EXAM_FEE := {"c": 300, "ce": 500}
+
+
+static func company_index(cid: String) -> int:
+	for i in COMPANIES.size():
+		if COMPANIES[i]["id"] == cid:
+			return i
+	return -1
+
+
+## Офисът на компанията (сградата до склада) – отпред е маркерът
+static func company_office(i: int) -> Vector3:
+	var d: Dictionary = DEPOTS[COMPANIES[i]["depot"]]
+	var p: Vector3 = d["pos"]
+	var dir: Vector3 = d["dir"]
+	return p + Vector3(dir.z, 0, -dir.x) * 32.0 - dir * 10.0 + dir * 6.5
+
+
+## Заплащането за курс, ако си в компания (тя задържа своя дял за камиона)
+static func company_pay(pay: int, cid: String) -> int:
+	var i := company_index(cid)
+	if i < 0:
+		return pay
+	return int(round(pay * (1.0 - float(COMPANIES[i]["cut"])) / 10.0)) * 10
 
 
 # Пощальон: адреси в града на пощата (на тротоара пред сградите), заплащане за пратка
