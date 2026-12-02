@@ -181,7 +181,7 @@ func _ready() -> void:
 	box.add_child(status_label)
 
 	var ver := UI.label(16, Color(1, 1, 1, 0.45), 500)
-	ver.text = "CARGO STATE  ·  версия %s" % ProjectSettings.get_setting("application/config/version", "")
+	ver.text = "CARGO STATE  ·  версия %s" % preload("res://scripts/updater.gd").current_version()
 	ver.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	ver.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	ver.grow_vertical = Control.GROW_DIRECTION_BEGIN

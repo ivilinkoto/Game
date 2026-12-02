@@ -1,2 +1,4 @@
 build/
 *.amx
+godot/base.json
+godot/base_manifest.json

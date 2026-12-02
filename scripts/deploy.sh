@@ -131,6 +131,10 @@ setup_web() {
         add_header Cache-Control "no-cache";
         default_type application/json;
     }
+    location /content/files/ {
+        default_type application/octet-stream;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
     location ~ \.apk$ {
         types { }
         default_type application/vnd.android.package-archive;
@@ -204,6 +208,66 @@ update_apk() {
 }
 
 
+# ------------------------------------------------------------------ 5б. файловете за обновяването (само променените)
+# Играта взема списъка (manifest.json) от GitHub, а отделните файлове – оттук:
+#   http://<VPS>/content/files/<sha256>
+# Пазят се файловете на последните 5 версии.
+
+update_content() {
+    local tmp latest have
+    latest="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["build"])' "$WEB_ROOT/downloads/version.json" 2>/dev/null || echo 0)"
+    have="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["build"])' "$WEB_ROOT/content/manifest.json" 2>/dev/null || echo 0)"
+    [ "$latest" -gt "$have" ] || return 0
+    CHANGED=1
+    echo "==> Файлове за обновяване (build $latest)"
+    tmp="$(mktemp -d)"
+    if curl -fsSL --max-time 60 -o "$tmp/manifest.json" "https://github.com/$GITHUB_REPO/releases/download/build-$latest/manifest.json" \
+       && curl -fsSL --max-time 900 -o "$tmp/content.zip" "https://github.com/$GITHUB_REPO/releases/download/build-$latest/content.zip"; then
+        mkdir -p "$WEB_ROOT/content/files" "$WEB_ROOT/content/manifests"
+        python3 - "$tmp/manifest.json" "$tmp/content.zip" "$WEB_ROOT/content" <<'PY'
+import hashlib, json, os, sys, zipfile
+man, zpath, root = sys.argv[1:4]
+m = json.load(open(man))
+added = 0
+with zipfile.ZipFile(zpath) as z:
+    for path, (sha, size) in m["files"].items():
+        dst = os.path.join(root, "files", sha)
+        if os.path.exists(dst):
+            continue
+        data = z.read(path)
+        if hashlib.sha256(data).hexdigest() != sha:
+            continue
+        with open(dst + ".tmp", "wb") as f:
+            f.write(data)
+        os.replace(dst + ".tmp", dst)
+        added += 1
+mdir = os.path.join(root, "manifests")
+json.dump(m, open(os.path.join(mdir, "%d.json" % m["build"]), "w"))
+# пазим файловете на последните 5 версии
+keep_m = sorted((int(n[:-5]) for n in os.listdir(mdir) if n.endswith(".json")), reverse=True)[:5]
+for n in os.listdir(mdir):
+    if n.endswith(".json") and int(n[:-5]) not in keep_m:
+        os.remove(os.path.join(mdir, n))
+keep = set()
+for b in keep_m:
+    for sha, size in json.load(open(os.path.join(mdir, "%d.json" % b)))["files"].values():
+        keep.add(sha)
+removed = 0
+for fn in os.listdir(os.path.join(root, "files")):
+    if fn not in keep:
+        os.remove(os.path.join(root, "files", fn))
+        removed += 1
+print("    нови файлове: %d, изтрити стари: %d" % (added, removed))
+PY
+        cp "$tmp/manifest.json" "$WEB_ROOT/content/manifest.json"
+        chmod -R a+rX "$WEB_ROOT/content"
+    else
+        echo "    ВНИМАНИЕ: файловете не се изтеглиха, ще опитам пак след 2 минути"
+    fi
+    rm -rf "$tmp"
+}
+
+
 # ------------------------------------------------------------------ 6. сървър на играта
 
 update_game_server() {
@@ -256,6 +320,7 @@ main() {
     setup_timer
     setup_web
     update_apk
+    update_content
     update_game_server
 
     if [ "$AUTO" = 0 ]; then

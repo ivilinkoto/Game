@@ -71,3 +71,11 @@
 - Иконки за картата (по желание): `assets/icons/map_fuel.png`, `map_service.png`, `map_depot.png` – ако ги няма, се рисуват векторни
 - Карта: `python3 tools/make_textures.py && godot --headless --import && xvfb-run godot --rendering-driver opengl3 -s res://tools/build_world.gd`
 - Текстури и небе: `python3 tools/fetch_assets.py`
+
+
+## Обновяване само на променените файлове
+
+- При всяко издание GitHub Actions публикува освен APK-то и `manifest.json` (списък с всички файлове на играта и SHA-256) и `content.zip` (самите файлове).
+- VPS-ът (`deploy`) разопакова `content.zip` в `/var/www/cargostate/content/files/<sha256>` и пази файловете на последните 5 версии.
+- При пускане играта (`scripts/boot.gd`) взема `manifest.json` от GitHub (HTTPS), сравнява го със списъка в APK-то (`base_manifest.json`), тегли от VPS-а само липсващите/променените файлове (проверява SHA-256), сглобява от тях `user://patch.pck` и го зарежда преди играта.
+- Цяло APK се предлага само ако се промени „основата“ (`base.json`): версията на Godot, `project.godot`, `export_presets.cfg` или стартовият екран (`boot.gd`, `boot.tscn`).

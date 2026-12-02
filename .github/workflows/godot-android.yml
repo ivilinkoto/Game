@@ -10,6 +10,7 @@ on:
   push:
     paths:
       - 'godot/**'
+      - 'scripts/pack_manifest.py'
       - '.github/workflows/godot-android.yml'
   workflow_dispatch:
 
@@ -56,9 +57,21 @@ jobs:
           cd $PROJECT_PATH
           godot --headless --import || true
 
+      - name: Списък с файловете (обновяване само на променените)
+        run: |
+          command -v python3 >/dev/null || (apt-get update -qq && apt-get install -y -qq python3 >/dev/null)
+          mkdir -v -p build/android
+          EXPORT_DIR="$(readlink -f build)"
+          python3 scripts/pack_manifest.py base "$PROJECT_PATH" "$GODOT_VERSION"
+          cd $PROJECT_PATH
+          # същите файлове като в APK-то, но като пакет – от него VPS-ът раздава отделните файлове
+          godot --headless --export-pack "Android Debug" "$EXPORT_DIR/android/content.zip" 2>&1 | tail -5
+          cd ..
+          python3 scripts/pack_manifest.py manifest "$EXPORT_DIR/android/content.zip" "$EXPORT_DIR/android/manifest.json" "$BUILD" "$VERSION" "$PROJECT_PATH"
+          ls -la "$EXPORT_DIR/android"
+
       - name: Android export
         run: |
-          mkdir -v -p build/android
           EXPORT_DIR="$(readlink -f build)"
           cd $PROJECT_PATH
           godot --headless --verbose --export-debug "Android Debug" "$EXPORT_DIR/android/$EXPORT_NAME.apk" 2>&1 | tee export.log
@@ -93,7 +106,8 @@ jobs:
           import json, os
           msg = (os.environ.get("COMMIT_MSG") or "").splitlines()
           b = os.environ["BUILD"]
-          json.dump({"build": int(b), "version": os.environ["VERSION"],
+          base = json.load(open("out/manifest.json"))["base"]
+          json.dump({"build": int(b), "version": os.environ["VERSION"], "base": base,
                      "size": os.path.getsize("out/cargostate.apk"),
                      "notes": msg[0] if msg else "",
                      "apk": "https://github.com/%s/releases/download/build-%s/cargostate.apk" % (os.environ["GITHUB_REPOSITORY"], b)},
@@ -112,6 +126,8 @@ jobs:
           files: |
             out/cargostate.apk
             out/version.json
+            out/manifest.json
+            out/content.zip
 
       - name: Изтриване на старите версии (пазят се последните 5)
         env:

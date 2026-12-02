@@ -27,11 +27,32 @@ var dl_last_time := 0
 var speed := 0.0
 
 
+## Отпечатъкът на „основата“ в това APK (двигател, настройки, разрешения)
+static func own_base() -> String:
+	if not FileAccess.file_exists("res://base.json"):
+		return ""
+	var d = JSON.parse_string(FileAccess.get_file_as_string("res://base.json"))
+	return str(d.get("base", "")) if d is Dictionary else ""
+
+
+## Изтеглената кръпка (само променените файлове) – ако е за това APK
+static func patch_info() -> Dictionary:
+	if not FileAccess.file_exists("user://patch.json"):
+		return {}
+	var d = JSON.parse_string(FileAccess.get_file_as_string("user://patch.json"))
+	if not (d is Dictionary) or str(d.get("base", "")) != own_base() or own_base() == "":
+		return {}
+	return d
+
+
 static func current_build() -> int:
-	return int(ProjectSettings.get_setting("application/config/build", 0))
+	return maxi(int(ProjectSettings.get_setting("application/config/build", 0)), int(patch_info().get("build", 0)))
 
 
 static func current_version() -> String:
+	var p := patch_info()
+	if int(p.get("build", 0)) > int(ProjectSettings.get_setting("application/config/build", 0)):
+		return str(p.get("version", "?"))
 	return str(ProjectSettings.get_setting("application/config/version", "?"))
 
 
@@ -153,6 +174,9 @@ func _on_version(result: int, code: int, _headers: PackedStringArray, body: Pack
 		return
 	var data = JSON.parse_string(body.get_string_from_utf8())
 	if not (data is Dictionary) or int(data.get("build", 0)) <= current_build():
+		return
+	# същата „основа“ – новите файлове се теглят сами при следващото пускане (boot.gd), без цяло APK
+	if own_base() != "" and str(data.get("base", "")) == own_base():
 		return
 	info = data
 	title.text = "Има нова версия %s" % data.get("version", "")
