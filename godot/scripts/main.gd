@@ -6,6 +6,7 @@ const Router := preload("res://scripts/router.gd")
 const SAVE_PATH := "user://save.cfg"
 const ATTACH_DIST := 1.4
 const TrailerScript := preload("res://scripts/trailer.gd")
+const DocCard := preload("res://scripts/doc_card.gd")
 const ROAD_W := 12.0
 
 const GameData := preload("res://scripts/game_data.gd")
@@ -63,6 +64,14 @@ var solo_company := ""
 var dialog: CanvasLayer
 var school: Node3D
 var exam_trailer: TrailerScript = null
+var inventory: CanvasLayer
+var doc_card: CanvasLayer
+var my_name := ""                     # името (онлайн – от профила)
+var my_rank := ""
+var lic_c_at := 0.0                   # кога е взета книжката (за датите в нея)
+var lic_ce_at := 0.0
+var solo_lic_c_at := 0.0
+var solo_lic_ce_at := 0.0
 var exam_back := Transform3D()       # къде беше камионът преди изпита
 var parcels_done := 0
 const DOOR_LOCAL := Vector3(2.0, 0.0, 2.1)   # пред вратата на шофьора (отляво)
@@ -255,6 +264,17 @@ func _ready() -> void:
 	for ci in GameData.COMPANIES.size():
 		dorm._marker(GameData.company_office(ci), "Офис · " + str(GameData.COMPANIES[ci]["name"]), "company", [ci])
 	net.exam_answer.connect(_on_exam_answer)
+	inventory = preload("res://scripts/inventory.gd").new()
+	add_child(inventory)
+	doc_card = preload("res://scripts/doc_card.gd").new()
+	add_child(doc_card)
+	inventory.open_doc.connect(func(it): doc_card.show_doc(_my_doc(it["doc"]), "", true))
+	inventory.show_doc.connect(func(it): _show_doc_to_player(it["doc"]))
+	doc_card.show_pressed.connect(_show_doc_to_player)
+	net.doc_received.connect(func(d):
+		inventory.close()
+		var what := "шофьорската си книжка" if d.get("kind", "") == "license" else "служебната си карта"
+		doc_card.show_doc(d, "%s ти показва %s" % [d.get("name", ""), what], false))
 	net.player_color_changed.connect(_on_player_color)
 	net.post_answer.connect(_on_post_answer)
 	pedestrians = preload("res://scripts/pedestrians.gd").new()
@@ -405,6 +425,10 @@ func _apply_profile(profile: Dictionary) -> void:
 	voice_muted = bool(profile.get("voice_muted", false))
 	voice_muted_until = float(profile.get("voice_muted_until", 0.0))
 	room_locked = bool(profile.get("locked", true))
+	my_name = str(profile["name"])
+	my_rank = str(profile.get("rank", ""))
+	lic_c_at = float(profile.get("lic_c_at", 0.0))
+	lic_ce_at = float(profile.get("lic_ce_at", 0.0))
 	lic_c = bool(profile.get("lic_c", false))
 	lic_ce = bool(profile.get("lic_ce", false))
 	company = str(profile.get("company", ""))
@@ -451,6 +475,10 @@ func _set_mode(online: bool) -> void:
 		look = solo_look
 		lic_c = solo_lic_c
 		lic_ce = solo_lic_ce
+		lic_c_at = solo_lic_c_at
+		lic_ce_at = solo_lic_ce_at
+		my_name = nick if nick != "" else "Шофьор"
+		my_rank = ""
 		company = solo_company
 		var ci := GameData.company_index(company)
 		truck.set_paint(GameData.COMPANIES[ci]["color"] if ci >= 0 else Color(0.85, 0.1, 0.1))
@@ -812,6 +840,7 @@ func _setup_input() -> void:
 	_add_key("hazard", [KEY_X])
 	_add_key("horn", [KEY_H])
 	_add_key("settings", [KEY_O])
+	_add_key("inventory", [KEY_I])
 	_add_key("exit_vehicle", [KEY_F])
 	_add_key("run", [KEY_SHIFT])
 	_add_key("voice", [KEY_V])
@@ -1161,7 +1190,7 @@ func _process(delta: float) -> void:
 		for r in wind_rotors.get_children():
 			(r as Node3D).rotate_object_local(Vector3.BACK, delta * 0.9)
 	hud.set_speed(bike.speed_kmh() if riding else truck.speed_kmh())
-	var can_play: bool = playing and not hud.is_chat_open() and not settings_menu.is_open() and not showroom.active and not char_creator.active
+	var can_play: bool = playing and not hud.is_chat_open() and not settings_menu.is_open() and not showroom.active and not char_creator.active and not inventory.visible and not doc_card.visible
 	truck.controlled = can_play and walker == null
 	if walker != null:
 		walker.controlled = can_play and not dorm.any_ui_open() and not riding
@@ -1187,6 +1216,9 @@ func _process(delta: float) -> void:
 	talk_label.position = Vector2(26, hud.minimap_slot.y + 316)
 	if playing and Input.is_action_just_pressed("settings") and not settings_menu.is_open():
 		settings_menu.open_menu()
+	if playing and Input.is_action_just_pressed("inventory") and not inventory.visible and not doc_card.visible \
+			and not hud.is_chat_open() and not settings_menu.is_open() and not char_creator.active and not showroom.active:
+		_open_inventory()
 	minimap.position = hud.minimap_slot
 	touch.set_left_y(hud.minimap_slot.y + 248)
 	hud.chat_log.position.y = hud.minimap_slot.y + 330
@@ -1276,6 +1308,8 @@ func _save() -> void:
 	cfg.set_value("player", "lic_c", solo_lic_c)
 	cfg.set_value("player", "lic_ce", solo_lic_ce)
 	cfg.set_value("player", "company", solo_company)
+	cfg.set_value("player", "lic_c_at", solo_lic_c_at)
+	cfg.set_value("player", "lic_ce_at", solo_lic_ce_at)
 	cfg.set_value("settings", "name", nick)
 	cfg.set_value("settings", "server", server_address)
 	cfg.save(SAVE_PATH)
@@ -1295,6 +1329,8 @@ func _load() -> void:
 		solo_lic_c = cfg.get_value("player", "lic_c", old)
 		solo_lic_ce = cfg.get_value("player", "lic_ce", old)
 		solo_company = cfg.get_value("player", "company", "trakia" if old else "")
+		solo_lic_c_at = cfg.get_value("player", "lic_c_at", Time.get_unix_time_from_system() if solo_lic_c else 0.0)
+		solo_lic_ce_at = cfg.get_value("player", "lic_ce_at", Time.get_unix_time_from_system() if solo_lic_ce else 0.0)
 		nick = cfg.get_value("settings", "name", "")
 		server_address = cfg.get_value("settings", "server", "")
 
@@ -1936,8 +1972,12 @@ func exam_done(k: String, ok: bool) -> void:
 		else:
 			if k == "c":
 				solo_lic_c = true
+				solo_lic_c_at = Time.get_unix_time_from_system()
+				lic_c_at = solo_lic_c_at
 			else:
 				solo_lic_ce = true
+				solo_lic_ce_at = Time.get_unix_time_from_system()
+				lic_ce_at = solo_lic_ce_at
 			lic_c = solo_lic_c
 			lic_ce = solo_lic_ce
 			_save()
@@ -1956,3 +1996,41 @@ func exam_done(k: String, ok: bool) -> void:
 		var d: Vector3 = s["dir"]
 		var face := -d
 		_teleport([(s["pos"] as Vector3) + d * 10.0 + Vector3.UP * 0.3, atan2(face.x, face.z)])
+
+
+# ---------------------------------------------------------------- инвентар и документи
+
+func _my_doc(kind: String) -> Dictionary:
+	return {"kind": kind, "name": my_name, "look": _shown_look(), "lic_c": lic_c, "lic_ce": lic_ce,
+		"lic_c_at": lic_c_at, "lic_ce_at": lic_ce_at, "company": company, "rank": my_rank}
+
+
+func _inventory_items() -> Array:
+	var out := []
+	if lic_c:
+		var cats := ["C"]
+		if lic_ce:
+			cats.append("CE")
+		out.append({"id": "license", "kind": "doc", "icon": "license", "doc": "license", "name": "Шофьорска книжка",
+			"short": "Книжка", "color": Color(0.85, 0.3, 0.45), "cats": cats,
+			"desc": "Издадена от Автошкола Пловдив. Покажи я, когато някой поиска да провери дали имаш право да караш.",
+			"facts": [["Категории", ", ".join(cats)], ["Издадена", DocCard.date_of(lic_c_at)], ["Номер", DocCard.number_of(my_name)]]})
+	var ci := GameData.company_index(company)
+	if ci >= 0:
+		var c: Dictionary = GameData.COMPANIES[ci]
+		out.append({"id": "badge", "kind": "doc", "icon": "badge", "doc": "badge", "name": "Служебна карта",
+			"short": "Служебна", "color": c["color"],
+			"desc": "Пропуск на шофьор в %s. С нея взимаш курсове от складовете на компанията." % c["name"],
+			"facts": [["Компания", c["name"]], ["База", c["city"]], ["Удръжка", "%d%%" % int(float(c["cut"]) * 100)]]})
+	return out
+
+
+func _open_inventory() -> void:
+	inventory.open(_inventory_items(), "%s  ·  $%d" % [my_name, money])
+
+
+func _show_doc_to_player(kind: String) -> void:
+	if online_mode and net.online:
+		net.show_doc(kind)
+	else:
+		hud.toast("Няма никой до теб.", Color(1, 0.7, 0.5))

@@ -26,11 +26,12 @@ signal post_received(job: bool, post: int, bag: Array)
 signal post_answer(ok: bool, text: String, pay: int)
 signal exam_answer(ok: bool, kind: String, text: String)
 signal player_color_changed(id: int, color: Color)
+signal doc_received(data: Dictionary)
 
 const PORT := 7780
 const MAX_PLAYERS := 64
 const SEND_INTERVAL := 1.0 / 15.0
-const PROTOCOL := "cs-0.12"
+const PROTOCOL := "cs-0.13"
 const STATE_SIZE := 25          # ... 20: пеша (0/1), 21-23: позиция пеша, 24: посока
 const OFFER_RESPAWN := 20.0        # секунди до нова поръчка на базата
 const MAX_SPEED := 32.0            # м/с (~115 км/ч) – по-бърза доставка е невъзможна
@@ -221,7 +222,8 @@ func _profile(id: int) -> Dictionary:
 		"room": [int(acc.get("room", {}).get("d", -1)), int(acc.get("room", {}).get("i", -1))],
 		"rent_until": float(acc.get("rent_until", 0.0)), "locked": bool(acc.get("locked", false)),
 		"voice_muted": _is_muted(sessions[id]), "voice_muted_until": float(acc.get("voice_muted_until", 0.0)),
-		"lic_c": bool(acc.get("lic_c", false)), "lic_ce": bool(acc.get("lic_ce", false)), "company": str(acc.get("company", ""))}
+		"lic_c": bool(acc.get("lic_c", false)), "lic_ce": bool(acc.get("lic_ce", false)), "company": str(acc.get("company", "")),
+		"lic_c_at": float(acc.get("lic_c_at", 0.0)), "lic_ce_at": float(acc.get("lic_ce_at", 0.0))}
 
 
 func _kick(id: int, text: String) -> void:
@@ -410,6 +412,9 @@ func _start_session(id: int, key: String) -> void:
 		acc["lic_ce"] = old
 		if old and not acc.has("company"):
 			acc["company"] = "trakia"
+		if old:
+			acc["lic_c_at"] = _now()
+			acc["lic_ce_at"] = _now()
 		accounts.save()
 	var ci := GameData.company_index(str(acc.get("company", "")))
 	if ci >= 0:
@@ -854,6 +859,7 @@ func exam_pass_rpc(kind: String) -> void:
 		return
 	var acc: Dictionary = accounts.accounts[sessions[id]]
 	acc["lic_" + kind] = true
+	acc["lic_%s_at" % kind] = _now()
 	accounts.save()
 	profile_push.rpc_id(id, _profile(id))
 	_chat_all("", "%s взе книжка категория %s!" % [players[id]["name"], kind.to_upper()])
@@ -1307,3 +1313,48 @@ func _traffic_tick(delta: float) -> void:
 @rpc("authority", "unreliable_ordered")
 func traffic_update(data: PackedFloat32Array) -> void:
 	traffic_received.emit(data)
+
+
+# ================================================================ RPC: документи (показване на друг играч)
+
+## Покажи документ ("license" / "badge") на най-близкия играч (до 6 м); данните ги взима сървърът от профила
+func show_doc(kind: String) -> void:
+	if online:
+		show_doc_rpc.rpc_id(1, kind)
+
+
+@rpc("any_peer", "reliable")
+func show_doc_rpc(kind: String) -> void:
+	if not is_server:
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not sessions.has(id) or not kind in ["license", "badge"]:
+		return
+	var me := _player_pos_srv(id)
+	var best := 0
+	var best_d := 6.0
+	for pid in sessions:
+		if pid == id:
+			continue
+		var d := _player_pos_srv(pid).distance_to(me)
+		if d < best_d:
+			best_d = d
+			best = pid
+	if best == 0:
+		_say(id, "Няма играч до теб (трябва да е на няколко крачки).")
+		return
+	var acc: Dictionary = accounts.accounts[sessions[id]]
+	if kind == "license" and not acc.get("lic_c", false):
+		return
+	if kind == "badge" and GameData.company_index(str(acc.get("company", ""))) < 0:
+		return
+	var p := _profile(id)
+	var data := {"kind": kind, "name": p["name"], "look": p["look"], "lic_c": p["lic_c"], "lic_ce": p["lic_ce"],
+		"lic_c_at": p["lic_c_at"], "lic_ce_at": p["lic_ce_at"], "company": p["company"], "rank": p["rank"]}
+	doc_shown.rpc_id(best, data)
+	_say(id, "Показа документа на %s." % players[best]["name"])
+
+
+@rpc("authority", "reliable")
+func doc_shown(data: Dictionary) -> void:
+	doc_received.emit(data)

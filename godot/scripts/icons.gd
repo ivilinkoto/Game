@@ -99,6 +99,16 @@ static func button(kind: String, size := 72, ring := Color(1, 1, 1, 0.5)) -> Ima
 			var X := func(x: float) -> float: return 36.0 + (x - 36.0) * sx
 			_poly(img, PackedVector2Array([P.call(X.call(50), 36), P.call(X.call(34), 20), P.call(X.call(34), 29), P.call(X.call(20), 29),
 				P.call(X.call(20), 43), P.call(X.call(34), 43), P.call(X.call(34), 52)]), g)
+		"bag":
+			# раница: дръжка, тяло, преден джоб с капак и катарама
+			var dk := Color(0.06, 0.08, 0.11, 1)
+			_rect(img, Rect2(P.call(28, 14), Vector2(16, 12) * s), w, 6 * s)
+			_rect(img, Rect2(P.call(31.5, 17.5), Vector2(9, 8) * s), dk, 3 * s)
+			_rect(img, Rect2(P.call(19, 22), Vector2(34, 34) * s), w, 9 * s)
+			_rect(img, Rect2(P.call(24, 37), Vector2(24, 15) * s), dk, 4 * s)
+			_rect(img, Rect2(P.call(26, 39), Vector2(20, 11) * s), Color(1.0, 0.62, 0.16, 1), 3 * s)
+			_rect(img, Rect2(P.call(23, 33), Vector2(26, 5) * s), dk, 2 * s)
+			_rect(img, Rect2(P.call(33.5, 35), Vector2(5, 6) * s), w, 1.5 * s)
 		"gear":
 			for k in 8:
 				var a := TAU * k / 8.0
