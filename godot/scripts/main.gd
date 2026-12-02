@@ -40,6 +40,7 @@ var gps: CanvasLayer
 var voice: Node
 var talk_label: Label
 var voice_muted := false
+var voice_muted_until := 0.0
 var mute_warned := false
 var gps_target := Vector3.INF        # избраното място в GPS-а (или с докосване на картата)
 var gps_name := ""
@@ -351,6 +352,7 @@ func _apply_profile(profile: Dictionary) -> void:
 		dorm.refresh_plates()
 	rent_until = float(profile.get("rent_until", 0.0))
 	voice_muted = bool(profile.get("voice_muted", false))
+	voice_muted_until = float(profile.get("voice_muted_until", 0.0))
 	room_locked = bool(profile.get("locked", true))
 	if dorm.panel_ui.visible:
 		_show_desk()
@@ -1087,7 +1089,8 @@ func _process(delta: float) -> void:
 	var want_talk: bool = can_talk and Input.is_action_pressed("voice")
 	if want_talk and voice_muted:
 		if not mute_warned:
-			hud.toast("Гласовият ти чат е заглушен от администратор.", Color(1, 0.5, 0.45))
+			var left := int(ceil((voice_muted_until - Time.get_unix_time_from_system()) / 60.0))
+			hud.toast("Гласовият ти чат е заглушен от администратор%s." % ((" – още %d мин." % left) if left > 0 else ""), Color(1, 0.5, 0.45))
 			mute_warned = true
 		want_talk = false
 	elif not Input.is_action_pressed("voice"):

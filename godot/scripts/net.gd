@@ -67,6 +67,7 @@ var depot_timer := {}              # база -> кога да се появи �
 var jobs := {}                     # id -> поръчка + "started"
 var time_offset := 0.0             # изместване на часа (команди /day, /night, /time)
 var rent_timer := 0.0
+var mute_timer := 0.0
 var voice_count := {}              # id -> [секунда, пакети] (ограничение)
 const VOICE_RANGE := 80.0
 const Voice := preload("res://scripts/voice.gd")
@@ -120,6 +121,10 @@ func _process(delta: float) -> void:
 	if not is_server:
 		return
 	_traffic_tick(delta)
+	mute_timer -= delta
+	if mute_timer <= 0.0:
+		mute_timer = 5.0
+		_check_mutes()
 	rent_timer -= delta
 	if rent_timer <= 0.0:
 		rent_timer = 60.0
@@ -207,7 +212,7 @@ func _profile(id: int) -> Dictionary:
 		"look": acc.get("look", {}),
 		"room": [int(acc.get("room", {}).get("d", -1)), int(acc.get("room", {}).get("i", -1))],
 		"rent_until": float(acc.get("rent_until", 0.0)), "locked": bool(acc.get("locked", false)),
-		"voice_muted": bool(acc.get("voice_muted", false))}
+		"voice_muted": _is_muted(sessions[id]), "voice_muted_until": float(acc.get("voice_muted_until", 0.0))}
 
 
 func _kick(id: int, text: String) -> void:
@@ -623,7 +628,7 @@ func _command(id: int, text: String) -> void:
 			if lvl >= 1:
 				lines.append("/day – ден, /night – нощ, /time <час 0-23>")
 				lines.append("/fix – поправя камиона и товара")
-				lines.append("/mute <име> – заглушава гласовия чат на играч, /unmute <име> – връща го")
+				lines.append("/mute <име> <минути> – заглушава гласовия чат на играч, /unmute <име> – връща го")
 			if lvl >= 2:
 				lines.append("/fix <име> – поправя камиона и товара на друг играч")
 			if lvl >= 5:
@@ -647,8 +652,9 @@ func _command(id: int, text: String) -> void:
 			if lvl < 1:
 				_say(id, "Нямаш права за тази команда.")
 				return
-			if parts.size() < 2:
-				_say(id, "Използвай: /%s <име>" % cmd)
+			var mute := cmd in ["mute", "заглуши"]
+			if parts.size() < 2 or (mute and (parts.size() < 3 or not parts[2].is_valid_int() or parts[2].to_int() < 1)):
+				_say(id, "Използвай: /mute <име> <минути>" if mute else "Използвай: /unmute <име>")
 				return
 			var tkey := parts[1].to_lower()
 			if not accounts.accounts.has(tkey):
@@ -657,15 +663,22 @@ func _command(id: int, text: String) -> void:
 			if accounts.admin_level(tkey) >= lvl and tkey != key:
 				_say(id, "Не можеш да заглушиш играч с по-висок или същия ранг.")
 				return
-			var mute := cmd in ["mute", "заглуши"]
 			var tacc: Dictionary = accounts.accounts[tkey]
+			var mins := clampi(parts[2].to_int(), 1, 10080) if mute else 0
 			tacc["voice_muted"] = mute
+			tacc["voice_muted_until"] = Time.get_unix_time_from_system() + mins * 60.0 if mute else 0.0
 			accounts.save()
 			for pid in sessions:
 				if sessions[pid] == tkey:
 					profile_push.rpc_id(pid, _profile(pid))
-					_say(pid, ("%s заглуши гласовия ти чат." if mute else "%s ти върна гласовия чат.") % nick)
-			_say(id, ("Гласовият чат на %s е заглушен." if mute else "Гласовият чат на %s е върнат.") % tacc["name"])
+					if mute:
+						_say(pid, "%s заглуши гласовия ти чат за %d мин." % [nick, mins])
+					else:
+						_say(pid, "%s ти върна гласовия чат." % nick)
+			if mute:
+				_say(id, "Гласовият чат на %s е заглушен за %d мин." % [tacc["name"], mins])
+			else:
+				_say(id, "Гласовият чат на %s е върнат." % tacc["name"])
 		"fix", "поправи":
 			if lvl < 1:
 				_say(id, "Нямаш права за тази команда.")
@@ -721,6 +734,28 @@ func _command(id: int, text: String) -> void:
 
 # ================================================================ гласов чат
 
+## Заглушен ли е профилът сега (времето изтича само)
+func _is_muted(key: String) -> bool:
+	var acc: Dictionary = accounts.accounts[key]
+	if not acc.get("voice_muted", false):
+		return false
+	var until := float(acc.get("voice_muted_until", 0.0))
+	return until <= 0.0 or Time.get_unix_time_from_system() < until
+
+
+## Изтекли заглушавания: връщаме гласа и казваме на играча
+func _check_mutes() -> void:
+	var now := Time.get_unix_time_from_system()
+	for id in sessions:
+		var acc: Dictionary = accounts.accounts[sessions[id]]
+		if acc.get("voice_muted", false) and float(acc.get("voice_muted_until", 0.0)) > 0.0 and now >= float(acc["voice_muted_until"]):
+			acc["voice_muted"] = false
+			acc["voice_muted_until"] = 0.0
+			accounts.save()
+			profile_push.rpc_id(id, _profile(id))
+			_say(id, "Времето изтече – гласовият ти чат е върнат.")
+
+
 func send_voice(data: PackedByteArray) -> void:
 	if online:
 		voice_up.rpc_id(1, data)
@@ -738,7 +773,7 @@ func voice_up(data: PackedByteArray) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if not sessions.has(id) or data.size() > 400 or not last_state.has(id):
 		return
-	if accounts.accounts[sessions[id]].get("voice_muted", false):
+	if _is_muted(sessions[id]):
 		return
 	var sec := int(_now())
 	var vc: Array = voice_count.get(id, [sec, 0])
