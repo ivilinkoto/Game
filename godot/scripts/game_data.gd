@@ -114,7 +114,7 @@ const INTERIORS := Vector3(0, -800, 0)    # вътрешностите са по
 
 
 ## Всички места за картата и GPS-а: {"kind": dorm/depot/fuel/service, "name", "pos", "city"}
-const PLACE_KINDS := [["dorm", "Общежития"], ["post", "Пощи"], ["school", "Автошкола"], ["depot", "Компании и складове"], ["fuel", "Бензиностанции"], ["service", "Автосервизи"]]
+const PLACE_KINDS := [["dorm", "Общежития"], ["post", "Пощи"], ["school", "Автошкола"], ["dealer", "Автосалони"], ["depot", "Компании и складове"], ["fuel", "Бензиностанции"], ["service", "Автосервизи"]]
 
 
 static func places() -> Array:
@@ -125,6 +125,8 @@ static func places() -> Array:
 		out.append({"kind": "post", "name": p["name"], "pos": (p["pos"] as Vector3) + (p["dir"] as Vector3) * 12.0, "city": p["city"]})
 	for i in COMPANIES.size():
 		out.append({"kind": "depot", "name": "Офис на %s" % COMPANIES[i]["name"], "pos": company_office(i), "city": COMPANIES[i]["city"]})
+	for d in DEALERS:
+		out.append({"kind": "dealer", "name": d["name"], "pos": (d["pos"] as Vector3) + (d["dir"] as Vector3) * 14.0, "city": d["city"]})
 	out.append({"kind": "school", "name": SCHOOL["name"], "pos": (SCHOOL["pos"] as Vector3) + (SCHOOL["dir"] as Vector3) * 12.0, "city": SCHOOL["city"]})
 	for d in DEPOTS:
 		out.append({"kind": "depot", "name": d["name"], "pos": d["pos"], "city": d["city"]})
@@ -152,6 +154,169 @@ const COMPANIES := [
 const SCHOOL := {"name": "Автошкола Пловдив", "city": "Пловдив", "pos": Vector3(0, 0, 46), "dir": Vector3(0, 0, -1)}
 const SCHOOL_YARD := Rect2(-48, 62, 96, 80)       # x, z, ширина, дълбочина (полигонът)
 const EXAM_FEE := {"c": 300, "ce": 500}
+
+
+# ---------------------------------------------------------------- камиони (автосалон)
+# Модели влекачи: цена, наем за 24 ч, характеристики за физиката и облицовка на кабината.
+# power: сила на задвижващо колело при 6x4 (при 4x2 truck.gd я удвоява – общата е същата).
+const TRUCKS := [
+	{"id": "titan", "name": "Балкан Титан 540", "brand": "Балкан", "kind": "Европейски флагман", "price": 64000, "rent": 1500,
+		"hp": 540, "nm": 2600, "kmh": 95.0, "kmh_loaded": 85.0, "power": 2600.0, "power_loaded": 4200.0, "mass": 2600.0, "fuel_k": 1.0,
+		"axles": "6x4", "cab": "Висока спална кабина", "comfort": 4,
+		"trim": Color(0.36, 0.35, 0.33), "fabric": Color(0.42, 0.44, 0.5), "leather": Color(0.25, 0.24, 0.24),
+		"desc": "Познатата работна кон на магистралата. Висока кабина, хромирана решетка, светлини на покрива – надежден във всичко."},
+	{"id": "aero", "name": "Родопа Аеро 460", "brand": "Родопа", "kind": "Аеродинамичен 4x2", "price": 72000, "rent": 1700,
+		"hp": 460, "nm": 2300, "kmh": 100.0, "kmh_loaded": 90.0, "power": 2400.0, "power_loaded": 3950.0, "mass": 2300.0, "fuel_k": 0.78,
+		"axles": "4x2", "cab": "Средна кабина + спойлер", "comfort": 4,
+		"trim": Color(0.22, 0.24, 0.28), "fabric": Color(0.3, 0.36, 0.48), "leather": Color(0.12, 0.13, 0.16),
+		"desc": "Лек и бърз: спойлер, странични обтекатели и LED фарове. Най-пестеливият дизелов влекач – идеален за дълги курсове."},
+	{"id": "hauler", "name": "Рила Хаулер 600", "brand": "Рила", "kind": "Американски с дълъг капак", "price": 118000, "rent": 2800,
+		"hp": 600, "nm": 2850, "kmh": 98.0, "kmh_loaded": 88.0, "power": 2900.0, "power_loaded": 4750.0, "mass": 3000.0, "fuel_k": 1.22,
+		"axles": "6x4", "cab": "Висока отделна спалня", "comfort": 5,
+		"trim": Color(0.45, 0.3, 0.2), "fabric": Color(0.5, 0.36, 0.26), "leather": Color(0.32, 0.17, 0.1),
+		"desc": "Дълъг капак, хромирани комини и огромна решетка. Мощен, удобен и шумен – истинска легенда на пътя."},
+	{"id": "klasik", "name": "Витоша Класик 320", "brand": "Витоша", "kind": "Ретро влекач", "price": 34000, "rent": 900,
+		"hp": 320, "nm": 1700, "kmh": 85.0, "kmh_loaded": 75.0, "power": 2050.0, "power_loaded": 3400.0, "mass": 2400.0, "fuel_k": 1.08,
+		"axles": "4x2", "cab": "Ниска кабина", "comfort": 2,
+		"trim": Color(0.55, 0.5, 0.4), "fabric": Color(0.45, 0.2, 0.16), "leather": Color(0.3, 0.12, 0.08),
+		"desc": "Квадратна ретро кабина, разделено стъкло, кръгли фарове и червени джанти. Евтин и чаровен – за начало."},
+	{"id": "heavy", "name": "Странджа Хеви 750", "brand": "Странджа", "kind": "Тежкотоварен", "price": 96000, "rent": 2300,
+		"hp": 750, "nm": 3600, "kmh": 88.0, "kmh_loaded": 82.0, "power": 3350.0, "power_loaded": 5500.0, "mass": 3300.0, "fuel_k": 1.36,
+		"axles": "6x4", "cab": "Средна кабина", "comfort": 3,
+		"trim": Color(0.2, 0.2, 0.2), "fabric": Color(0.25, 0.25, 0.22), "leather": Color(0.08, 0.08, 0.08),
+		"desc": "Стоманена броня, бул-бар, маяци и шнорхел. Най-силният – тегли без значение какво има отзад."},
+	{"id": "pirin", "name": "Пирин Е-Хибрид", "brand": "Пирин", "kind": "Хибриден (дизел-електрически)", "price": 132000, "rent": 3100,
+		"hp": 490, "nm": 3100, "kmh": 95.0, "kmh_loaded": 86.0, "power": 2750.0, "power_loaded": 4400.0, "mass": 2900.0, "fuel_k": 0.5,
+		"axles": "4x2", "cab": "Висока кабина", "comfort": 5,
+		"trim": Color(0.75, 0.75, 0.74), "fabric": Color(0.3, 0.32, 0.36), "leather": Color(0.85, 0.85, 0.83),
+		"desc": "Тих и чист: батерии, затворена маска със светеща лента, слънчев панел на покрива. Харчи наполовина."},
+]
+const RENT_HOURS := 24
+# Автосалони: сграда + паркинг за новите камиони
+const DEALERS := [
+	{"name": "Автосалон София", "city": "София", "pos": Vector3(-2360, 0, -193), "dir": Vector3(0, 0, -1)},
+	{"name": "Автосалон Пловдив", "city": "Пловдив", "pos": Vector3(-120, 0, 57), "dir": Vector3(0, 0, -1)},
+	{"name": "Автосалон Бургас", "city": "Бургас", "pos": Vector3(2240, 0, 497), "dir": Vector3(0, 0, -1)},
+]
+const DEALER_SIZE := Vector2(36, 22)
+const DEALER_DESK := Vector3(-13.0, 0, -5.9)        # маркерът пред гишето (локално, +Z е към улицата)
+const DEALER_BAY := Vector3(33.0, 1.5, 2.0)        # където чака новият / нает камион
+
+
+static func dealer_basis(i: int) -> Basis:
+	var dir: Vector3 = DEALERS[i]["dir"]
+	return Basis(Vector3.UP, atan2(dir.x, dir.z))
+
+
+static func dealer_world(i: int, local: Vector3) -> Vector3:
+	return (DEALERS[i]["pos"] as Vector3) + dealer_basis(i) * local
+
+
+## Най-близкият автосалон до точката (или -1, ако е по-далеч от r)
+static func dealer_near(p: Vector3, r := 40.0) -> int:
+	for i in DEALERS.size():
+		if Vector2(p.x, p.z).distance_to(Vector2(DEALERS[i]["pos"].x, DEALERS[i]["pos"].z)) < r:
+			return i
+	return -1
+
+
+## Какво кара играчът: garage = {"fleet": [{"m", "c": [r,g,b], "p", "t"}], "rent": {"m", "c", "until"}, "drive": ""|"own:N"|"rent"}
+## → {"model", "color" (Color; a < 0 = цветът на компанията), "freelance", "label"}
+static func drive_info(garage: Dictionary, now: float) -> Dictionary:
+	var d := str(garage.get("drive", ""))
+	var fleet: Array = garage.get("fleet", [])
+	if d.begins_with("own:"):
+		var n := int(d.substr(4))
+		if n >= 0 and n < fleet.size():
+			var t: Dictionary = fleet[n]
+			var c: Array = t.get("c", [1, 1, 1])
+			return {"model": str(t["m"]), "color": Color(c[0], c[1], c[2]), "freelance": true,
+				"label": "Собствен · %s" % truck_stats(str(t["m"]))["name"]}
+	elif d == "rent":
+		var r: Dictionary = garage.get("rent", {})
+		if not r.is_empty() and float(r.get("until", 0)) > now:
+			var c: Array = r.get("c", [1, 1, 1])
+			return {"model": str(r["m"]), "color": Color(c[0], c[1], c[2]), "freelance": true,
+				"label": "Под наем · %s" % truck_stats(str(r["m"]))["name"]}
+	return {"model": "titan", "color": Color(0, 0, 0, -1), "freelance": false, "label": "Служебен · Балкан Титан 540"}
+
+
+## Покупка/наем/смяна в гаража (общо за сървъра и самостоятелната игра). Връща [ок, текст, нужни пари].
+static func garage_act(garage: Dictionary, money: int, act: String, model: String, col: Color, idx: int, owner: String, now: float) -> Array:
+	var st := truck_stats(model)
+	var fleet: Array = garage.get("fleet", [])
+	garage["fleet"] = fleet
+	match act:
+		"buy":
+			if truck_index(model) < 0:
+				return [false, "Няма такъв модел.", 0]
+			if fleet.size() >= 6:
+				return [false, "Гаражът е пълен (най-много 6 камиона).", 0]
+			if money < int(st["price"]):
+				return [false, "Нямаш достатъчно пари – трябват $%d." % int(st["price"]), 0]
+			fleet.append({"m": model, "c": [col.r, col.g, col.b], "p": plate_of(owner, fleet.size() + int(now) % 997), "t": now})
+			garage["drive"] = "own:%d" % (fleet.size() - 1)
+			return [true, "Честито! %s е твой. Чака те на паркинга пред салона." % st["name"], int(st["price"])]
+		"rent":
+			if truck_index(model) < 0:
+				return [false, "Няма такъв модел.", 0]
+			if money < int(st["rent"]):
+				return [false, "Нямаш достатъчно пари – трябват $%d." % int(st["rent"]), 0]
+			garage["rent"] = {"m": model, "c": [col.r, col.g, col.b], "until": now + RENT_HOURS * 3600.0}
+			garage["drive"] = "rent"
+			return [true, "Нае %s за %d часа. Чака те на паркинга пред салона." % [st["name"], RENT_HOURS], int(st["rent"])]
+		"drive":
+			if idx == -1:
+				garage["drive"] = ""
+				return [true, "Караш служебния камион.", 0]
+			if idx == -2:
+				var r: Dictionary = garage.get("rent", {})
+				if r.is_empty() or float(r.get("until", 0)) <= now:
+					return [false, "Наемът е изтекъл.", 0]
+				garage["drive"] = "rent"
+				return [true, "Караш наетия камион.", 0]
+			if idx < 0 or idx >= fleet.size():
+				return [false, "Няма такъв камион.", 0]
+			garage["drive"] = "own:%d" % idx
+			return [true, "Караш %s." % truck_stats(str(fleet[idx]["m"]))["name"], 0]
+		"sell":
+			if idx < 0 or idx >= fleet.size():
+				return [false, "Няма такъв камион.", 0]
+			var back := int(float(truck_stats(str(fleet[idx]["m"]))["price"]) * 0.6)
+			fleet.remove_at(idx)
+			var d := str(garage.get("drive", ""))
+			if d.begins_with("own:"):
+				var n := int(d.substr(4))
+				if n == idx:
+					garage["drive"] = ""
+				elif n > idx:
+					garage["drive"] = "own:%d" % (n - 1)
+			return [true, "Продаде камиона за $%d." % back, -back]
+	return [false, "?", 0]
+
+
+
+
+static func truck_stats(id: String) -> Dictionary:
+	for t in TRUCKS:
+		if t["id"] == id:
+			return t
+	return TRUCKS[0]
+
+
+static func truck_index(id: String) -> int:
+	for i in TRUCKS.size():
+		if TRUCKS[i]["id"] == id:
+			return i
+	return -1
+
+
+## Регистрационен номер (по името и поредния номер на камиона) – напр. „CB 4821 KT“
+static func plate_of(owner: String, n: int) -> String:
+	var h := absi(hash(owner + "#" + str(n)))
+	const L := "ABEKMHOPCTYX"
+	var regions := ["CA", "CB", "PB", "A", "B", "E", "H"]
+	return "%s %04d %s%s" % [regions[h % regions.size()], (h / 7) % 10000, L[(h / 70000) % L.length()], L[(h / 900000) % L.length()]]
 
 
 static func company_index(cid: String) -> int:

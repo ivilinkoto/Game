@@ -61,6 +61,14 @@ var company := ""                    # id на компанията (празн�
 var solo_lic_c := false
 var solo_lic_ce := false
 var solo_company := ""
+var garage := {}                      # собствени и наети камиони: {"fleet", "rent", "drive"} (виж GameData.drive_info)
+var solo_garage := {}
+var srv_dt := 0.0                     # часовникът на сървъра минус нашия
+var base_paint := Color(0.85, 0.1, 0.1)   # цветът на служебния камион (компанията)
+var dealer: Node3D
+var dealer_ui: CanvasLayer
+var dealer_i := 0
+var _drive_t := 0.0
 var dialog: CanvasLayer
 var school: Node3D
 var exam_trailer: TrailerScript = null
@@ -264,11 +272,37 @@ func _ready() -> void:
 	for ci in GameData.COMPANIES.size():
 		dorm._marker(GameData.company_office(ci), "Офис · " + str(GameData.COMPANIES[ci]["name"]), "company", [ci])
 	net.exam_answer.connect(_on_exam_answer)
+	dealer = preload("res://scripts/dealer.gd").new()
+	dealer.name = "Dealers"
+	dealer.dorm = dorm
+	add_child(dealer)
+	dealer_ui = preload("res://scripts/dealer_ui.gd").new()
+	add_child(dealer_ui)
+	dealer_ui.buy.connect(func(m, c): _garage_do("buy", m, c, 0))
+	dealer_ui.rent.connect(func(m, c): _garage_do("rent", m, c, 0))
+	dealer_ui.drive.connect(func(i): _garage_do("drive", "", Color.WHITE, i))
+	dealer_ui.sell.connect(func(i): _garage_do("sell", "", Color.WHITE, i))
+	net.garage_answer.connect(_on_garage_answer)
+	net.player_truck_changed.connect(func(id, m):
+		if net.remotes.has(id):
+			net.remotes[id].set_model(m))
+	var gt := Timer.new()                    # изтекъл наем / камион, сменен с ремарке зад него
+	gt.wait_time = 15.0
+	gt.autostart = true
+	gt.timeout.connect(func():
+		if truck != null and playing:
+			_apply_drive())
+	add_child(gt)
 	inventory = preload("res://scripts/inventory.gd").new()
 	add_child(inventory)
 	doc_card = preload("res://scripts/doc_card.gd").new()
 	add_child(doc_card)
-	inventory.open_doc.connect(func(it): doc_card.show_doc(_my_doc(it["doc"]), "", true))
+	inventory.open_doc.connect(func(it):
+		if str(it["doc"]).begins_with("talon"):
+			inventory.close()
+			_garage_do("drive", "", Color.WHITE, int(it["idx"]))
+		else:
+			doc_card.show_doc(_my_doc(it["doc"]), "", true))
 	inventory.show_doc.connect(func(it): _show_doc_to_player(it["doc"]))
 	doc_card.show_pressed.connect(_show_doc_to_player)
 	net.doc_received.connect(func(d):
@@ -432,6 +466,12 @@ func _apply_profile(profile: Dictionary) -> void:
 	lic_c = bool(profile.get("lic_c", false))
 	lic_ce = bool(profile.get("lic_ce", false))
 	company = str(profile.get("company", ""))
+	if profile.has("srv_now"):
+		srv_dt = float(profile["srv_now"]) - Time.get_unix_time_from_system()
+	garage = profile.get("garage", {}) if typeof(profile.get("garage")) == TYPE_DICTIONARY else {}
+	_apply_drive()
+	if dealer_ui.visible:
+		dealer_ui.update_state(money, garage, _company_name(), _now())
 	if dorm.panel_ui.visible:
 		_show_desk()
 
@@ -481,7 +521,10 @@ func _set_mode(online: bool) -> void:
 		my_rank = ""
 		company = solo_company
 		var ci := GameData.company_index(company)
-		truck.set_paint(GameData.COMPANIES[ci]["color"] if ci >= 0 else Color(0.85, 0.1, 0.1))
+		base_paint = GameData.COMPANIES[ci]["color"] if ci >= 0 else Color(0.85, 0.1, 0.1)
+		srv_dt = 0.0
+		garage = solo_garage
+		_apply_drive()
 		my_dorm = 1
 		my_room = 0
 		dorm.my_dorm = my_dorm
@@ -683,6 +726,7 @@ func _open_showroom() -> void:
 	Input.action_press("handbrake")
 	Input.action_release("handbrake")
 	truck.linear_velocity = Vector3.ZERO
+	showroom.model = truck.model_id
 	showroom.open(GameData.SERVICES[sv]["name"], truck.paint_mat.albedo_color)
 	_refresh_showroom()
 	hud.visible = false
@@ -1032,7 +1076,7 @@ func _detach() -> void:
 	tr.brake = 30.0
 	if not online_mode and at_target:
 		_mark_delivered(tr)
-		var paid := GameData.company_pay(GameData.damaged_pay(tr.pay, tr.cargo_damage), company)
+		var paid := GameData.company_pay(GameData.damaged_pay(tr.pay, tr.cargo_damage), "" if _freelance() else company)
 		solo_money += paid
 		solo_deliveries += 1
 		money = solo_money
@@ -1082,8 +1126,8 @@ func _interact() -> void:
 			if not lic_ce:
 				hud.toast("Нужна е книжка категория CE – автошколата е в Пловдив.", Color(1, 0.6, 0.5))
 				return
-			if GameData.company_index(company) < 0:
-				hud.toast("Влез в транспортна компания – офисите са до складовете.", Color(1, 0.6, 0.5))
+			if GameData.company_index(company) < 0 and not _freelance():
+				hud.toast("Влез в транспортна компания или си купи/наеми камион в автосалон.", Color(1, 0.6, 0.5))
 				return
 		_attach(tr)
 
@@ -1190,7 +1234,7 @@ func _process(delta: float) -> void:
 		for r in wind_rotors.get_children():
 			(r as Node3D).rotate_object_local(Vector3.BACK, delta * 0.9)
 	hud.set_speed(bike.speed_kmh() if riding else truck.speed_kmh())
-	var can_play: bool = playing and not hud.is_chat_open() and not settings_menu.is_open() and not showroom.active and not char_creator.active and not inventory.visible and not doc_card.visible
+	var can_play: bool = playing and not hud.is_chat_open() and not settings_menu.is_open() and not showroom.active and not char_creator.active and not inventory.visible and not doc_card.visible and not dealer_ui.visible
 	truck.controlled = can_play and walker == null
 	if walker != null:
 		walker.controlled = can_play and not dorm.any_ui_open() and not riding
@@ -1310,6 +1354,7 @@ func _save() -> void:
 	cfg.set_value("player", "company", solo_company)
 	cfg.set_value("player", "lic_c_at", solo_lic_c_at)
 	cfg.set_value("player", "lic_ce_at", solo_lic_ce_at)
+	cfg.set_value("player", "garage", solo_garage)
 	cfg.set_value("settings", "name", nick)
 	cfg.set_value("settings", "server", server_address)
 	cfg.save(SAVE_PATH)
@@ -1331,6 +1376,7 @@ func _load() -> void:
 		solo_company = cfg.get_value("player", "company", "trakia" if old else "")
 		solo_lic_c_at = cfg.get_value("player", "lic_c_at", Time.get_unix_time_from_system() if solo_lic_c else 0.0)
 		solo_lic_ce_at = cfg.get_value("player", "lic_ce_at", Time.get_unix_time_from_system() if solo_lic_ce else 0.0)
+		solo_garage = cfg.get_value("player", "garage", {})
 		nick = cfg.get_value("settings", "name", "")
 		server_address = cfg.get_value("settings", "server", "")
 
@@ -1479,7 +1525,7 @@ func admin_repair() -> void:
 
 const MARKER_BUTTON := {"enter": "ВЛЕЗ", "exit": "ИЗЛЕЗ", "elevator": "АСАНСЬОР", "door": "ВЛЕЗ",
 	"room_exit": "ИЗЛЕЗ", "wardrobe": "ГАРДЕРОБ", "desk": "БЮРО", "post_enter": "ВЛЕЗ", "post_exit": "ИЗЛЕЗ",
-	"post_job": "ГИШЕ", "post_parcels": "ПРАТКИ", "deliver": "ПРЕДАЙ", "school": "РЕЦЕПЦИЯ", "school_enter": "ВЛЕЗ", "school_exit": "ИЗЛЕЗ", "company": "ОФИС"}
+	"post_job": "ГИШЕ", "post_parcels": "ПРАТКИ", "deliver": "ПРЕДАЙ", "school": "РЕЦЕПЦИЯ", "school_enter": "ВЛЕЗ", "school_exit": "ИЗЛЕЗ", "company": "ОФИС", "dealer": "КАТАЛОГ"}
 
 
 ## Начало на играта: в стаята, камионът – на паркинга пред общежитието
@@ -1565,6 +1611,9 @@ func _marker_action(mk: Dictionary) -> void:
 			_teleport(school.spot("outside"))
 		"company":
 			_company_panel(a[0])
+		"dealer":
+			dealer_i = a[0]
+			dealer_ui.open(GameData.DEALERS[dealer_i]["name"], money, garage, _company_name(), _now())
 
 
 func _show_desk() -> void:
@@ -1905,7 +1954,7 @@ func _company_set(cid: String) -> void:
 
 func _on_player_color(id: int, col: Color) -> void:
 	if id == multiplayer.get_unique_id():
-		truck.set_paint(col)
+		set_base_paint(col)
 	elif net.remotes.has(id):
 		net.remotes[id].set_color(col)
 
@@ -2022,6 +2071,28 @@ func _inventory_items() -> Array:
 			"short": "Служебна", "color": c["color"],
 			"desc": "Пропуск на шофьор в %s. С нея взимаш курсове от складовете на компанията." % c["name"],
 			"facts": [["Компания", c["name"]], ["База", c["city"]], ["Удръжка", "%d%%" % int(float(c["cut"]) * 100)]]})
+	var d := str(garage.get("drive", ""))
+	var fleet: Array = garage.get("fleet", [])
+	for i in fleet.size():
+		var t: Dictionary = fleet[i]
+		var st := GameData.truck_stats(str(t["m"]))
+		var c: Array = t["c"]
+		var on := d == "own:%d" % i
+		out.append({"id": "talon%d" % i, "kind": "doc", "icon": "talon", "doc": "talon", "idx": i, "name": "Талон · " + str(st["name"]),
+			"short": str(st["brand"]), "color": Color(c[0], c[1], c[2]), "model": str(t["m"]),
+			"open_text": "" if on else "КАРАЙ ТОЗИ КАМИОН", "show_text": "",
+			"desc": "Регистрационен талон на собствения ти камион. %s" % ("В момента караш него." if on else "Натисни, за да го докараш и караш (трябва да си пеша и без ремарке)."),
+			"facts": [["Рег. №", str(t.get("p", ""))], ["Мощност", "%d к.с." % int(st["hp"])], ["Купен", DocCard.date_of(float(t.get("t", 0)))]]})
+	var r: Dictionary = garage.get("rent", {})
+	if not r.is_empty() and float(r.get("until", 0)) > _now():
+		var st := GameData.truck_stats(str(r["m"]))
+		var c: Array = r["c"]
+		var left := float(r["until"]) - _now()
+		out.append({"id": "rent", "kind": "doc", "icon": "talon", "doc": "talon_rent", "idx": -2, "name": "Договор за наем",
+			"short": "Наем", "color": Color(c[0], c[1], c[2]), "model": str(r["m"]),
+			"open_text": "" if d == "rent" else "КАРАЙ НАЕТИЯ КАМИОН", "show_text": "",
+			"desc": "Нает %s. Без удръжка от компанията, докато трае наемът." % st["name"],
+			"facts": [["Остава", "%d ч %02d мин" % [int(left / 3600.0), int(fmod(left, 3600.0) / 60.0)]], ["Модел", st["name"]]]})
 	return out
 
 
@@ -2034,3 +2105,77 @@ func _show_doc_to_player(kind: String) -> void:
 		net.show_doc(kind)
 	else:
 		hud.toast("Няма никой до теб.", Color(1, 0.7, 0.5))
+
+
+# ---------------------------------------------------------------- гараж (собствени и наети камиони)
+
+func _now() -> float:
+	return Time.get_unix_time_from_system() + srv_dt
+
+
+## Цветът на служебния камион (от сървъра); собственият камион си има свой
+func set_base_paint(col: Color) -> void:
+	if not _freelance():
+		base_paint = col
+	_apply_drive()
+
+
+func _company_name() -> String:
+	var ci := GameData.company_index(company)
+	return str(GameData.COMPANIES[ci]["name"]) if ci >= 0 else ""
+
+
+## Караме собствен или нает камион (без удръжка от компания)
+func _freelance() -> bool:
+	return bool(GameData.drive_info(garage, _now())["freelance"])
+
+
+## Моделът и цветът според гаража (служебният – в цвета на компанията)
+func _apply_drive() -> void:
+	var info := GameData.drive_info(garage, _now())
+	if truck.model_id != str(info["model"]):
+		if attached != null or (school != null and school.active):
+			return                                    # ще се смени после (без ремарке)
+		truck.set_model(str(info["model"]))
+	var col: Color = info["color"]
+	truck.set_paint(col if col.a >= 0.0 else base_paint)
+
+
+func _garage_do(act: String, model: String, col: Color, idx: int) -> void:
+	if act == "drive" and (attached != null or (walker == null and truck.speed_kmh() > 1.0)):
+		hud.toast("Първо откачи ремаркето и спри.", Color(1, 0.6, 0.5))
+		return
+	if online_mode:
+		if net.online:
+			net.garage(act, model, col, idx)
+		return
+	var res: Array = GameData.garage_act(solo_garage, solo_money, act, model, col, idx, my_name, _now())
+	if res[0]:
+		solo_money -= int(res[2])
+		money = solo_money
+		hud.set_money(money, deliveries)
+		garage = solo_garage
+		_save()
+	_on_garage_answer(act, bool(res[0]), str(res[1]))
+
+
+## Отговор (сървърът или самостоятелната игра): при покупка/наем камионът чака пред салона
+func _on_garage_answer(act: String, ok: bool, text: String) -> void:
+	hud.toast(text, Color(0.6, 1.0, 0.6) if ok else Color(1, 0.6, 0.5))
+	if not ok:
+		return
+	_apply_drive()
+	if act in ["buy", "rent"]:
+		dealer_ui.close()
+		var b := GameData.dealer_basis(dealer_i)
+		var xf := Transform3D(b, GameData.dealer_world(dealer_i, GameData.DEALER_BAY))
+		if walker == null:
+			return                                    # купува се пеша, от гишето
+		truck.global_transform = xf
+		truck.linear_velocity = Vector3.ZERO
+		truck.angular_velocity = Vector3.ZERO
+		truck.fuel = GameData.FUEL_CAPACITY
+		truck.damage = 0.0
+	elif dealer_ui.visible:
+		dealer_ui.update_state(money, garage, _company_name(), _now())
+

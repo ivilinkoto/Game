@@ -47,6 +47,8 @@ static func place(ci: CanvasItem, kind: String, p: Vector2, r: float) -> void:
 			depot(ci, p, r * 0.85)
 		"school":
 			school(ci, p, r)
+		"dealer":
+			dealer(ci, p, r)
 		_:
 			station(ci, p, kind, r)
 
@@ -70,6 +72,22 @@ static func school(ci: CanvasItem, p: Vector2, r: float) -> void:
 	ci.draw_circle(p, r + 1.5, Color(0, 0, 0, 0.55))
 	ci.draw_circle(p, r, Color(0.82, 0.14, 0.12))
 	ci.draw_arc(p, r * 0.55, 0, TAU, 20, Color.WHITE, maxf(1.5, r * 0.15), true)
+
+
+## Автосалон: тъмно кръгче със златен ръб и бял влекач отстрани
+static func dealer(ci: CanvasItem, p: Vector2, r: float) -> void:
+	ci.draw_circle(p, r + 1.5, Color(0, 0, 0, 0.55))
+	ci.draw_circle(p, r, Color(0.95, 0.72, 0.2))
+	ci.draw_circle(p, r * 0.84, Color(0.12, 0.12, 0.14))
+	var s := r / 9.0
+	var w := Color.WHITE
+	# кабина, рама, колела
+	ci.draw_rect(Rect2(p + Vector2(1.0 * s, -4.5 * s), Vector2(4.0 * s, 5.0 * s)), w)
+	ci.draw_rect(Rect2(p + Vector2(1.6 * s, -3.8 * s), Vector2(2.6 * s, 1.8 * s)), Color(0.12, 0.12, 0.14))
+	ci.draw_rect(Rect2(p + Vector2(-5.5 * s, -0.5 * s), Vector2(10.5 * s, 1.8 * s)), w)
+	for x in [-3.6, -1.2, 3.2]:
+		ci.draw_circle(p + Vector2(x * s, 2.6 * s), 1.4 * s, w)
+		ci.draw_circle(p + Vector2(x * s, 2.6 * s), 0.6 * s, Color(0.12, 0.12, 0.14))
 
 
 ## Общежитие

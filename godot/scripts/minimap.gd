@@ -120,6 +120,11 @@ func _draw() -> void:
 		if q.distance_to(mid) > r - 8:
 			q = mid + (q - mid).normalized() * (r - 8)
 		MapIcons.post(self, q, 9.0)
+	for dl in GameData.DEALERS:
+		var dp: Vector3 = dl["pos"]
+		var q := _to_map(Vector2(dp.x, dp.z), center, rot)
+		if q.distance_to(mid) < r - 8:
+			MapIcons.dealer(self, q, 9.0)
 	var scp: Vector3 = GameData.SCHOOL["pos"]
 	var sq := _to_map(Vector2(scp.x, scp.z), center, rot)
 	if sq.distance_to(mid) < r - 8:

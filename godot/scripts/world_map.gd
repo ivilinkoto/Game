@@ -358,6 +358,12 @@ func _draw_map() -> void:
 		MapIcons.post(c, q, 13.0)
 		if zoom > 0.18:
 			_tag(q + Vector2(18, 6), po["name"], Color(1.0, 0.85, 0.4))
+	for dl in (GameData.DEALERS if not hidden.get("dealer", false) else []):
+		var p: Vector3 = dl["pos"]
+		var q := _to_screen(Vector2(p.x, p.z))
+		MapIcons.dealer(c, q, 13.0)
+		if zoom > 0.18:
+			_tag(q + Vector2(18, 6), dl["name"], Color(1.0, 0.82, 0.45))
 	if not hidden.get("school", false):
 		var sp: Vector3 = GameData.SCHOOL["pos"]
 		var sq := _to_screen(Vector2(sp.x, sp.z))

@@ -27,11 +27,13 @@ signal post_answer(ok: bool, text: String, pay: int)
 signal exam_answer(ok: bool, kind: String, text: String)
 signal player_color_changed(id: int, color: Color)
 signal doc_received(data: Dictionary)
+signal garage_answer(act: String, ok: bool, text: String)
+signal player_truck_changed(id: int, model: String)
 
 const PORT := 7780
 const MAX_PLAYERS := 64
 const SEND_INTERVAL := 1.0 / 15.0
-const PROTOCOL := "cs-0.13"
+const PROTOCOL := "cs-0.14"
 const STATE_SIZE := 25          # ... 20: пеша (0/1), 21-23: позиция пеша, 24: посока
 const OFFER_RESPAWN := 20.0        # секунди до нова поръчка на базата
 const MAX_SPEED := 32.0            # м/с (~115 км/ч) – по-бърза доставка е невъзможна
@@ -223,7 +225,18 @@ func _profile(id: int) -> Dictionary:
 		"rent_until": float(acc.get("rent_until", 0.0)), "locked": bool(acc.get("locked", false)),
 		"voice_muted": _is_muted(sessions[id]), "voice_muted_until": float(acc.get("voice_muted_until", 0.0)),
 		"lic_c": bool(acc.get("lic_c", false)), "lic_ce": bool(acc.get("lic_ce", false)), "company": str(acc.get("company", "")),
-		"lic_c_at": float(acc.get("lic_c_at", 0.0)), "lic_ce_at": float(acc.get("lic_ce_at", 0.0))}
+		"lic_c_at": float(acc.get("lic_c_at", 0.0)), "lic_ce_at": float(acc.get("lic_ce_at", 0.0)),
+		"garage": acc.get("garage", {}), "srv_now": _now()}
+
+
+## Цветът и моделът, с които другите виждат камиона на играча
+func _truck_look(acc: Dictionary, fallback: Color) -> Array:
+	var info := GameData.drive_info(acc.get("garage", {}), _now())
+	var col: Color = info["color"]
+	if col.a < 0.0:
+		var ci := GameData.company_index(str(acc.get("company", "")))
+		col = GameData.COMPANIES[ci]["color"] if ci >= 0 else fallback
+	return [col, str(info["model"]), bool(info["freelance"])]
 
 
 func _kick(id: int, text: String) -> void:
@@ -416,13 +429,12 @@ func _start_session(id: int, key: String) -> void:
 			acc["lic_c_at"] = _now()
 			acc["lic_ce_at"] = _now()
 		accounts.save()
-	var ci := GameData.company_index(str(acc.get("company", "")))
-	if ci >= 0:
-		color = GameData.COMPANIES[ci]["color"]
+	var tl := _truck_look(acc, color)
+	color = tl[0]
 	var lvl := int(acc.get("admin", 0))
 	for pid in players:
-		player_joined.rpc_id(id, pid, players[pid]["name"], players[pid]["color"], players[pid]["level"], players[pid]["look"])
-	players[id] = {"name": acc["name"], "color": color, "level": lvl, "look": acc.get("look", {})}
+		player_joined.rpc_id(id, pid, players[pid]["name"], players[pid]["color"], players[pid]["level"], players[pid]["look"], players[pid].get("model", "titan"))
+	players[id] = {"name": acc["name"], "color": color, "level": lvl, "look": acc.get("look", {}), "model": tl[1]}
 	var new_room := _ensure_room(key)
 	_charge_rent(key)
 	for d in GameData.DORMS.size():
@@ -431,7 +443,7 @@ func _start_session(id: int, key: String) -> void:
 	offers_update.rpc_id(id, _offer_list())
 	set_time.rpc_id(id, time_offset)
 	for pid in sessions:
-		player_joined.rpc_id(pid, id, acc["name"], color, lvl, players[id]["look"])
+		player_joined.rpc_id(pid, id, acc["name"], color, lvl, players[id]["look"], tl[1])
 	_chat_all("", "%s влезе в играта" % acc["name"])
 	if new_room:
 		var r: Dictionary = acc["room"]
@@ -456,14 +468,15 @@ func auth_failed(text: String) -> void:
 # ================================================================ RPC: играчи и чат
 
 @rpc("authority", "reliable")
-func player_joined(id: int, nick: String, color: Color, level := 0, look := {}) -> void:
-	players[id] = {"name": nick, "color": color, "level": level, "look": look}
+func player_joined(id: int, nick: String, color: Color, level := 0, look := {}, model := "titan") -> void:
+	players[id] = {"name": nick, "color": color, "level": level, "look": look, "model": model}
 	if id == multiplayer.get_unique_id():
 		if game != null:
-			game.truck.set_paint(color)
+			game.set_base_paint(color)
 	elif game != null and not remotes.has(id):
 		var rp: Node3D = RemotePlayer.new()
 		rp.setup(nick, color, level)
+		rp.model = model
 		rp.look = look
 		rp.local_truck = game.truck
 		game.add_child(rp)
@@ -562,8 +575,8 @@ func take_offer(offer_id: int) -> void:
 		var acc: Dictionary = accounts.accounts[sessions[id]]
 		if not acc.get("lic_ce", false):
 			err = "Трябва ти книжка категория CE (автошколата в Пловдив)"
-		elif GameData.company_index(str(acc.get("company", ""))) < 0:
-			err = "Трябва да си член на транспортна компания (офисите са до складовете)"
+		elif GameData.company_index(str(acc.get("company", ""))) < 0 and not bool(_truck_look(acc, Color.WHITE)[2]):
+			err = "Трябва да си член на транспортна компания или да имаш свой/нает камион"
 		elif st.is_empty() or (st["truck"] as Vector3).distance_to(GameData.offer_spot(o["depot"])) > 30.0:
 			err = "Не си при това ремарке"
 	if err != "":
@@ -610,7 +623,8 @@ func complete_job(cargo_damage := 0.0) -> void:
 		return
 	jobs.erase(id)
 	var acc: Dictionary = accounts.accounts[sessions[id]]
-	var paid := GameData.company_pay(GameData.damaged_pay(int(job["pay"]), cargo_damage), str(acc.get("company", "")))
+	var free := bool(_truck_look(acc, Color.WHITE)[2])          # собствен/нает камион – без удръжка
+	var paid := GameData.company_pay(GameData.damaged_pay(int(job["pay"]), cargo_damage), "" if free else str(acc.get("company", "")))
 	acc["money"] = int(acc["money"]) + paid
 	acc["deliveries"] = int(acc["deliveries"]) + 1
 	accounts.save()
@@ -764,6 +778,56 @@ func _command(id: int, text: String) -> void:
 
 # ================================================================ книжки и компании
 
+func garage(act: String, model: String, col: Color, idx: int) -> void:
+	if online:
+		garage_rpc.rpc_id(1, act, model, col, idx)
+
+
+## Автосалон: покупка / наем / продажба (само в салона) и смяна на камиона (навсякъде)
+@rpc("any_peer", "reliable")
+func garage_rpc(act: String, model: String, col: Color, idx: int) -> void:
+	if not is_server:
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not sessions.has(id) or not act in ["buy", "rent", "drive", "sell"]:
+		return
+	var acc: Dictionary = accounts.accounts[sessions[id]]
+	if act != "drive" and GameData.dealer_near(_player_pos_srv(id), 45.0) < 0:
+		garage_done.rpc_id(id, act, false, "Това става само в автосалон.")
+		return
+	col = Color(clampf(col.r, 0, 1), clampf(col.g, 0, 1), clampf(col.b, 0, 1))
+	var g: Dictionary = acc.get("garage", {})
+	var res: Array = GameData.garage_act(g, int(acc["money"]), act, model, col, idx, str(acc["name"]), _now())
+	if res[0]:
+		acc["garage"] = g
+		acc["money"] = int(acc["money"]) - int(res[2])
+		if act in ["buy", "rent"]:
+			acc["fuel"] = GameData.FUEL_CAPACITY
+			acc["damage"] = 0.0
+		accounts.save()
+		var tl := _truck_look(acc, players[id]["color"])
+		players[id]["color"] = tl[0]
+		players[id]["model"] = tl[1]
+		for pid in sessions:
+			player_color.rpc_id(pid, id, tl[0])
+			player_model.rpc_id(pid, id, tl[1])
+		profile_push.rpc_id(id, _profile(id))
+		_log("%s: гараж %s %s → $%d" % [acc["name"], act, model, int(acc["money"])])
+	garage_done.rpc_id(id, act, bool(res[0]), str(res[1]))
+
+
+@rpc("authority", "reliable")
+func garage_done(act: String, ok: bool, text: String) -> void:
+	garage_answer.emit(act, ok, text)
+
+
+@rpc("authority", "reliable")
+func player_model(id: int, model: String) -> void:
+	if players.has(id):
+		players[id]["model"] = model
+	player_truck_changed.emit(id, model)
+
+
 func company_join(cid: String) -> void:
 	if online:
 		company_rpc.rpc_id(1, cid)
@@ -798,7 +862,7 @@ func company_rpc(cid: String) -> void:
 			return
 	acc["company"] = cid
 	accounts.save()
-	var col: Color = GameData.COMPANIES[ci]["color"] if ci >= 0 else Color.from_hsv(randf(), 0.75, 0.85)
+	var col: Color = _truck_look(acc, GameData.COMPANIES[ci]["color"] if ci >= 0 else Color.from_hsv(randf(), 0.75, 0.85))[0]
 	players[id]["color"] = col
 	for pid in sessions:
 		player_color.rpc_id(pid, id, col)

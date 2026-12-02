@@ -2,15 +2,23 @@ extends VehicleBody3D
 ## Камионът: шаси, кабина, 6 колела, управление с клавиатура или с бутоните на екрана.
 ## Напред е +Z на камиона.
 
-const MAX_SPEED_KMH := 95.0
 const REVERSE_KMH := 20.0
-const ENGINE_POWER := 2600.0     # на всяко задвижващо колело (без ремарке)
-const ENGINE_POWER_LOADED := 4200.0
-const MAX_SPEED_LOADED_KMH := 85.0
 const FIFTH_WHEEL := Vector3(0, 0.45, -2.2)  # седло (локално)
-const MODEL := preload("res://models/tractor.glb")
+const Models := preload("res://scripts/truck_models.gd")
 const Pbr := preload("res://scripts/pbr.gd")
-static var wheels_done := false
+static var _glb := {}                 # модел -> PackedScene
+static var _wheels_done := {}         # меш на колело -> вече е подобрен
+
+# Моделът и характеристиките му (виж GameData.TRUCKS и scripts/truck_models.gd)
+var model_id := ""
+var MAX_SPEED_KMH := 95.0
+var MAX_SPEED_LOADED_KMH := 85.0
+var ENGINE_POWER := 2600.0     # на всяко задвижващо колело (без ремарке)
+var ENGINE_POWER_LOADED := 4200.0
+var fuel_k := 1.0
+var front_z := 3.82            # предницата и задницата (за камерата, паркиране)
+var rear_z := -3.63
+var _model_nodes := []
 const BODY_Y := -0.785        # моделът е със земята на y=0, а тялото стои на ~0.785 м над нея
 const DUAL_INSET := 0.14      # двойните задни колела са малко по-навътре от точката на окачването
 const BRAKE_POWER := 90.0
@@ -74,7 +82,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 				get_tree().call_group.call_deferred("lamps_mgr", "knock", o, state.linear_velocity)
 
 
-func _init() -> void:
+func _init(p_model := "titan") -> void:
 	add_to_group("rig")               # своите (влекач и ремарке) не се броят за удар помежду си
 	contact_monitor = true            # за physics_guard: с какво се допира
 	max_contacts_reported = 8
@@ -82,19 +90,67 @@ func _init() -> void:
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0, -0.2, 0.2)
 	can_sleep = false
+	_apply_model(p_model)
 
-	# Кабина (висока), броня и ниска рама отзад, за да може седлото да мине под ремаркето
-	_shape(Vector3(2.45, 2.65, 2.55), Vector3(0, 1.84, 2.475))
-	_shape(Vector3(2.48, 0.72, 0.3), Vector3(0, 0.17, 3.62))
-	_shape(Vector3(2.2, 0.6, 4.8), Vector3(0, 0.05, -1.2))
 
-	_build_body()
-	_add_wheel(Vector3(-1.1, 0.0, 2.5), true, false)
-	_add_wheel(Vector3(1.1, 0.0, 2.5), true, false)
-	_add_wheel(Vector3(-1.1, 0.0, -1.6), false, true)
-	_add_wheel(Vector3(1.1, 0.0, -1.6), false, true)
-	_add_wheel(Vector3(-1.1, 0.0, -2.9), false, true)
-	_add_wheel(Vector3(1.1, 0.0, -2.9), false, true)
+## Смяна на модела (купен / нает камион): тялото, колелата и колизиите се изграждат наново
+func set_model(id: String) -> void:
+	if not Models.MODELS.has(id):
+		id = "titan"
+	if id == model_id:
+		return
+	var col := paint_mat.albedo_color if paint_mat != null else Color.WHITE
+	var was_views := mirror_views
+	set_mirror_views(false)
+	for c in mirror_cams:
+		(c[0] as Node).queue_free()
+	mirror_cams.clear()
+	mirrors.clear()
+	mirror_plain.clear()
+	needles.clear()
+	lamps.clear()
+	for n in _model_nodes:
+		if is_instance_valid(n):
+			remove_child(n)
+			n.queue_free()
+	_model_nodes.clear()
+	_apply_model(id)
+	set_paint(col)
+	set_lights(lights_on)
+	if was_views:
+		set_mirror_views(true)
+
+
+func _apply_model(id: String) -> void:
+	if not Models.MODELS.has(id):
+		id = "titan"
+	model_id = id
+	var g: Dictionary = Models.MODELS[id]
+	var st: Dictionary = GD.truck_stats(id)
+	var traction := 0
+	for w in g["wheels"]:
+		if w[2]:
+			traction += 2
+	var k := 4.0 / maxf(1.0, traction)                  # еднаква обща теглителна сила при 4x2
+	ENGINE_POWER = float(st["power"]) * k
+	ENGINE_POWER_LOADED = float(st["power_loaded"]) * k
+	MAX_SPEED_KMH = float(st["kmh"])
+	MAX_SPEED_LOADED_KMH = float(st["kmh_loaded"])
+	fuel_k = float(st["fuel_k"])
+	mass = float(st["mass"])
+	front_z = float(g["front"])
+	rear_z = float(g["rear"])
+	# Кабина, броня (и капак) и ниска рама отзад, за да може седлото да мине под ремаркето
+	for sh in g["shapes"]:
+		_shape(sh[0], sh[1])
+	_build_body(g, st)
+	for w in g["wheels"]:
+		for x in [-1.1, 1.1]:
+			_add_wheel(Vector3(x, 0.0, w[0]), w[1], w[2])
+
+
+func _own(n: Node) -> void:
+	_model_nodes.append(n)
 
 
 func _shape(size: Vector3, pos: Vector3) -> void:
@@ -104,6 +160,7 @@ func _shape(size: Vector3, pos: Vector3) -> void:
 	cs.shape = box
 	cs.position = pos
 	add_child(cs)
+	_own(cs)
 
 
 ## Материал от модела с дадено име → собствено копие за този камион (за да сменяме цвета)
@@ -117,13 +174,16 @@ static func own_material(mi: MeshInstance3D, mat_name: String) -> StandardMateri
 	return StandardMaterial3D.new()
 
 
-func _build_body() -> void:
-	var model := MODEL.instantiate()
+func _build_body(g: Dictionary, st: Dictionary) -> void:
+	if not _glb.has(model_id):
+		_glb[model_id] = load(str(g["glb"]))
+	var model: Node = (_glb[model_id] as PackedScene).instantiate()
 	var body: MeshInstance3D = model.get_node("Body")
 	model.remove_child(body)
 	body.position = Vector3(0, BODY_Y, 0)
 	add_child(body)
-	blink_nodes = Blinkers.attach(body, Blinkers.TRACTOR)
+	_own(body)
+	blink_nodes = Blinkers.attach(body, g["blink"])
 	paint_mat = own_material(body, "Paint")
 	paint_mat.cull_mode = BaseMaterial3D.CULL_BACK     # отвътре кабината не закрива стъклата
 	# метален лак с лаков слой (clearcoat) – отразява небето
@@ -158,9 +218,9 @@ func _build_body() -> void:
 	glass.albedo_color = Color(0.1, 0.14, 0.18, 0.3)
 	glass.metallic = 0.4
 	glass.roughness = 0.05
-	for x in [-0.95, 0.95]:
+	for lp in g["lamps"]:
 		var l := SpotLight3D.new()
-		l.position = Vector3(x, 0.75, 3.8)
+		l.position = lp
 		l.rotation_degrees = Vector3(-4, 180, 0)        # светлината сочи напред (+Z)
 		l.spot_range = 70.0
 		l.spot_angle = 32.0
@@ -168,15 +228,17 @@ func _build_body() -> void:
 		l.light_color = Color(1.0, 0.95, 0.85)
 		l.visible = false
 		add_child(l)
+		_own(l)
 		lamps.append(l)
-	_interior_materials(body)
-	_interior_materials(model.get_node("SteeringWheel"))
+	_interior_materials(body, st)
+	_interior_materials(model.get_node("SteeringWheel"), st)
 	for nname in ["NeedleSpeed", "NeedleRPM"]:
 		if model.has_node(nname):
 			var nd: Node3D = model.get_node(nname)
 			model.remove_child(nd)
 			nd.position.y += BODY_Y
 			add_child(nd)
+			_own(nd)
 			needles[nname] = [nd, nd.basis]
 	cab_light = OmniLight3D.new()
 	cab_light.position = Vector3(0.0, 2.95 + BODY_Y, 2.3)
@@ -185,12 +247,14 @@ func _build_body() -> void:
 	cab_light.light_color = Color(1.0, 0.86, 0.68)
 	cab_light.visible = false
 	add_child(cab_light)
+	_own(cab_light)
 	# волан: отделен възел, върти се с кормилото
 	steering_wheel = model.get_node("SteeringWheel")
 	model.remove_child(steering_wheel)
 	steering_wheel.position.y += BODY_Y
 	steering_base = steering_wheel.basis
 	add_child(steering_wheel)
+	_own(steering_wheel)
 	# огледала: отделни повърхности, на които при изглед от кабината се показва картина отзад
 	for mname in ["MirrorL", "MirrorR"]:
 		if not model.has_node(mname):
@@ -199,14 +263,16 @@ func _build_body() -> void:
 		model.remove_child(mm)
 		mm.position.y += BODY_Y
 		add_child(mm)
+		_own(mm)
 		var aabb := mm.get_aabb()
 		var center := mm.transform * aabb.get_center()
 		mirrors.append([mm, center, signf(center.x)])
 		mirror_plain.append(mm.get_surface_override_material(0))
-	if not wheels_done:
-		wheels_done = true
-		upgrade_wheel(model.get_node("WheelFront").mesh)
-		upgrade_wheel(model.get_node("WheelRear").mesh)
+	for wn in ["WheelFront", "WheelRear"]:
+		var wm: Mesh = model.get_node(wn).mesh
+		if not _wheels_done.has(wm):
+			_wheels_done[wm] = true
+			upgrade_wheel(wm)
 	set_meta("wheel_front", model.get_node("WheelFront").mesh)
 	set_meta("wheel_rear", model.get_node("WheelRear").mesh)
 	model.free()
@@ -227,6 +293,7 @@ func _add_wheel(pos: Vector3, steering: bool, traction: bool) -> void:
 	w.wheel_friction_slip = 3.2
 	w.wheel_roll_influence = 0.08
 	add_child(w)
+	_own(w)
 
 	var mi := MeshInstance3D.new()
 	mi.mesh = get_meta("wheel_front") if steering else get_meta("wheel_rear")
@@ -266,7 +333,7 @@ static func upgrade_wheel(mesh: Mesh) -> void:
 
 
 ## Материалите на кабината: текстури (кожа, пластмаса, плат) и светещите уреди
-func _interior_materials(body: MeshInstance3D) -> void:
+func _interior_materials(body: MeshInstance3D, st: Dictionary) -> void:
 	# истински PBR материали (ambientCG / Poly Haven): кожа, пластмаса, плат, мокет, метал
 	var pbr := func(mat_name: String, folder: String, scale: float, tint: Color, nrm := 1.0) -> void:
 		var m := own_material(body, mat_name)
@@ -280,9 +347,9 @@ func _interior_materials(body: MeshInstance3D) -> void:
 		m.metallic_specular = 0.25
 		m.albedo_texture = null
 	soft.call("Interior", Color(0.07, 0.072, 0.078), 0.78)
-	soft.call("Trim", Color(0.36, 0.35, 0.33), 0.8)                   # светла двуцветна облицовка
-	pbr.call("Fabric", "fabric", 0.25, Color(0.42, 0.44, 0.5), 1.0)
-	pbr.call("Leather", "leather", 0.2, Color(0.25, 0.24, 0.24), 1.0)
+	soft.call("Trim", st.get("trim", Color(0.36, 0.35, 0.33)), 0.8)                   # двуцветна облицовка
+	pbr.call("Fabric", "fabric", 0.25, st.get("fabric", Color(0.42, 0.44, 0.5)), 1.0)
+	pbr.call("Leather", "leather", 0.2, st.get("leather", Color(0.25, 0.24, 0.24)), 1.0)
 	var lm := own_material(body, "Leather")
 	lm.metallic_specular = 0.12
 	lm.roughness_texture = null
@@ -476,7 +543,7 @@ func _consume_fuel(delta: float, kmh: float, gas: float) -> void:
 		return
 	var km := kmh / 3600.0 * delta
 	var per_km := GD.FUEL_PER_KM_LOADED if has_trailer else GD.FUEL_PER_KM_EMPTY
-	var use := km * per_km * (0.7 + 0.5 * gas) + GD.FUEL_IDLE_PER_MIN / 60.0 * delta
+	var use := km * per_km * fuel_k * (0.7 + 0.5 * gas) + GD.FUEL_IDLE_PER_MIN / 60.0 * delta
 	fuel = maxf(0.0, fuel - use)
 
 

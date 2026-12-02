@@ -61,6 +61,11 @@ func _init(builder) -> void:
 	var scp: Vector3 = GD.SCHOOL["pos"]
 	blockers.append([Vector2(scp.x, scp.z), 18.0])
 	blockers.append([GD.SCHOOL_YARD.get_center(), 52.0])
+	for dl in GD.DEALERS:
+		var dp: Vector3 = dl["pos"]
+		blockers.append([Vector2(dp.x, dp.z), 30.0])
+		blockers.append([Vector2(dp.x - 34.0, dp.z), 18.0])
+		blockers.append([Vector2(dp.x + 34.0, dp.z), 18.0])
 	for po in GD.POSTS:
 		var pp: Vector3 = po["pos"]
 		blockers.append([Vector2(pp.x, pp.z), 18.0])
@@ -255,7 +260,13 @@ func _plan_city(c: Dictionary) -> void:
 		var sp: Vector3 = GD.SCHOOL["pos"]
 		if r.grow(10.0).has_point(Vector2(sp.x, sp.z)):
 			st = "school"
+		for d in GD.DEALERS:
+			var dp: Vector3 = d["pos"]
+			if r.has_point(Vector2(dp.x, dp.z)):
+				st = "dealer"
 		match st:
+			"dealer":
+				_dealer_block(r)
 			"school":
 				_school_block(r)
 			"post":
@@ -298,6 +309,28 @@ func _school_block(r: Rect2) -> void:
 				add("tree_round", tp, 0.0, _pick(PAL_LEAF), 1.0, false)
 	for k in 3:
 		add("lamp", Vector2(r.position.x + 20.0 + k * 30.0, r.position.y - 1.0), 0.0, Color.WHITE, 0.6, false)
+
+
+## Автосалон: сградата и камионите (в играта), асфалтов паркинг отстрани, зеленина отзад
+func _dealer_block(r: Rect2) -> void:
+	# плочки навсякъде освен под шоурума (там е лъскавият под на сградата)
+	var bp := Vector2.ZERO
+	for d in GD.DEALERS:
+		if r.has_point(Vector2(d["pos"].x, d["pos"].z)):
+			bp = Vector2(d["pos"].x, d["pos"].z)
+	var hole := Rect2(bp - Vector2(18.2, 11.2), Vector2(36.4, 22.4))
+	var g := r.grow(1.0)
+	pads.append(["paving", Rect2(g.position.x, g.position.y, g.size.x, hole.position.y - g.position.y)])
+	pads.append(["paving", Rect2(g.position.x, hole.end.y, g.size.x, g.end.y - hole.end.y)])
+	pads.append(["paving", Rect2(g.position.x, hole.position.y, hole.position.x - g.position.x, hole.size.y)])
+	pads.append(["paving", Rect2(hole.end.x, hole.position.y, g.end.x - hole.end.x, hole.size.y)])
+	pads.append(["parking", Rect2(r.position.x, r.position.y - 6.0, 30.0, 52.0)])
+	pads.append(["parking", Rect2(r.end.x - 30.0, r.position.y - 6.0, 30.0, 52.0)])
+	for k in 10:
+		var p := Vector2(r.position.x + 6.0 + rng.randf() * (r.size.x - 12.0), r.position.y + 62.0 + rng.randf() * (r.size.y - 66.0))
+		add(["tree_round", "bush", "tree_round"][rng.randi() % 3], p, rng.randf() * TAU, _pick(PAL_LEAF), rng.randf_range(0.8, 1.3), false)
+	for k in 4:
+		add("lamp", Vector2(r.position.x + 5.0 + k * 30.0, r.position.y - 1.0), 0.0, Color.WHITE, 0.6, false)
 
 
 ## Поща: сградата (модел, слага се в играта), паркинг отпред, градинка и магазинчета отзад

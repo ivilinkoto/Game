@@ -15,6 +15,7 @@ var name_label: Sprite3D            # табелката с името и ран
 var level := 0
 var color := Color.WHITE
 var player_name := ""
+var model := "titan"
 
 var t_pos := Vector3.ZERO
 var engine: AudioStreamPlayer3D
@@ -85,14 +86,39 @@ func _copy_body(src: Node) -> AnimatableBody3D:
 	return body
 
 
-func _ready() -> void:
-	var src: TruckScript = TruckScript.new()
+## Камионът (тялото без физика) за дадения модел
+func _make_truck() -> AnimatableBody3D:
+	var src: TruckScript = TruckScript.new(model)
 	src.set_paint(color)
 	head_mat = src.head_mat
 	paint_mat = src.paint_mat
 	blink_nodes = src.blink_nodes
-	truck = _copy_body(src)
+	var body := _copy_body(src)
 	src.free()
+	return body
+
+
+## Смяна на модела (купи си друг камион): звуците и табелката остават
+func set_model(m: String) -> void:
+	if m == model:
+		return
+	model = m
+	if truck == null:
+		return
+	var old := truck
+	truck = _make_truck()
+	truck.transform = old.transform
+	truck.visible = old.visible
+	add_child(truck)
+	_set_solid(truck, solid)
+	for n in [engine, horn]:
+		if n != null and n.get_parent() == old:
+			n.reparent(truck, false)
+	old.queue_free()
+
+
+func _ready() -> void:
+	truck = _make_truck()
 	add_child(truck)
 	_set_solid(truck, false)
 	truck.visible = false

@@ -131,10 +131,13 @@ func _aim_lights() -> void:
 
 
 ## Копие на камиона на играча (само за гледане)
+var model := "titan"
+
+
 func _make_display(paint: Color) -> void:
 	if display != null:
 		display.queue_free()
-	var src: TruckScript = TruckScript.new()
+	var src: TruckScript = TruckScript.new(model)
 	src.set_paint(paint)
 	display = Node3D.new()
 	for child in src.get_children():

@@ -331,8 +331,12 @@ func _update_details() -> void:
 		b.text = f[1]
 		row.add_child(b)
 		det_facts.add_child(row)
-	btn_open.visible = it["kind"] == "doc"
-	btn_show.visible = it["kind"] == "doc"
+	var ot := str(it.get("open_text", "ОТВОРИ"))
+	var st := str(it.get("show_text", "ПОКАЖИ НА ИГРАЧ ДО ТЕБ"))
+	btn_open.text = ot
+	btn_show.text = st
+	btn_open.visible = it["kind"] == "doc" and ot != ""
+	btn_show.visible = it["kind"] == "doc" and st != ""
 	det_preview.queue_redraw()
 
 
@@ -431,8 +435,39 @@ static func draw_item_icon(c: CanvasItem, it: Dictionary, r: Rect2, shine: float
 			var cw := minf(r.size.x, r.size.y * 1.586)
 			var top := Vector2(r.get_center().x, r.get_center().y - cw / 1.586 / 2.0)
 			c.draw_rect(Rect2(top + Vector2(-r.size.x * 0.08, -r.size.x * 0.06), Vector2(r.size.x * 0.16, r.size.x * 0.1)), Color(0.75, 0.77, 0.8))
+		"talon":
+			_talon(c, r, it, shine)
 		_:
 			c.draw_circle(r.get_center(), minf(r.size.x, r.size.y) * 0.35, it.get("color", UI.ACCENT))
+
+
+## Регистрационен талон: зеленикав лист със силуета и цвета на камиона, номер отдолу
+static func _talon(c: CanvasItem, r: Rect2, it: Dictionary, shine: float) -> void:
+	var w := minf(r.size.x, r.size.y * 1.42)
+	var h := w / 1.42
+	var o := r.position + (r.size - Vector2(w, h)) / 2.0
+	var sh := StyleBoxFlat.new()
+	sh.bg_color = Color(0.86, 0.92, 0.84)
+	sh.set_corner_radius_all(int(w * 0.05))
+	sh.shadow_color = Color(0, 0, 0, 0.45)
+	sh.shadow_size = int(w * 0.05)
+	sh.shadow_offset = Vector2(0, w * 0.025)
+	c.draw_style_box(sh, Rect2(o, Vector2(w, h)))
+	c.draw_rect(Rect2(o + Vector2(0, 0), Vector2(w, h * 0.18)), Color(0.18, 0.42, 0.3))
+	for k in 6:                                                       # фина защитна мрежа
+		c.draw_line(o + Vector2(w * k / 6.0, h * 0.18), o + Vector2(w * (k + 1) / 6.0, h), Color(0.2, 0.5, 0.35, 0.12), 1.0)
+	var col: Color = it.get("color", UI.ACCENT)
+	preload("res://scripts/dealer_ui.gd")._draw_silhouette(c, Rect2(o + Vector2(w * 0.08, h * 0.26), Vector2(w * 0.5, h * 0.42)), str(it.get("model", "titan")), col.darkened(0.1))
+	for k in 3:
+		c.draw_rect(Rect2(o + Vector2(w * 0.64, h * (0.3 + k * 0.13)), Vector2(w * (0.28 - k * 0.05), h * 0.05)), Color(0.15, 0.3, 0.22, 0.5))
+	# номер
+	var plate := Rect2(o + Vector2(w * 0.1, h * 0.75), Vector2(w * 0.5, h * 0.15))
+	c.draw_rect(plate, Color.WHITE)
+	c.draw_rect(Rect2(plate.position, Vector2(plate.size.x * 0.12, plate.size.y)), Color(0.1, 0.25, 0.7))
+	c.draw_rect(plate, Color(0, 0, 0, 0.6), false, 1.0)
+	if shine > 0.0:
+		var x := fmod(shine * 0.35, 1.6) - 0.3
+		c.draw_rect(Rect2(o + Vector2(w * clampf(x, 0, 0.9), 0), Vector2(w * 0.06, h)), Color(1, 1, 1, 0.15))
 
 
 static func _mini_card(c: CanvasItem, r: Rect2, c0: Color, c1: Color, ink: Color, shine: float, it: Dictionary) -> void:
