@@ -137,13 +137,7 @@ func set_profile(nick: String, rank: String, level: int) -> void:
 	avatar_label.text = nick.substr(0, 1).to_upper() if nick != "" else "C"
 	rank_chip.visible = rank != ""
 	rank_label.text = rank
-	var col := Color(0.25, 0.3, 0.36)
-	if level >= 5:
-		col = Color(0.85, 0.62, 0.12)          # основател – златно
-	elif level >= 2:
-		col = Color(0.75, 0.2, 0.2)
-	elif level >= 1:
-		col = Color(0.2, 0.45, 0.8)
+	var col := UI.rank_color(level)
 	(rank_chip.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = col
 
 

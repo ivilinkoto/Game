@@ -10,7 +10,8 @@ var truck: AnimatableBody3D
 var trailer: AnimatableBody3D
 var trailer_mat: StandardMaterial3D
 var head_mat: StandardMaterial3D
-var name_label: Label3D
+var name_label: Sprite3D            # табелката с името и ранга (nameplate.gd)
+var level := 0
 var color := Color.WHITE
 var player_name := ""
 
@@ -42,9 +43,16 @@ var f_speed := 0.0
 const Character := preload("res://scripts/character.gd")
 
 
-func setup(nick: String, paint: Color) -> void:
+func setup(nick: String, paint: Color, p_level := 0) -> void:
 	player_name = nick
 	color = paint
+	level = p_level
+
+
+func set_level(l: int) -> void:
+	level = l
+	if name_label != null:
+		name_label.set_level(l)
 
 
 ## Взима вида и колизиите от истинския камион/ремарке и ги слага в подвижно тяло
@@ -78,15 +86,8 @@ func _ready() -> void:
 	_set_solid(truck, false)
 	truck.visible = false
 
-	name_label = Label3D.new()
-	name_label.text = player_name
-	name_label.font_size = 64
-	name_label.pixel_size = 0.02
-	name_label.outline_size = 14
-	name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	name_label.modulate = color.lightened(0.3)
-	name_label.visibility_range_end = 250.0
-	name_label.no_depth_test = true
+	name_label = preload("res://scripts/nameplate.gd").new()
+	name_label.setup(player_name, level)
 	add_child(name_label)
 	# двигателят на другия камион – чува се отблизо (важно за конвоите)
 	engine = AudioStreamPlayer3D.new()
@@ -197,21 +198,19 @@ func _physics_process(delta: float) -> void:
 	if trailer != null:
 		var rq := trailer.global_transform.basis.get_rotation_quaternion().slerp(r_rot, k)
 		trailer.global_transform = Transform3D(Basis(rq), trailer.global_position.lerp(r_pos, k))
-	name_label.global_position = truck.global_position + Vector3(0, 5.2, 0)
+	name_label.global_position = truck.global_position + Vector3(0, 4.9, 0)
 	if person != null:
 		var before := person.global_position
 		person.global_position = before.lerp(f_pos, k)
 		person.rotation.y = lerp_angle(person.rotation.y, f_yaw, k)
 		f_speed = lerpf(f_speed, Vector2(person.global_position.x - before.x, person.global_position.z - before.z).length() / maxf(delta, 0.001), clampf(delta * 6.0, 0.0, 1.0))
 		person.play_move(f_speed if f_speed > 0.3 else 0.0)
-		name_label.global_position = person.global_position + Vector3(0, 2.15, 0)
-	name_label.pixel_size = 0.008 if person != null else 0.02
+		name_label.global_position = person.global_position + Vector3(0, 2.2, 0)
 	# гласът – от персонажа (пеша) или от кабината
 	if voice != null:
 		voice.global_position = person.global_position + Vector3(0, 1.6, 0) if person != null else truck.global_position + Vector3(0, 2.2, 0)
 	var speaking := Time.get_ticks_msec() / 1000.0 < voice_until
-	name_label.text = ("● " + player_name) if speaking else player_name
-	name_label.modulate = Color(0.45, 1.0, 0.55) if speaking else color.lightened(0.3)
+	name_label.set_speaking(speaking)
 	# вътре в сградите (под картата) – виждат се само хората в същото пространство
 	if person != null:
 		var cam := get_viewport().get_camera_3d()

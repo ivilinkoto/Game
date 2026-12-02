@@ -206,7 +206,8 @@ func _profile(id: int) -> Dictionary:
 		"fuel": float(acc.get("fuel", GameData.FUEL_CAPACITY)), "damage": float(acc.get("damage", 0.0)),
 		"look": acc.get("look", {}),
 		"room": [int(acc.get("room", {}).get("d", -1)), int(acc.get("room", {}).get("i", -1))],
-		"rent_until": float(acc.get("rent_until", 0.0)), "locked": bool(acc.get("locked", false))}
+		"rent_until": float(acc.get("rent_until", 0.0)), "locked": bool(acc.get("locked", false)),
+		"voice_muted": bool(acc.get("voice_muted", false))}
 
 
 func _kick(id: int, text: String) -> void:
@@ -432,7 +433,7 @@ func player_joined(id: int, nick: String, color: Color, level := 0, look := {}) 
 			game.truck.set_paint(color)
 	elif game != null and not remotes.has(id):
 		var rp: Node3D = RemotePlayer.new()
-		rp.setup(nick, color)
+		rp.setup(nick, color, level)
 		rp.look = look
 		rp.local_truck = game.truck
 		game.add_child(rp)
@@ -622,6 +623,7 @@ func _command(id: int, text: String) -> void:
 			if lvl >= 1:
 				lines.append("/day – ден, /night – нощ, /time <час 0-23>")
 				lines.append("/fix – поправя камиона и товара")
+				lines.append("/mute <име> – заглушава гласовия чат на играч, /unmute <име> – връща го")
 			if lvl >= 2:
 				lines.append("/fix <име> – поправя камиона и товара на друг играч")
 			if lvl >= 5:
@@ -641,6 +643,29 @@ func _command(id: int, text: String) -> void:
 				hour = clampf(parts[1].to_float(), 0.0, 23.99)
 			_set_hour(hour)
 			_chat_all("", "%s смени часа на %02d:00" % [nick, int(hour)])
+		"mute", "заглуши", "unmute", "разглуши":
+			if lvl < 1:
+				_say(id, "Нямаш права за тази команда.")
+				return
+			if parts.size() < 2:
+				_say(id, "Използвай: /%s <име>" % cmd)
+				return
+			var tkey := parts[1].to_lower()
+			if not accounts.accounts.has(tkey):
+				_say(id, "Няма профил с име %s." % parts[1])
+				return
+			if accounts.admin_level(tkey) >= lvl and tkey != key:
+				_say(id, "Не можеш да заглушиш играч с по-висок или същия ранг.")
+				return
+			var mute := cmd in ["mute", "заглуши"]
+			var tacc: Dictionary = accounts.accounts[tkey]
+			tacc["voice_muted"] = mute
+			accounts.save()
+			for pid in sessions:
+				if sessions[pid] == tkey:
+					profile_push.rpc_id(pid, _profile(pid))
+					_say(pid, ("%s заглуши гласовия ти чат." if mute else "%s ти върна гласовия чат.") % nick)
+			_say(id, ("Гласовият чат на %s е заглушен." if mute else "Гласовият чат на %s е върнат.") % tacc["name"])
 		"fix", "поправи":
 			if lvl < 1:
 				_say(id, "Нямаш права за тази команда.")
@@ -712,6 +737,8 @@ func voice_up(data: PackedByteArray) -> void:
 		return
 	var id := multiplayer.get_remote_sender_id()
 	if not sessions.has(id) or data.size() > 400 or not last_state.has(id):
+		return
+	if accounts.accounts[sessions[id]].get("voice_muted", false):
 		return
 	var sec := int(_now())
 	var vc: Array = voice_count.get(id, [sec, 0])
@@ -849,6 +876,8 @@ func player_level(id: int, level: int) -> void:
 	if players.has(id):
 		players[id]["level"] = level
 		players_changed.emit(players.size())
+	if remotes.has(id):
+		remotes[id].set_level(level)
 
 
 # ================================================================ гориво, щети, бензиностанции

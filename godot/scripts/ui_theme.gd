@@ -144,6 +144,17 @@ static func edit(placeholder: String, size := Vector2(460, 60)) -> LineEdit:
 
 
 ## Цвят по стойност 0..1 (1 = добре)
+## Цвят на значката с ранга (като в профила)
+static func rank_color(level: int) -> Color:
+	if level >= 5:
+		return Color(0.85, 0.62, 0.12)          # основател – златно
+	if level >= 2:
+		return Color(0.75, 0.2, 0.2)
+	if level >= 1:
+		return Color(0.2, 0.45, 0.8)
+	return Color(0.25, 0.3, 0.36)
+
+
 static func level_color(v: float) -> Color:
 	if v > 0.5:
 		return GOOD

@@ -7,6 +7,8 @@ var labels := {}    # име -> Label
 var tex_cache := {}
 var left_y := 396.0             # чат и играчи: под миникартата (задава се от играта)
 var on_foot := false
+var mic_tex := {}
+var mic_state := "idle"
 var stick := Vector2.ZERO        # джойстикът при ходене (x – надясно, y – напред)
 var stick_ctrl: Control
 var stick_finger := -1
@@ -34,7 +36,11 @@ func _ready() -> void:
 	buttons["blink_right"].passby_press = false
 	_make("chat", "chat", "", Icons.button("chat", 60), 13)
 	_make("players", "players", "", Icons.button("players", 60), 13)
-	_make("voice", "voice", "", _mic_tex(60), 13)
+	for st in [["idle", Color(0.035, 0.05, 0.075, 0.62), Color(1, 1, 1, 0.3)],
+			["talk", Color(0.16, 0.62, 0.3, 0.92), Color(0.55, 1.0, 0.65, 1.0)],
+			["muted", Color(0.7, 0.12, 0.1, 0.92), Color(1.0, 0.45, 0.4, 1.0)]]:
+		mic_tex[st[0]] = _mic_tex(60, st[1], st[2], st[0] == "muted")
+	_make("voice", "voice", "", mic_tex["idle"], 13)
 	buttons["voice"].passby_press = false
 	buttons["voice"].visible = false
 	_make("interact", "interact", "ТОВАР", _round_tex(62, Color(1.0, 0.62, 0.16, 0.92), Color(1.0, 0.36, 0.18, 1.0)), 21)
@@ -212,7 +218,7 @@ func is_on_button(pos: Vector2) -> bool:
 
 
 ## Бутон с микрофон (рисуван): стъклен кръг + микрофон
-func _mic_tex(d: int) -> ImageTexture:
+func _mic_tex(d: int, bg: Color, ring_col: Color, slash: bool) -> ImageTexture:
 	var img := Image.create(d, d, false, Image.FORMAT_RGBA8)
 	var c := Vector2(d, d) / 2.0
 	var r := d / 2.0
@@ -222,9 +228,9 @@ func _mic_tex(d: int) -> ImageTexture:
 			var dist := p.distance_to(c)
 			var col := Color(0, 0, 0, 0)
 			if dist < r - 1.0:
-				col = Color(0.035, 0.05, 0.075, 0.62).lightened(0.15 * (1.0 - float(y) / d))
+				col = bg.lightened(0.15 * (1.0 - float(y) / d))
 				if dist > r - 3.0:
-					col = Color(1, 1, 1, 0.3)
+					col = ring_col
 				var q := p - c
 				# корпус на микрофона, дъга и стойка
 				var cap := Vector2(q.x, q.y - clampf(q.y, -d * 0.2, -d * 0.02)).length()
@@ -237,8 +243,20 @@ func _mic_tex(d: int) -> ImageTexture:
 					col = Color(1, 1, 1, 0.92)
 				if absf(q.y - d * 0.28) < d * 0.025 and absf(q.x) < d * 0.12:
 					col = Color(1, 1, 1, 0.92)
+				if slash and absf(q.x - q.y) < d * 0.035 and q.length() < d * 0.36:
+					col = Color(1, 1, 1, 0.95)
 			img.set_pixel(x, y, col)
 	return ImageTexture.create_from_image(img)
+
+
+## Микрофонът: "idle" (обикновен), "talk" (говориш – зелен), "muted" (заглушен от админ – червен)
+func set_mic_state(st: String) -> void:
+	if st == mic_state:
+		return
+	mic_state = st
+	var b: TouchScreenButton = buttons["voice"]
+	b.texture_normal = mic_tex[st]
+	b.texture_pressed = mic_tex["muted" if st == "muted" else "talk"]
 
 
 ## Показва бутона с даден надпис ("" = скрит)

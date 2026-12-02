@@ -39,6 +39,8 @@ var was_indoors := false
 var gps: CanvasLayer
 var voice: Node
 var talk_label: Label
+var voice_muted := false
+var mute_warned := false
 var gps_target := Vector3.INF        # избраното място в GPS-а (или с докосване на картата)
 var gps_name := ""
 var last_door := ""
@@ -348,6 +350,7 @@ func _apply_profile(profile: Dictionary) -> void:
 		dorm.my_room = my_room
 		dorm.refresh_plates()
 	rent_until = float(profile.get("rent_until", 0.0))
+	voice_muted = bool(profile.get("voice_muted", false))
 	room_locked = bool(profile.get("locked", true))
 	if dorm.panel_ui.visible:
 		_show_desk()
@@ -1081,7 +1084,16 @@ func _process(delta: float) -> void:
 	# гласов чат: само онлайн, докато държиш бутона (V)
 	var can_talk: bool = online_mode and net.online and playing and not hud.is_chat_open()
 	touch.buttons["voice"].visible = can_talk
-	voice.set_talking(can_talk and Input.is_action_pressed("voice"))
+	var want_talk: bool = can_talk and Input.is_action_pressed("voice")
+	if want_talk and voice_muted:
+		if not mute_warned:
+			hud.toast("Гласовият ти чат е заглушен от администратор.", Color(1, 0.5, 0.45))
+			mute_warned = true
+		want_talk = false
+	elif not Input.is_action_pressed("voice"):
+		mute_warned = false
+	voice.set_talking(want_talk)
+	touch.set_mic_state("muted" if voice_muted else ("talk" if voice.talking else "idle"))
 	talk_label.position = Vector2(26, hud.minimap_slot.y + 316)
 	if playing and Input.is_action_just_pressed("settings") and not settings_menu.is_open():
 		settings_menu.open_menu()
