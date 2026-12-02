@@ -496,8 +496,13 @@ func _update_traffic(delta: float) -> void:
 
 
 func _on_impact(strength: float) -> void:
+	# товарът: при лек допир (до ~5 км/ч) нищо, после все по-силно (30 км/ч ≈ 15 %, 50 км/ч ≈ 50 %)
 	if attached != null and not attached.delivered:
-		attached.cargo_damage = clampf(attached.cargo_damage + strength * strength * 0.002 + strength * 0.005, 0.0, 1.0)
+		var add := pow(maxf(0.0, strength - 1.3), 2.0) * 0.004
+		if add > 0.0:
+			attached.cargo_damage = clampf(attached.cargo_damage + add, 0.0, 1.0)
+			if add >= 0.01:
+				hud.toast("Товарът е повреден: −%d%%" % int(round(add * 100.0)), Color(1, 0.6, 0.45))
 	if strength > 1.0:
 		hud.speedo.flash()                 # лентите за щети и товар мигат
 
@@ -878,6 +883,8 @@ func _attach(tr: TrailerScript) -> void:
 
 	attached = tr
 	tr.set_attached(true)
+	if not tr.impact.is_connected(_on_impact):
+		tr.impact.connect(_on_impact)
 	truck.has_trailer = true
 	for d in offers.keys():
 		if offers[d] == tr:

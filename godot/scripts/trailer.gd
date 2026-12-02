@@ -40,14 +40,26 @@ func set_blink(left: bool, right: bool) -> void:
 
 
 var _guard := {}
+var hits := preload("res://scripts/impact_detector.gd").new()
+var attached_now := false
+signal impact(strength: float)
 
 
 ## Без нереални тласъци при удари (виж physics_guard.gd)
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	preload("res://scripts/physics_guard.gd").tame(self, state, _guard)
+	hits.scan(state, self)
+
+
+## Удари по самото ремарке (само когато е закачено) – вредят на товара
+func _physics_process(delta: float) -> void:
+	var s: float = hits.check(linear_velocity, delta)
+	if s > 0.0 and attached_now:
+		impact.emit(s)
 
 
 func _init() -> void:
+	add_to_group("rig")
 	contact_monitor = true            # за physics_guard: с какво се допира
 	max_contacts_reported = 8
 	mass = 3200.0
@@ -133,6 +145,7 @@ func kingpin_global() -> Vector3:
 
 
 func set_attached(on: bool) -> void:
+	attached_now = on
 	legs_shape.disabled = on
 	legs_mesh.position.y = BODY_Y + (LEGS_UP if on else 0.0)      # краката се прибират
 	label.visible = not on and not delivered

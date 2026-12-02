@@ -52,6 +52,7 @@ signal impact(strength: float)           # удар (м/с загубена ск
 var fuel := GD.FUEL_CAPACITY
 var damage := 0.0                         # 0..1
 var prev_vel := Vector3.ZERO
+var hits := preload("res://scripts/impact_detector.gd").new()
 var fuel_dist := 0.0
 var controlled := true            # false: камионът не слуша клавиатурата/бутоните (меню, чат)
 var remote := false               # чужд камион в мултиплейъра: само се показва
@@ -63,9 +64,11 @@ var _guard := {}
 ## Без нереални тласъци при удари (виж physics_guard.gd)
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	preload("res://scripts/physics_guard.gd").tame(self, state, _guard)
+	hits.scan(state, self)
 
 
 func _init() -> void:
+	add_to_group("rig")               # своите (влекач и ремарке) не се броят за удар помежду си
 	contact_monitor = true            # за physics_guard: с какво се допира
 	max_contacts_reported = 8
 	mass = 2600.0
@@ -472,12 +475,8 @@ func _consume_fuel(delta: float, kmh: float, gas: float) -> void:
 
 ## Удар: рязка загуба на скорост, каквато спирачките не могат да дадат (>1.6 м/с за един кадър)
 func _detect_impact(delta: float) -> void:
-	var v := linear_velocity
-	var lost := Vector2(prev_vel.x, prev_vel.z).length() - Vector2(v.x, v.z).length()
-	var jolt := (Vector2(prev_vel.x, prev_vel.z) - Vector2(v.x, v.z)).length()
-	prev_vel = v
-	if jolt > 1.6 and lost > 0.8 and delta < 0.05:
-		var strength := jolt - 1.0
+	var strength: float = hits.check(linear_velocity, delta)
+	if strength > 0.0:
 		damage = clampf(damage + strength * strength * 0.0015 + strength * 0.004, 0.0, 1.0)
 		impact.emit(strength)
 
