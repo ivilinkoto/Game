@@ -49,6 +49,8 @@ static func place(ci: CanvasItem, kind: String, p: Vector2, r: float) -> void:
 			school(ci, p, r)
 		"dealer":
 			dealer(ci, p, r)
+		"police":
+			police(ci, p, r)
 		_:
 			station(ci, p, kind, r)
 
@@ -88,6 +90,26 @@ static func dealer(ci: CanvasItem, p: Vector2, r: float) -> void:
 	for x in [-3.6, -1.2, 3.2]:
 		ci.draw_circle(p + Vector2(x * s, 2.6 * s), 1.4 * s, w)
 		ci.draw_circle(p + Vector2(x * s, 2.6 * s), 0.6 * s, Color(0.12, 0.12, 0.14))
+
+
+## Пътна полиция: синя значка с жълта звезда
+static func police(ci: CanvasItem, p: Vector2, r: float) -> void:
+	ci.draw_circle(p, r + 1.5, Color(0, 0, 0, 0.55))
+	ci.draw_circle(p, r, Color(0.93, 0.94, 0.97))
+	ci.draw_circle(p, r * 0.84, Color(0.05, 0.2, 0.6))
+	var star := PackedVector2Array()
+	for k in 10:
+		var a := -PI / 2 + k * TAU / 10.0
+		star.append(p + Vector2(cos(a), sin(a)) * r * (0.58 if k % 2 == 0 else 0.25))
+	ci.draw_colored_polygon(star, Color(1.0, 0.82, 0.25))
+
+
+## Камера за скорост (малка)
+static func speed_cam(ci: CanvasItem, p: Vector2, r: float) -> void:
+	ci.draw_circle(p, r + 1.0, Color(0, 0, 0, 0.5))
+	ci.draw_circle(p, r, Color(0.98, 0.98, 0.98))
+	ci.draw_rect(Rect2(p + Vector2(-0.55, -0.35) * r, Vector2(1.1, 0.7) * r), Color(0.1, 0.1, 0.12))
+	ci.draw_circle(p + Vector2(0.15, 0) * r, r * 0.22, Color(0.95, 0.95, 0.95))
 
 
 ## Общежитие

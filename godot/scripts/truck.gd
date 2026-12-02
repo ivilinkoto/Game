@@ -180,6 +180,7 @@ func _build_body(g: Dictionary, st: Dictionary) -> void:
 	var model: Node = (_glb[model_id] as PackedScene).instantiate()
 	var body: MeshInstance3D = model.get_node("Body")
 	model.remove_child(body)
+	body.owner = null
 	body.position = Vector3(0, BODY_Y, 0)
 	add_child(body)
 	_own(body)
@@ -236,6 +237,7 @@ func _build_body(g: Dictionary, st: Dictionary) -> void:
 		if model.has_node(nname):
 			var nd: Node3D = model.get_node(nname)
 			model.remove_child(nd)
+			nd.owner = null
 			nd.position.y += BODY_Y
 			add_child(nd)
 			_own(nd)
@@ -251,6 +253,7 @@ func _build_body(g: Dictionary, st: Dictionary) -> void:
 	# волан: отделен възел, върти се с кормилото
 	steering_wheel = model.get_node("SteeringWheel")
 	model.remove_child(steering_wheel)
+	steering_wheel.owner = null
 	steering_wheel.position.y += BODY_Y
 	steering_base = steering_wheel.basis
 	add_child(steering_wheel)
@@ -261,6 +264,7 @@ func _build_body(g: Dictionary, st: Dictionary) -> void:
 			continue
 		var mm: MeshInstance3D = model.get_node(mname)
 		model.remove_child(mm)
+		mm.owner = null
 		mm.position.y += BODY_Y
 		add_child(mm)
 		_own(mm)

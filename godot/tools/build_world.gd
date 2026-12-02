@@ -619,8 +619,18 @@ func _highway_furniture() -> void:
 	var barrier := SurfaceTool.new()
 	barrier.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var faces := PackedVector3Array()
+	# при полицейските пунктове мантинелата от страната на джоба липсва
+	var cps := []
+	for i in GD.POLICE.size():
+		var xf := GD.police_xf(i)
+		cps.append([Vector2(xf.origin.x, xf.origin.z), float(GD.POLICE[i]["dir"])])
+	var layby := func(p: Vector2, side: float) -> bool:
+		for cp in cps:
+			if side == cp[1] and p.distance_to(cp[0]) < 98.0:
+				return true
+		return false
 	for side in [-1.0, 1.0]:
-		_wall(rail, hw_pts, side * (hw + 0.7), 0.5, 0.85, faces, skip)
+		_wall(rail, hw_pts, side * (hw + 0.7), 0.5, 0.85, faces, func(p: Vector2) -> bool: return skip.call(p) or layby.call(p, side))
 	_wall(barrier, hw_pts, -0.35, 0.0, 0.85, faces, skip)
 	_wall(barrier, hw_pts, 0.35, 0.0, 0.85, faces, skip)
 	var top := SurfaceTool.new()
@@ -654,6 +664,8 @@ func _highway_furniture() -> void:
 			var p := a + t * u
 			if not skip.call(p):
 				for side in [-1.0, 1.0]:
+					if layby.call(p, side):
+						continue
 					var q: Vector2 = p + n * side * (hw + 0.82)
 					xforms.append(Transform3D(Basis(), Vector3(q.x, 0.45, q.y)))
 			u += 4.0

@@ -91,6 +91,7 @@ func _init() -> void:
 	var model := MODEL.instantiate()
 	var mesh: MeshInstance3D = model.get_node("Body")
 	model.remove_child(mesh)
+	mesh.owner = null
 	mesh.position = Vector3(0, BODY_Y, 0)
 	add_child(mesh)
 	var TruckScript = preload("res://scripts/truck.gd")
@@ -104,6 +105,7 @@ func _init() -> void:
 	Pbr.apply(TruckScript.own_material(mesh, "Roof"), "metal", 1.5, Color(1.3, 1.3, 1.3))
 	legs_mesh = model.get_node("Legs")
 	model.remove_child(legs_mesh)
+	legs_mesh.owner = null
 	legs_mesh.position = Vector3(0, BODY_Y, 0)
 	add_child(legs_mesh)
 	blink_nodes = preload("res://scripts/blinkers.gd").attach(mesh, preload("res://scripts/blinkers.gd").TRAILER)

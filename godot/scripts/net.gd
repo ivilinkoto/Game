@@ -29,11 +29,12 @@ signal player_color_changed(id: int, color: Color)
 signal doc_received(data: Dictionary)
 signal garage_answer(act: String, ok: bool, text: String)
 signal player_truck_changed(id: int, model: String)
+signal police_event(kind: String, cp: int, data: Dictionary)
 
 const PORT := 7780
 const MAX_PLAYERS := 64
 const SEND_INTERVAL := 1.0 / 15.0
-const PROTOCOL := "cs-0.14"
+const PROTOCOL := "cs-0.15"
 const STATE_SIZE := 25          # ... 20: пеша (0/1), 21-23: позиция пеша, 24: посока
 const OFFER_RESPAWN := 20.0        # секунди до нова поръчка на базата
 const MAX_SPEED := 32.0            # м/с (~115 км/ч) – по-бърза доставка е невъзможна
@@ -124,12 +125,18 @@ func start_server(port: int, data_dir: String) -> bool:
 
 
 var save_timer := 30.0
+var pol_watch := {}               # id -> police_watch.gd (сървърът следи пунктовете и камерите)
+var pol_timer := 0.0
 
 
 func _process(delta: float) -> void:
 	if not is_server:
 		return
 	_traffic_tick(delta)
+	pol_timer -= delta
+	if pol_timer <= 0.0:
+		pol_timer = 0.25
+		_police_tick(0.25)
 	mute_timer -= delta
 	if mute_timer <= 0.0:
 		mute_timer = 5.0
@@ -193,6 +200,7 @@ func _on_peer_left(id: int) -> void:
 		return
 	nonces.erase(id)
 	last_state.erase(id)
+	pol_watch.erase(id)
 	if jobs.has(id):
 		jobs.erase(id)       # поръчката се губи; базата вече чака нова
 	post_jobs.erase(id)
@@ -503,9 +511,14 @@ func push_state(data: PackedFloat32Array) -> void:
 	var prev: Dictionary = last_state.get(id, {})
 	var now := _now()
 	var tpos := Vector3(data[0], data[1], data[2])
-	var vel := Vector3.ZERO
-	if not prev.is_empty() and now - float(prev["t"]) > 0.01:
-		vel = (tpos - (prev["truck"] as Vector3)) / (now - float(prev["t"]))
+	# скоростта – спрямо точка отпреди ≥0,2 с (пакетите често идват на купчини)
+	var vel: Vector3 = prev.get("vel", Vector3.ZERO)
+	var rp: Vector3 = prev.get("rp", tpos)
+	var rt: float = prev.get("rt", now)
+	if now - rt >= 0.2:
+		vel = (tpos - rp) / (now - rt)
+		rp = tpos
+		rt = now
 	last_state[id] = {
 		"truck": tpos,
 		"has": data[7] > 0.5,
@@ -513,6 +526,8 @@ func push_state(data: PackedFloat32Array) -> void:
 		"tfwd": Basis(Quaternion(data[3], data[4], data[5], data[6]).normalized()).z,
 		"rfwd": Basis(Quaternion(data[11], data[12], data[13], data[14]).normalized()).z if data[7] > 0.5 else Vector3.FORWARD,
 		"vel": vel,
+		"rp": rp,
+		"rt": rt,
 		"t": now,
 		"foot": data[20] > 0.5,
 		"fpos": Vector3(data[21], data[22], data[23]),
@@ -826,6 +841,68 @@ func player_model(id: int, model: String) -> void:
 	if players.has(id):
 		players[id]["model"] = model
 	player_truck_changed.emit(id, model)
+
+
+# ================================================================ пътна полиция
+
+func _police_tick(dt: float) -> void:
+	var now := _now()
+	for id in sessions:
+		if not last_state.has(id):
+			continue
+		var stt: Dictionary = last_state[id]
+		if now - float(stt["t"]) > 3.0:
+			continue
+		if not pol_watch.has(id):
+			pol_watch[id] = preload("res://scripts/police_watch.gd").new()
+		var vel: Vector3 = stt["vel"]
+		var kmh := Vector2(vel.x, vel.z).length() * 3.6
+		if kmh > 250.0:
+			kmh = 0.0                                     # телепорт, не скорост
+		for e in pol_watch[id].step(stt["truck"], kmh, dt):
+			_police_handle(id, e, stt)
+
+
+func _police_handle(id: int, e: Array, stt: Dictionary) -> void:
+	var acc: Dictionary = accounts.accounts[sessions[id]]
+	match str(e[0]):
+		"select":
+			police_rpc.rpc_id(id, "select", int(e[1]), {"sel": bool(e[2])})
+		"leave":
+			police_rpc.rpc_id(id, "leave", int(e[1]), {})
+		"check":
+			var doc := {"lic_c": bool(acc.get("lic_c", false)), "lic_ce": bool(acc.get("lic_ce", false)),
+				"trailer": bool(stt["has"]), "damage": float(acc.get("damage", 0.0)),
+				"docs": GameData.police_docs(acc.get("garage", {}), str(acc.get("company", "")), _now())}
+			var items := GameData.police_check(doc)
+			var total := 0
+			for it in items:
+				total += int(it[1])
+			_fine(id, acc, total, "проверка")
+			police_rpc.rpc_id(id, "check", int(e[1]), {"items": items, "total": total, "trailer": bool(stt["has"])})
+		"no_stop":
+			var f := int(GameData.FINES["no_stop"])
+			_fine(id, acc, f, "неспиране")
+			police_rpc.rpc_id(id, "no_stop", int(e[1]), {"total": f})
+		"cam":
+			var f := GameData.speed_fine(float(e[2]))
+			_fine(id, acc, f, "камера %d км/ч" % int(e[2]))
+			police_rpc.rpc_id(id, "cam", int(e[1]), {"kmh": float(e[2]), "total": f})
+
+
+func _fine(id: int, acc: Dictionary, amount: int, why: String) -> void:
+	if amount <= 0:
+		return
+	acc["money"] = maxi(0, int(acc["money"]) - amount)
+	acc["fines"] = int(acc.get("fines", 0)) + amount
+	acc["dirty"] = true
+	profile_push.rpc_id(id, _profile(id))
+	_log("%s: глоба $%d (%s)" % [acc["name"], amount, why])
+
+
+@rpc("authority", "reliable")
+func police_rpc(kind: String, cp: int, data: Dictionary) -> void:
+	police_event.emit(kind, cp, data)
 
 
 func company_join(cid: String) -> void:

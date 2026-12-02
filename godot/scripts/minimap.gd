@@ -120,6 +120,11 @@ func _draw() -> void:
 		if q.distance_to(mid) > r - 8:
 			q = mid + (q - mid).normalized() * (r - 8)
 		MapIcons.post(self, q, 9.0)
+	for pi in GameData.POLICE.size():
+		var pp2 := GameData.police_world(pi, Vector3(-12.5, 0, 0))
+		var q := _to_map(Vector2(pp2.x, pp2.z), center, rot)
+		if q.distance_to(mid) < r - 8:
+			MapIcons.police(self, q, 8.0)
 	for dl in GameData.DEALERS:
 		var dp: Vector3 = dl["pos"]
 		var q := _to_map(Vector2(dp.x, dp.z), center, rot)

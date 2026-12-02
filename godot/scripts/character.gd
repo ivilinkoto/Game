@@ -29,6 +29,8 @@ void fragment() {
 const UNIFORMS := {
 	"post": {"male": ["work", "res://assets/people/uniforms/post_male.png"],
 		"female": ["tee", "res://assets/people/uniforms/post_female.png"]},
+	"police": {"male": ["work", "res://assets/people/uniforms/police_male.png"],
+		"female": ["tee", "res://assets/people/uniforms/police_female.png"]},
 }
 
 static var _meta := {}

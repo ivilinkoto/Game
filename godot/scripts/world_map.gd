@@ -358,6 +358,17 @@ func _draw_map() -> void:
 		MapIcons.post(c, q, 13.0)
 		if zoom > 0.18:
 			_tag(q + Vector2(18, 6), po["name"], Color(1.0, 0.85, 0.4))
+	if not hidden.get("police", false):
+		for pi in GameData.POLICE.size():
+			var pp := GameData.police_world(pi, Vector3(-12.5, 0, 0))
+			var q := _to_screen(Vector2(pp.x, pp.z))
+			MapIcons.police(c, q, 12.0)
+			if zoom > 0.18:
+				_tag(q + Vector2(17, 6), GameData.POLICE[pi]["name"], Color(0.6, 0.75, 1.0))
+		if zoom > 0.12:
+			for cx in GameData.SPEED_CAMS:
+				var h := GameData.highway_at(float(cx))
+				MapIcons.speed_cam(c, _to_screen(h[0]), 7.0)
 	for dl in (GameData.DEALERS if not hidden.get("dealer", false) else []):
 		var p: Vector3 = dl["pos"]
 		var q := _to_screen(Vector2(p.x, p.z))

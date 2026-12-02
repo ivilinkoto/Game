@@ -114,7 +114,7 @@ const INTERIORS := Vector3(0, -800, 0)    # вътрешностите са по
 
 
 ## Всички места за картата и GPS-а: {"kind": dorm/depot/fuel/service, "name", "pos", "city"}
-const PLACE_KINDS := [["dorm", "Общежития"], ["post", "Пощи"], ["school", "Автошкола"], ["dealer", "Автосалони"], ["depot", "Компании и складове"], ["fuel", "Бензиностанции"], ["service", "Автосервизи"]]
+const PLACE_KINDS := [["dorm", "Общежития"], ["post", "Пощи"], ["school", "Автошкола"], ["dealer", "Автосалони"], ["police", "Пътна полиция"], ["depot", "Компании и складове"], ["fuel", "Бензиностанции"], ["service", "Автосервизи"]]
 
 
 static func places() -> Array:
@@ -127,6 +127,8 @@ static func places() -> Array:
 		out.append({"kind": "depot", "name": "Офис на %s" % COMPANIES[i]["name"], "pos": company_office(i), "city": COMPANIES[i]["city"]})
 	for d in DEALERS:
 		out.append({"kind": "dealer", "name": d["name"], "pos": (d["pos"] as Vector3) + (d["dir"] as Vector3) * 14.0, "city": d["city"]})
+	for i in POLICE.size():
+		out.append({"kind": "police", "name": POLICE[i]["name"], "pos": police_world(i, Vector3(-12.5, 0, 0)), "city": ""})
 	out.append({"kind": "school", "name": SCHOOL["name"], "pos": (SCHOOL["pos"] as Vector3) + (SCHOOL["dir"] as Vector3) * 12.0, "city": SCHOOL["city"]})
 	for d in DEPOTS:
 		out.append({"kind": "depot", "name": d["name"], "pos": d["pos"], "city": d["city"]})
@@ -295,6 +297,147 @@ static func garage_act(garage: Dictionary, money: int, act: String, model: Strin
 	return [false, "?", 0]
 
 
+
+
+# ================================================================ Пътна полиция
+
+## Контролни пунктове на магистралата: x – къде по магистралата, dir – за коя посока
+## (+1 към Бургас, -1 към София). Джобът е вдясно от платното на тази посока.
+const POLICE := [
+	{"name": "КПП Вакарел", "x": -1450.0, "dir": 1},
+	{"name": "КПП Белово", "x": -760.0, "dir": -1},
+	{"name": "КПП Поповица", "x": 640.0, "dir": 1},
+	{"name": "КПП Нова Загора", "x": 1330.0, "dir": -1},
+]
+const POLICE_LAYBY := Vector2(9.0, 16.0)          # джобът: от/до (страничен отстъп от оста)
+const POLICE_STOP := Rect2(-14.2, -6.0, 3.6, 22.0)   # зоната за спиране (локално x, z; -x е вдясно)
+const POLICE_CAR := Vector3(-12.6, 0, 25.0)
+const POLICE_OFFICER := Vector3(-15.6, 0, 9.0)
+const POLICE_APPROACH := -420.0                  # откъдето полицаите те забелязват (локално z)
+const POLICE_PASS := 62.0                         # след това – отминал си пункта
+const POLICE_CHANCE := 0.6                        # колко често спират камион
+# Камери за скорост: x по магистралата (снимат и двете посоки)
+const SPEED_CAMS := [-2000.0, -1100.0, -250.0, 300.0, 1000.0, 1900.0]
+const SPEED_LIMIT_HW := 90                        # км/ч за камиони по магистралата
+const SPEED_TOLERANCE := 5
+const FINES := {
+	"no_c": 2000,         # без книжка C
+	"no_ce": 1500,        # с ремарке без CE
+	"no_docs": 500,       # няма талон, договор или служебна карта
+	"damaged": 400,       # технически неизправен (над 60 % щети, damage > 0.6)
+	"no_stop": 1000,      # неспиране на полицейски пункт
+}
+const FINE_TEXT := {
+	"no_c": "Управление без книжка категория C",
+	"no_ce": "Ремарке без категория CE",
+	"no_docs": "Без документи за камиона",
+	"damaged": "Технически неизправен камион",
+	"no_stop": "Неизпълнение на разпореждане на полицай",
+	"speed": "Превишена скорост",
+}
+
+
+static var _pcache := {}
+static var _hw := PackedVector2Array()
+static var _cams := []
+
+
+## Точката на магистралата с даденото x и посоката ѝ (растящи индекси = към Бургас)
+static func highway_at(x: float) -> Array:
+	if _hw.is_empty():
+		_hw = smooth_path(HIGHWAY["pts"])
+	var hw := _hw
+	var bi := 0
+	for i in hw.size():
+		if absf(hw[i].x - x) < absf(hw[bi].x - x):
+			bi = i
+	var a := hw[maxi(bi - 1, 0)]
+	var b := hw[mini(bi + 1, hw.size() - 1)]
+	return [hw[bi], (b - a).normalized()]
+
+
+## Базисът на пункта: +Z е посоката на движение, -X е вдясно (към джоба)
+static func police_xf(i: int) -> Transform3D:
+	if _pcache.has(i):
+		return _pcache[i]
+	var cp: Dictionary = POLICE[i]
+	var h := highway_at(float(cp["x"]))
+	var c: Vector2 = h[0]
+	var t: Vector2 = h[1] * float(cp["dir"])
+	var z := Vector3(t.x, 0, t.y)
+	var b := Basis(Vector3.UP.cross(z), Vector3.UP, z)
+	var xf := Transform3D(b, Vector3(c.x, 0, c.y))
+	_pcache[i] = xf
+	return xf
+
+
+static func police_world(i: int, local: Vector3) -> Vector3:
+	return police_xf(i) * local
+
+
+static func police_local(i: int, p: Vector3) -> Vector3:
+	return police_xf(i).affine_inverse() * p
+
+
+## Камион в зоната за спиране?
+static func police_in_stop(i: int, p: Vector3) -> bool:
+	var l := police_local(i, p)
+	return POLICE_STOP.has_point(Vector2(l.x, l.z))
+
+
+## В нашето платно (или в джоба) преди/след пункта? Връща локалното z или INF
+static func police_track(i: int, p: Vector3) -> float:
+	var l := police_local(i, p)
+	if l.x > 0.5 or l.x < -POLICE_LAYBY.y - 2.0 or l.z < POLICE_APPROACH or l.z > POLICE_PASS + 40.0:
+		return INF
+	return l.z
+
+
+## Проверката: какво не е наред. doc: {"lic_c", "lic_ce", "trailer", "docs" (талон/договор/служебна), "damage"}
+static func police_check(doc: Dictionary) -> Array:
+	var out := []
+	if not bool(doc.get("lic_c", false)):
+		out.append(["no_c", FINES["no_c"]])
+	elif bool(doc.get("trailer", false)) and not bool(doc.get("lic_ce", false)):
+		out.append(["no_ce", FINES["no_ce"]])
+	if not bool(doc.get("docs", false)):
+		out.append(["no_docs", FINES["no_docs"]])
+	if float(doc.get("damage", 0.0)) > 0.6:
+		out.append(["damaged", FINES["damaged"]])
+	return out
+
+
+## Има ли документи за камиона: талон/договор за наем (собствен/нает) или служебна карта
+static func police_docs(garage: Dictionary, company: String, now: float) -> bool:
+	return bool(drive_info(garage, now)["freelance"]) or company != ""
+
+
+static func speed_fine(kmh: float) -> int:
+	var over := kmh - SPEED_LIMIT_HW
+	if over <= SPEED_TOLERANCE:
+		return 0
+	if over <= 10:
+		return 100
+	if over <= 20:
+		return 200
+	if over <= 30:
+		return 400
+	return 700
+
+
+## Камерата, покрай която минава точката (индекс или -1)
+static func speed_cam_at(p: Vector3) -> int:
+	if _cams.is_empty():
+		for x in SPEED_CAMS:
+			_cams.append(highway_at(float(x)))
+	for k in SPEED_CAMS.size():
+		var h: Array = _cams[k]
+		var c: Vector2 = h[0]
+		var t: Vector2 = h[1]
+		var d := Vector2(p.x, p.z) - c
+		if absf(d.dot(t)) < 12.0 and absf(d.dot(Vector2(-t.y, t.x))) < 9.5:
+			return k
+	return -1
 
 
 static func truck_stats(id: String) -> Dictionary:

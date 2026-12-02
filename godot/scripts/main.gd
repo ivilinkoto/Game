@@ -68,6 +68,9 @@ var base_paint := Color(0.85, 0.1, 0.1)   # цветът на служебния
 var dealer: Node3D
 var dealer_ui: CanvasLayer
 var dealer_i := 0
+var police: Node3D                    # пунктовете и камерите (police.gd)
+var police_ui: CanvasLayer
+var pol_watch: RefCounted = null      # в режим „сам“ – следим пунктовете тук (онлайн – сървърът)
 var _drive_t := 0.0
 var dialog: CanvasLayer
 var school: Node3D
@@ -286,6 +289,14 @@ func _ready() -> void:
 	net.player_truck_changed.connect(func(id, m):
 		if net.remotes.has(id):
 			net.remotes[id].set_model(m))
+	police = preload("res://scripts/police.gd").new()
+	police.name = "Police"
+	police.dorm = dorm
+	add_child(police)
+	police_ui = preload("res://scripts/police_ui.gd").new()
+	add_child(police_ui)
+	net.police_event.connect(_on_police)
+	pol_watch = preload("res://scripts/police_watch.gd").new()
 	var gt := Timer.new()                    # изтекъл наем / камион, сменен с ремарке зад него
 	gt.wait_time = 15.0
 	gt.autostart = true
@@ -1234,7 +1245,7 @@ func _process(delta: float) -> void:
 		for r in wind_rotors.get_children():
 			(r as Node3D).rotate_object_local(Vector3.BACK, delta * 0.9)
 	hud.set_speed(bike.speed_kmh() if riding else truck.speed_kmh())
-	var can_play: bool = playing and not hud.is_chat_open() and not settings_menu.is_open() and not showroom.active and not char_creator.active and not inventory.visible and not doc_card.visible and not dealer_ui.visible
+	var can_play: bool = playing and not hud.is_chat_open() and not settings_menu.is_open() and not showroom.active and not char_creator.active and not inventory.visible and not doc_card.visible and not dealer_ui.visible and not police_ui.is_open()
 	truck.controlled = can_play and walker == null
 	if walker != null:
 		walker.controlled = can_play and not dorm.any_ui_open() and not riding
@@ -1267,6 +1278,7 @@ func _process(delta: float) -> void:
 	touch.set_left_y(hud.minimap_slot.y + 248)
 	hud.chat_log.position.y = hud.minimap_slot.y + 330
 	_auto_upright(delta)
+	_update_police(delta)
 	var in_cab: bool = cam.mode == cam.CAB_MODE
 	truck_audio.set_cab(in_cab)
 	truck.set_mirror_views(in_cab)
@@ -2179,3 +2191,86 @@ func _on_garage_answer(act: String, ok: bool, text: String) -> void:
 	elif dealer_ui.visible:
 		dealer_ui.update_state(money, garage, _company_name(), _now())
 
+
+# ---------------------------------------------------------------- пътна полиция
+
+## В режим „сам“ следим пунктовете и камерите тук (онлайн го прави сървърът)
+func _update_police(delta: float) -> void:
+	if online_mode or not playing or (school != null and school.active):
+		return
+	for e in pol_watch.step(truck.global_position, truck.speed_kmh(), delta):
+		match str(e[0]):
+			"select":
+				_on_police("select", int(e[1]), {"sel": bool(e[2])})
+			"leave":
+				_on_police("leave", int(e[1]), {})
+			"check":
+				var doc := {"lic_c": lic_c, "lic_ce": lic_ce, "trailer": attached != null, "damage": truck.damage,
+					"docs": GameData.police_docs(garage, company, _now())}
+				var items := GameData.police_check(doc)
+				var total := 0
+				for it in items:
+					total += int(it[1])
+				_solo_fine(total)
+				_on_police("check", int(e[1]), {"items": items, "total": total, "trailer": attached != null})
+			"no_stop":
+				var f := int(GameData.FINES["no_stop"])
+				_solo_fine(f)
+				_on_police("no_stop", int(e[1]), {"total": f})
+			"cam":
+				var f := GameData.speed_fine(float(e[2]))
+				_solo_fine(f)
+				_on_police("cam", int(e[1]), {"kmh": float(e[2]), "total": f})
+
+
+func _solo_fine(amount: int) -> void:
+	if amount <= 0:
+		return
+	solo_money = maxi(0, solo_money - amount)
+	money = solo_money
+	hud.set_money(money, deliveries)
+	_save()
+
+
+## Събитие от полицията (от сървъра или от _update_police)
+func _on_police(kind: String, cp: int, data: Dictionary) -> void:
+	var cp_name := str(GameData.POLICE[cp]["name"]) if kind != "cam" and cp >= 0 and cp < GameData.POLICE.size() else ""
+	match kind:
+		"select":
+			if bool(data.get("sel", false)):
+				police_ui.alert("ПОЛИЦЕЙСКА ПРОВЕРКА", "%s · отбий вдясно в джоба и спри в жълтата зона" % cp_name)
+			else:
+				police_ui.alert("ПОЛИЦЕЙСКИ ПОСТ", "%s · полицаите ти махат да продължиш" % cp_name, 5.0)
+		"leave":
+			police_ui.hide_alert()
+		"check":
+			police_ui.hide_alert()
+			police_ui.open_check(cp_name, _police_rows(data.get("items", []), bool(data.get("trailer", false))), int(data.get("total", 0)))
+		"no_stop":
+			police_ui.hide_alert()
+			police_ui.ticket("Неспиране на пункт", "%s · %s" % [GameData.FINE_TEXT["no_stop"], cp_name], int(data.get("total", 0)))
+			hud.toast("Глоба $%d – не спря на полицейската проверка." % int(data.get("total", 0)), Color(1, 0.55, 0.5))
+		"cam":
+			police.flash(cp)
+			var kmh := int(round(float(data.get("kmh", 0.0))))
+			police_ui.ticket("Превишена скорост", "Камера: %d км/ч при ограничение %d км/ч за камиони." % [kmh, GameData.SPEED_LIMIT_HW], int(data.get("total", 0)))
+
+
+## Редовете на проверката: какво е проверено и какво не е наред
+func _police_rows(items: Array, trailer: bool) -> Array:
+	var bad := {}
+	for it in items:
+		bad[str(it[0])] = int(it[1])
+	var fine := func(k: String, ok_text: String) -> String: return ("Глоба $%d" % bad[k]) if bad.has(k) else ok_text
+	var rows := []
+	rows.append(["Шофьорска книжка · категория C", not bad.has("no_c"), fine.call("no_c", "Валидна")])
+	if trailer:
+		var ce_ok := not bad.has("no_ce") and not bad.has("no_c")
+		rows.append(["Категория CE · с ремарке", ce_ok, fine.call("no_ce", "Валидна" if ce_ok else "Няма книжка")])
+	var info := GameData.drive_info(garage, _now())
+	var what := "Служебна карта"
+	if bool(info["freelance"]):
+		what = "Договор за наем" if str(garage.get("drive", "")) == "rent" else "Талон"
+	rows.append(["Документи на камиона", not bad.has("no_docs"), fine.call("no_docs", what)])
+	rows.append(["Техническа изправност", not bad.has("damaged"), fine.call("damaged", "Изправен")])
+	return rows
