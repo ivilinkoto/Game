@@ -41,6 +41,7 @@ func set_blink(left: bool, right: bool) -> void:
 
 var _guard := {}
 var hits := preload("res://scripts/impact_detector.gd").new()
+const Lamps := preload("res://scripts/lamps.gd")
 var attached_now := false
 signal impact(strength: float)
 
@@ -49,6 +50,12 @@ signal impact(strength: float)
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	preload("res://scripts/physics_guard.gd").tame(self, state, _guard)
 	hits.scan(state, self)
+	# лампа: при достатъчно силен удар пада
+	if state.linear_velocity.length() > Lamps.TRUCK_SPEED:
+		for i in state.get_contact_count():
+			var o := state.get_contact_collider_object(i)
+			if Lamps.is_lamp(o):
+				get_tree().call_group.call_deferred("lamps_mgr", "knock", o, state.linear_velocity)
 
 
 ## Удари по самото ремарке (само когато е закачено) – вредят на товара

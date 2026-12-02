@@ -53,6 +53,7 @@ var fuel := GD.FUEL_CAPACITY
 var damage := 0.0                         # 0..1
 var prev_vel := Vector3.ZERO
 var hits := preload("res://scripts/impact_detector.gd").new()
+const Lamps := preload("res://scripts/lamps.gd")
 var fuel_dist := 0.0
 var controlled := true            # false: камионът не слуша клавиатурата/бутоните (меню, чат)
 var remote := false               # чужд камион в мултиплейъра: само се показва
@@ -65,6 +66,12 @@ var _guard := {}
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	preload("res://scripts/physics_guard.gd").tame(self, state, _guard)
 	hits.scan(state, self)
+	# лампа: при достатъчно силен удар пада
+	if state.linear_velocity.length() > Lamps.TRUCK_SPEED:
+		for i in state.get_contact_count():
+			var o := state.get_contact_collider_object(i)
+			if Lamps.is_lamp(o):
+				get_tree().call_group.call_deferred("lamps_mgr", "knock", o, state.linear_velocity)
 
 
 func _init() -> void:

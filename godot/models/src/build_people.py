@@ -1106,6 +1106,69 @@ def ride_anim(arm, n=30):
     trk.name = "ride"
     trk.strips.new("ride", 1, act)
     arm.animation_data.action = None
+    ride_stop_anim(arm, off, lean, Lt, Ls, Lu, Lf, foot_len, rest_dir)
+
+
+STOP_TILT = 0.12      # колелото е наклонено към стъпилия крак (радиани, към +X = левия)
+
+
+def ride_stop_anim(arm, off, lean, Lt, Ls, Lu, Lf, foot_len, rest_dir):
+    """„ride_stop“ – спрял: седи, държи кормилото, десният крак на педала, левият – на земята.
+    Колелото в играта е наклонено със STOP_TILT към левия крак – позата е сметната така."""
+    X = (1, 0, 0)
+    bones = arm.data.bones
+    tilt = Matrix.Rotation(STOP_TILT, 3, "Y")      # от колелото към света
+    inv = tilt.inverted()
+    act = bpy.data.actions.new("ride_stop")
+    arm.animation_data.action = act
+    for f in (1, 31):
+        key_loc(arm, "pelvis", tuple(off + Vector((0.03, 0, -0.02))), f)
+        key_rot(arm, "pelvis", Quaternion(), f)
+        G = {"pelvis": Quaternion()}
+        # десен крак – на педала отпред-горе (готов за тръгване)
+        a = math.radians(-60)
+        pedal = BIKE_BB + Vector((-0.1, BIKE_CRANK * math.sin(a), -BIKE_CRANK * math.cos(a)))
+        legs = {"r": pedal + Vector((0, 0.09, 0.07))}
+        # ляв крак – на земята до колелото (в координатите на наклоненото колело)
+        legs["l"] = inv @ Vector((0.34, -0.08, 0.08))
+        for s in ("l", "r"):
+            hip = bones["thigh_" + s].head_local + off + Vector((0.03, 0, -0.02))
+            ankle = legs[s]
+            knee = _ik2(hip, ankle, Lt, Ls, Vector((0.15 if s == "l" else 0.0, -1, 0.1)))
+            flat = inv @ Vector((0, -1, 0)) if s == "l" else Vector((0, -math.cos(0.3), -math.sin(0.3)))
+            ball = ankle + flat.normalized() * foot_len
+            for bn, p0, p1 in (("thigh_" + s, hip, knee), ("calf_" + s, knee, ankle), ("foot_" + s, ankle, ball)):
+                Gp = G.get(bones[bn].parent.name, Quaternion())
+                Gb = (Gp @ rest_dir[bn]).rotation_difference((p1 - p0).normalized()) @ Gp
+                G[bn] = Gb
+                key_rot(arm, bn, Gp.inverted() @ Gb, f)
+        lean_s = lean * 0.7
+        R_lean = Quaternion(Vector(X), math.radians(lean_s))
+        key_rot(arm, "spine_01", R_lean, f)
+        key_rot(arm, "spine_02", Quaternion(), f)
+        key_rot(arm, "spine_03", Quaternion(), f)
+        key_rot(arm, "neck_01", Quaternion(Vector(X), math.radians(-lean_s * 0.45)), f)
+        key_rot(arm, "head", Quaternion(Vector((0, 0, 1)), math.radians(8)) @ Quaternion(Vector(X), math.radians(-lean_s * 0.4)), f)
+        spine_head = bones["spine_01"].head_local + off + Vector((0.03, 0, -0.02))
+        for b_ in ("spine_01", "spine_02", "spine_03", "clavicle_l", "clavicle_r"):
+            G[b_] = R_lean
+        for s, side in (("l", 1.0), ("r", -1.0)):
+            sh = spine_head + R_lean @ (bones["upperarm_" + s].head_local + off + Vector((0.03, 0, -0.02)) - spine_head)
+            grip = Vector((side * BIKE_GRIP_X, BIKE_GRIP_Y, BIKE_GRIP_Z))
+            wrist = grip + Vector((0, 0.07, 0.02))
+            elbow = _ik2(sh, wrist, Lu, Lf, Vector((side * 0.8, 0.3, -1.0)))
+            hand_end = grip + Vector((0, -0.04, -0.03))
+            for bn, p0, p1 in (("upperarm_" + s, sh, elbow), ("lowerarm_" + s, elbow, wrist), ("hand_" + s, wrist, hand_end)):
+                Gp = G.get(bones[bn].parent.name, R_lean)
+                Gb = (Gp @ rest_dir[bn]).rotation_difference((p1 - p0).normalized()) @ Gp
+                G[bn] = Gb
+                key_rot(arm, bn, Gp.inverted() @ Gb, f)
+            finger_curl(arm, s, side, 0.85, f)
+    act.use_fake_user = True
+    trk = arm.animation_data.nla_tracks.new()
+    trk.name = "ride_stop"
+    trk.strips.new("ride_stop", 1, act)
+    arm.animation_data.action = None
 
 
 def make_anims(arm):

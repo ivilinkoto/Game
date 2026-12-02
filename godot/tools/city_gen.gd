@@ -791,6 +791,11 @@ func build() -> void:
 			groups[key] = []
 		groups[key].append(it)
 	var n_coll := 0
+	var lamps_root := Node3D.new()
+	lamps_root.name = "Lamps"
+	w.wroot.add_child(lamps_root)
+	var n_trunks := 0
+	var n_lamps := 0
 	for key in groups:
 		var list: Array = groups[key]
 		var name: String = list[0][0]
@@ -813,6 +818,34 @@ func build() -> void:
 			if it[5]:
 				_collider(a, Transform3D(xf.basis, xf.origin + origin))
 				n_coll += 1
+			elif name in ["tree_round", "tree_pine", "tree_poplar"]:
+				# дънерът – твърд (през дърветата не се минава)
+				var cs := CollisionShape3D.new()
+				var cyl := CylinderShape3D.new()
+				cyl.radius = 0.22 * s
+				cyl.height = 3.2 * s
+				cs.shape = cyl
+				cs.position = Vector3(p.x, y + 1.6 * s, p.y)
+				w.city_body.add_child(cs)
+				n_trunks += 1
+			elif name == "lamp":
+				# лампата – отделно тяло, което може да бъде съборено (lamps.gd)
+				var lb := StaticBody3D.new()
+				lb.name = "Lamp%d" % n_lamps
+				var cs := CollisionShape3D.new()
+				var cyl := CylinderShape3D.new()
+				var hgt: float = (a["aabb"] as AABB).size.y * s
+				cyl.radius = 0.14
+				cyl.height = hgt
+				cs.shape = cyl
+				cs.position.y = hgt * 0.5
+				lb.add_child(cs)
+				lb.position = Vector3(p.x, y, p.y)
+				lb.rotation.y = it[2]
+				lb.set_meta("mm", "City_" + key.replace("|", "_").replace("-", "m"))
+				lb.set_meta("idx", k)
+				lamps_root.add_child(lb)
+				n_lamps += 1
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "City_" + key.replace("|", "_").replace("-", "m")
 		mmi.position = origin
@@ -821,7 +854,7 @@ func build() -> void:
 		var shadow: bool = a["size"].y > 3.0 and not (name in ["lamp", "pylon", "traffic_light", "billboard", "tree_poplar", "kiosk", "bus_stop"])
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		w.wroot.add_child(mmi)
-	print("градове: ", items.size(), " обекта в ", groups.size(), " групи, ", n_coll, " удара")
+	print("градове: ", items.size(), " обекта в ", groups.size(), " групи, ", n_coll, " удара, ", n_trunks, " дънера, ", n_lamps, " лампи")
 
 
 ## Сградите – на големи парчета (видими отдалеч), дребните неща – на по-малки (изчезват отблизо)

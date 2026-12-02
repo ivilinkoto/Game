@@ -164,7 +164,7 @@ func _load_model(g: String) -> void:
 	_cur_anim = ""
 	anim = model.find_children("*", "AnimationPlayer", true, false)[0]
 	skel = model.find_children("*", "Skeleton3D", true, false)[0]
-	for a in ["idle", "walk", "run"]:
+	for a in ["idle", "walk", "run", "ride"]:
 		if anim.has_animation(a):
 			anim.get_animation(a).loop_mode = Animation.LOOP_LINEAR
 	if _hair_shader == null:

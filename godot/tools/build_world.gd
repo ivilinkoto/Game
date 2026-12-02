@@ -981,6 +981,7 @@ func _cone(st: SurfaceTool, base: Vector3, r0: float, r1: float, h: float, seg: 
 
 
 func _trees() -> void:
+	var trunk_n := 0
 	var meshes := [_tree_mesh(false), _tree_mesh(true)]
 	var chunk := 750.0
 	var buckets := {}
@@ -1010,6 +1011,17 @@ func _trees() -> void:
 			buckets[key] = []
 		var s := rng.randf_range(0.8, 1.5)
 		buckets[key].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.9, 1.25), s)), Vector3(x, h - 0.2, z)))
+		# дънерите на дърветата близо до пътищата – твърди
+		if dist[j * nx + i] < 90.0:
+			var cs := CollisionShape3D.new()
+			var cyl := CylinderShape3D.new()
+			cyl.radius = 0.25 * s
+			cyl.height = 3.5 * s
+			cs.shape = cyl
+			cs.position = Vector3(x, h + 1.5 * s, z)
+			city_body.add_child(cs)
+			trunk_n += 1
+	print("дънери в гората (до 90 м от път): ", trunk_n)
 	var total := 0
 	for key in buckets:
 		var list: Array = buckets[key]

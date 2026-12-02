@@ -28,6 +28,10 @@ var seat: Node3D                 # тук сяда персонажът
 var rider: Node3D                # персонажът (character.gd), когато някой кара
 var wheel_angle := 0.0
 var crank_angle := 0.0
+var pedaling := false
+var steer_in_now := 0.0
+const Lamps := preload("res://scripts/lamps.gd")
+const STOP_TILT := 0.12          # спрял: наклон към стъпилия ляв крак (същото като в build_people.py)
 
 
 func _ready() -> void:
@@ -42,11 +46,11 @@ func _ready() -> void:
 		sb.queue_free()
 	var cs := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
-	shape.radius = 0.32
+	shape.radius = 0.34                 # дъното на капсулата = долът на гумите (y = 0)
 	shape.height = 1.7
 	cs.shape = shape
 	cs.rotation.x = PI / 2
-	cs.position = Vector3(0, 0.55, 0.05)
+	cs.position = Vector3(0, 0.34, 0.05)
 	add_child(cs)
 	seat = Node3D.new()
 	model.add_child(seat)
@@ -76,6 +80,8 @@ func _physics_process(delta: float) -> void:
 		gas = Input.get_action_strength("accelerate")
 		brake = Input.get_action_strength("brake")
 		steer_in = Input.get_axis("steer_right", "steer_left")
+	pedaling = gas > 0.05
+	steer_in_now = steer_in
 	# скорост: педали, спирачка, съпротивление; назад – бавно (бутане с крака)
 	if gas > 0.05:
 		speed += ACCEL * gas * (1.0 - clampf(speed / MAX_SPEED, 0.0, 1.0)) * delta
@@ -101,11 +107,16 @@ func _physics_process(delta: float) -> void:
 	for i in get_slide_collision_count():
 		var c := get_slide_collision(i)
 		var n := c.get_normal()
-		if absf(n.y) < 0.5 and Vector2(n.x, n.z).normalized().dot(Vector2(f.x, f.z) * signf(speed)) < -0.5:
+		if Lamps.is_lamp(c.get_collider()) and absf(speed) > Lamps.BIKE_SPEED:
+			get_tree().call_group.call_deferred("lamps_mgr", "knock", c.get_collider(), f * speed)
+			speed *= 0.55
+		elif absf(n.y) < 0.5 and Vector2(n.x, n.z).normalized().dot(Vector2(f.x, f.z) * signf(speed)) < -0.5:
 			speed *= 0.2
 	rotation = Vector3(0, yaw, 0)
 	# вид: накланяне в завоя, въртене на колелата, курбела и кормилото
 	var want_lean := -clampf(speed * speed / WHEELBASE * tan(steer) / 9.8, -0.45, 0.45) if rider != null else 0.12
+	if rider != null and absf(speed) < 0.45 and not pedaling:
+		want_lean = -STOP_TILT
 	lean = lerpf(lean, want_lean, clampf(delta * 6.0, 0.0, 1.0))
 	model.rotation.z = lean
 	wheel_angle += speed / WHEEL_R * delta
@@ -113,13 +124,16 @@ func _physics_process(delta: float) -> void:
 	wheel_r.rotation.x = wheel_angle
 	bars.rotation = Vector3(0, steer, 0)
 	if rider != null:
-		var cadence := clampf(speed / CRANK_TRAVEL, 0.0, 2.5)     # оборота в секунда
-		rider.play("ride", maxf(cadence, 0.0001))
-		if rider.anim != null and rider.anim.current_animation == "ride":
-			# курбелът – точно в такт с краката от анимацията
-			crank_angle = rider.anim.current_animation_position / rider.anim.current_animation_length * TAU
-			if cadence < 0.05:
-				rider.anim.speed_scale = 0.0
+		if absf(speed) < 0.45 and absf(steer_in_now) < 0.1 and not pedaling:
+			# спрял: държи кормилото, левият крак на земята, колелото – леко наклонено към него
+			rider.play("ride_stop", 1.0)
+			crank_angle = deg_to_rad(120.0)
+		else:
+			var cadence := clampf(absf(speed) / CRANK_TRAVEL, 0.05, 2.5)     # оборота в секунда
+			rider.play("ride", cadence if (pedaling or speed > 0.3) else 0.0001)
+			if rider.anim != null and rider.anim.current_animation == "ride":
+				# курбелът – точно в такт с краката от анимацията
+				crank_angle = rider.anim.current_animation_position / rider.anim.current_animation_length * TAU
 		crank.rotation.x = crank_angle
 
 

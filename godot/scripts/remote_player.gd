@@ -220,7 +220,12 @@ func _physics_process(delta: float) -> void:
 		if rbike != null:
 			# на колело: педалира според скоростта, колелата и курбелът се въртят
 			var cad := clampf(f_speed / 4.7, 0.0, 2.5)
-			person.play("ride", maxf(cad, 0.0001))
+			if f_speed < 0.4:
+				person.play("ride_stop", 1.0)
+				rbike.rotation.z = lerpf(rbike.rotation.z, -0.12, clampf(delta * 5.0, 0.0, 1.0))
+			else:
+				person.play("ride", maxf(cad, 0.0001))
+				rbike.rotation.z = lerpf(rbike.rotation.z, 0.0, clampf(delta * 5.0, 0.0, 1.0))
 			bike_wheel += f_speed / 0.34 * delta
 			for wn in ["WheelF", "WheelR"]:
 				var w := rbike.find_child(wn, true, false) as Node3D

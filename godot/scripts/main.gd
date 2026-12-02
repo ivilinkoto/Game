@@ -214,6 +214,7 @@ func _ready() -> void:
 	dorm.elevator_chosen.connect(_on_elevator)
 	dorm.lock_pressed.connect(_on_lock_pressed)
 	net.dorm_received.connect(func(d, list): dorm.set_rooms(d, list))
+	add_child(preload("res://scripts/lamps.gd").new())
 	post = preload("res://scripts/post.gd").new()
 	post.name = "Post"
 	post.dorm = dorm
