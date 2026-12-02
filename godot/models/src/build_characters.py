@@ -233,6 +233,10 @@ def build_gender(gname, spec):
             bpy.data.objects.remove(objs[vn], do_unlink=True)
 
     speeds = make_anims(arm)
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode="POSE")
+    ride_anim(arm)
+    bpy.ops.object.mode_set(mode="OBJECT")
     bpy.ops.object.select_all(action="SELECT")
     path = os.path.join(CHAR_OUT, "character_%s.glb" % gname)
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=False,

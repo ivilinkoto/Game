@@ -46,6 +46,14 @@ var gps_target := Vector3.INF        # избраното място в GPS-а (
 var gps_name := ""
 var last_door := ""
 var wardrobe_mode := false
+var bike: CharacterBody3D            # личното колело
+var riding := false                  # караш колелото
+var post: Node3D                     # пощите
+var post_on := false                 # на работа като пощальон
+var post_i := -1                     # в коя поща
+var post_bag := []                   # адресите на пратките в чантата
+var post_marks := []                 # маркерите на адресите
+var parcels_done := 0
 const DOOR_LOCAL := Vector3(2.0, 0.0, 2.1)   # пред вратата на шофьора (отляво)
 var report_timer := 0.0
 var low_fuel_warned := false
@@ -206,6 +214,12 @@ func _ready() -> void:
 	dorm.elevator_chosen.connect(_on_elevator)
 	dorm.lock_pressed.connect(_on_lock_pressed)
 	net.dorm_received.connect(func(d, list): dorm.set_rooms(d, list))
+	post = preload("res://scripts/post.gd").new()
+	post.name = "Post"
+	post.dorm = dorm
+	add_child(post)
+	net.post_received.connect(_on_post_state)
+	net.post_answer.connect(_on_post_answer)
 	pedestrians = preload("res://scripts/pedestrians.gd").new()
 	pedestrians.name = "Pedestrians"
 	pedestrians.truck = truck
@@ -371,6 +385,8 @@ func _on_menu_solo(n: String) -> void:
 
 ## Смяна между „онлайн“ (поръчки и пари от сървъра) и „сам“ (всичко на устройството)
 func _set_mode(online: bool) -> void:
+	if post_on and post != null:
+		_on_post_state(false, post_i, [])
 	online_mode = online
 	if attached != null:
 		_release_joint()
@@ -468,7 +484,7 @@ func _update_traffic(delta: float) -> void:
 		for k in 5:
 			bl.append(body.global_position + z * lerpf(-half, half, k / 4.0))
 	if walker != null:
-		bl.append(walker.global_position)
+		bl.append(_player_pos())
 	traffic_view.blockers = bl
 	traffic_view.set_night(daynight.night)
 	stations.set_night(daynight.night)
@@ -485,7 +501,10 @@ func _update_traffic(delta: float) -> void:
 	if attached != null:
 		obs.append([attached.global_position, attached.linear_velocity, 13.6, attached.global_transform.basis.z])
 	if walker != null:
-		obs.append([walker.global_position, walker.velocity, 1.0, walker.facing()])
+		if riding:
+			obs.append([bike.global_position, bike.velocity, 2.0, bike.forward()])
+		else:
+			obs.append([walker.global_position, walker.velocity, 1.0, walker.facing()])
 	local_traffic.step(local_traffic_t, local_traffic.obstacles_from(obs))
 	if not playing and showcase != null and showcase.active:
 		local_traffic_t = 0.0
@@ -630,7 +649,7 @@ func _on_creator_done(l: Dictionary) -> void:
 	if walker == null:
 		truck_audio.start_engine()
 	else:
-		walker.set_look(look)
+		walker.set_look(_shown_look())
 	hud.toast("Персонажът е готов!" if not wardrobe_mode else "Облеклото е сменено.", Color(0.6, 1.0, 0.6))
 	wardrobe_mode = false
 
@@ -701,10 +720,10 @@ func pack_state() -> PackedFloat32Array:
 	var p := truck.global_position
 	var d := PackedFloat32Array([p.x, p.y, p.z, q.x, q.y, q.z, q.w, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
 	if walker != null:
-		var wp := walker.global_position
-		d[20] = 1.0
+		var wp := _player_pos()
+		d[20] = 2.0 if riding else 1.0                   # 1 – пеша, 2 – на колело
 		d[21] = wp.x; d[22] = wp.y; d[23] = wp.z
-		d[24] = walker.body.rotation.y
+		d[24] = bike.yaw if riding else walker.body.rotation.y
 	d[18] = 1.0 if truck.lights_on else 0.0
 	d[19] = float((1 if truck.left_on() else 0) | (2 if truck.right_on() else 0) | (4 if truck.horn else 0))
 	if attached != null:
@@ -1030,9 +1049,13 @@ func _update_route(delta: float) -> void:
 	else:
 		route_timer -= delta
 		var pp := _player_pos()
-		if GameData.indoors(pp):            # вътре в общежитието: маршрутът тръгва от входа му
-			var di := clampi(int(round((pp.x - GameData.INTERIORS.x) / 600.0)), 0, GameData.DORMS.size() - 1)
-			pp = GameData.dorm_door(GameData.DORMS[di])
+		if GameData.indoors(pp):            # вътре: маршрутът тръгва от входа на сградата
+			var pi: int = post.post_at(pp)
+			if pi >= 0:
+				pp = post.spot("outside", pi)[0]
+			else:
+				var di := clampi(int(round((pp.x - GameData.INTERIORS.x) / 600.0)), 0, GameData.DORMS.size() - 1)
+				pp = GameData.dorm_door(GameData.DORMS[di])
 		var me := Vector2(pp.x, pp.z)
 		var changed := route_target == Vector3.INF or route_target.distance_to(tgt) > 5.0
 		if changed or (route_timer <= 0.0 and Router.distance_to(route, me) > 35.0):
@@ -1081,11 +1104,12 @@ func _process(delta: float) -> void:
 	if wind_rotors != null:
 		for r in wind_rotors.get_children():
 			(r as Node3D).rotate_object_local(Vector3.BACK, delta * 0.9)
-	hud.set_speed(truck.speed_kmh())
+	hud.set_speed(bike.speed_kmh() if riding else truck.speed_kmh())
 	var can_play: bool = playing and not hud.is_chat_open() and not settings_menu.is_open() and not showroom.active and not char_creator.active
 	truck.controlled = can_play and walker == null
 	if walker != null:
-		walker.controlled = can_play and not dorm.any_ui_open()
+		walker.controlled = can_play and not dorm.any_ui_open() and not riding
+		bike.controlled = riding and can_play and not dorm.any_ui_open()
 		walker.stick = touch.stick
 		walker.run_held = Input.is_action_pressed("run")
 	_update_door()
@@ -1156,7 +1180,7 @@ func _process(delta: float) -> void:
 	if gps_target != Vector3.INF:
 		t = gps_target
 		var pp := _player_pos()
-		if Vector2(pp.x - t.x, pp.z - t.z).length() < 30.0:
+		if Vector2(pp.x - t.x, pp.z - t.z).length() < 30.0 and not post_on:
 			hud.toast("Пристигна: %s" % gps_name, Color(0.6, 1.0, 0.6))
 			_set_waypoint(Vector3.INF, "")
 			t = truck.global_position
@@ -1169,7 +1193,9 @@ func _process(delta: float) -> void:
 	clock_label.text = daynight.clock_text()
 	beacon.visible = minimap.target != Vector3.INF and truck.global_position.distance_to(t) > 25.0
 	# карта с поръчката – само когато има ремарке (закачено или точно зад камиона)
-	hud.job_card.visible = walker == null and (attached != null or _attach_candidate() != null)
+	hud.job_card.visible = (walker == null and (attached != null or _attach_candidate() != null)) or (walker != null and post_on)
+	if walker != null and post_on:
+		_post_card()
 
 
 # ---------------------------------------------------------------- запис
@@ -1215,6 +1241,8 @@ func _notification(what: int) -> void:
 # ---------------------------------------------------------------- пеша
 
 func _player_pos() -> Vector3:
+	if riding:
+		return bike.global_position
 	return walker.global_position if walker != null else truck.global_position
 
 
@@ -1225,8 +1253,14 @@ func _door_point() -> Vector3:
 ## Бутонът СЛЕЗ (спрял камион) / КАЧИ СЕ (до вратата на шофьора)
 func _update_door() -> void:
 	var text := ""
-	var mk: Dictionary = dorm.marker_at(walker.global_position) if walker != null else {}
-	if not mk.is_empty() and playing and not dorm.any_ui_open():
+	var mk: Dictionary = dorm.marker_at(walker.global_position) if walker != null and not riding else {}
+	if riding:
+		var bmk: Dictionary = dorm.marker_at(bike.global_position)
+		if playing and bike.speed_kmh() < 3.0:
+			text = "ПРЕДАЙ" if (not bmk.is_empty() and bmk["action"] == "deliver") else "СЛЕЗ"
+	elif walker != null and bike != null and playing and mk.is_empty() and walker.global_position.distance_to(bike.global_position) < 1.8:
+		text = "КАРАЙ"
+	elif not mk.is_empty() and playing and not dorm.any_ui_open():
 		text = MARKER_BUTTON.get(mk["action"], "")
 		if mk["action"] == "door":
 			text = "ВЛЕЗ" if dorm.can_enter(mk["args"][0], mk["args"][1]) else ""
@@ -1245,10 +1279,21 @@ func _update_door() -> void:
 func _door_action() -> void:
 	if not playing or showroom.active or char_creator.active or dorm.any_ui_open():
 		return
+	if riding:
+		if bike.speed_kmh() < 3.0:
+			var bmk: Dictionary = dorm.marker_at(bike.global_position)
+			if not bmk.is_empty() and bmk["action"] == "deliver":
+				_marker_action(bmk)
+			else:
+				_bike_off()
+		return
 	if walker != null:
 		var mk: Dictionary = dorm.marker_at(walker.global_position)
 		if not mk.is_empty():
 			_marker_action(mk)
+			return
+		if bike != null and walker.global_position.distance_to(bike.global_position) < 1.8:
+			_bike_on()
 			return
 	if walker == null:
 		if truck.speed_kmh() < 2.0 and truck.global_transform.basis.y.y > 0.7:
@@ -1261,7 +1306,7 @@ func _make_walker() -> void:
 	walker = preload("res://scripts/walker.gd").new()
 	walker.name = "Walker"
 	add_child(walker)
-	walker.set_look(look if not look.is_empty() else preload("res://scripts/character.gd").default_look())
+	walker.set_look(_shown_look())
 	walker.cam = cam
 	cam.mode = 0
 	cam.target = walker
@@ -1326,13 +1371,23 @@ func admin_repair() -> void:
 # ---------------------------------------------------------------- общежитието
 
 const MARKER_BUTTON := {"enter": "ВЛЕЗ", "exit": "ИЗЛЕЗ", "elevator": "АСАНСЬОР", "door": "ВЛЕЗ",
-	"room_exit": "ИЗЛЕЗ", "wardrobe": "ГАРДЕРОБ", "desk": "БЮРО"}
+	"room_exit": "ИЗЛЕЗ", "wardrobe": "ГАРДЕРОБ", "desk": "БЮРО", "post_enter": "ВЛЕЗ", "post_exit": "ИЗЛЕЗ",
+	"post_job": "ГИШЕ", "post_parcels": "ПРАТКИ", "deliver": "ПРЕДАЙ"}
 
 
 ## Начало на играта: в стаята, камионът – на паркинга пред общежитието
 func _spawn_home() -> void:
+	if riding:
+		_bike_off()
 	if walker != null:
 		_board()
+	# колелото – до входа на общежитието
+	if bike == null:
+		bike = preload("res://scripts/bike.gd").new()
+		bike.name = "Bike"
+		add_child(bike)
+	var dir: Vector3 = GameData.DORMS[my_dorm]["dir"]
+	bike.place(GameData.dorm_world(my_dorm, Vector3(5.5, 0.3, 9.4)), atan2(dir.x, dir.z) + PI * 0.5)
 	if attached != null:
 		_release_joint()
 	truck.global_transform = GameData.dorm_parking(my_dorm, my_room)
@@ -1383,6 +1438,17 @@ func _marker_action(mk: Dictionary) -> void:
 				_show_desk()
 			else:
 				hud.toast("Това не е твоята стая.", Color(1, 0.6, 0.5))
+		"post_enter":
+			post.ensure_inside(a[0])
+			_teleport(post.spot("inside", a[0]))
+		"post_exit":
+			_teleport(post.spot("outside", a[0]))
+		"post_job":
+			_post_job_toggle(a[0])
+		"post_parcels":
+			_post_take(a[0])
+		"deliver":
+			_post_deliver(a[1])
 
 
 func _show_desk() -> void:
@@ -1444,3 +1510,169 @@ func _set_waypoint(pos: Vector3, place_name: String) -> void:
 		hud.toast("Маршрутът е изчистен", Color(0.8, 0.85, 0.95))
 	else:
 		hud.toast("GPS: %s" % place_name, Color(1.0, 0.85, 0.4))
+
+
+# ---------------------------------------------------------------- колелото
+
+func _bike_on() -> void:
+	riding = true
+	walker.process_mode = Node.PROCESS_MODE_DISABLED
+	walker.visible = false
+	walker.collision_layer = 0
+	walker.collision_mask = 0
+	bike.mount(walker.body)
+	cam.target = bike
+	cam.yaw = 0.0
+	cam.pitch = 0.0
+	touch.set_on_foot(false)
+	touch.set_bike(true)
+	hud.speedo.visible = true
+	minimap.truck = bike
+	world_map.truck = bike
+	minimap.heading_fn = Callable()
+	world_map.heading_fn = Callable()
+
+
+func _bike_off() -> void:
+	riding = false
+	var body: Node3D = bike.dismount()
+	body.reparent(walker, false)
+	body.position = Vector3.ZERO
+	body.rotation = Vector3(0, bike.yaw, 0)
+	var side := bike.global_transform.basis.x
+	walker.process_mode = Node.PROCESS_MODE_INHERIT
+	walker.visible = true
+	walker.collision_layer = 1
+	walker.collision_mask = 1
+	walker.place(bike.global_position + side * 0.8 + Vector3.UP * 0.2, bike.yaw)
+	cam.target = walker
+	cam.behind(bike.forward())
+	touch.set_bike(false)
+	touch.set_on_foot(true)
+	hud.speedo.visible = false
+	minimap.truck = walker
+	world_map.truck = walker
+	var cam_heading := func() -> Vector3: return -cam.global_transform.basis.z
+	minimap.heading_fn = cam_heading
+	world_map.heading_fn = cam_heading
+
+
+# ---------------------------------------------------------------- пощальон
+
+## Ефективният вид на персонажа (с униформа, когато е на работа)
+func _shown_look() -> Dictionary:
+	var l: Dictionary = (look if not look.is_empty() else preload("res://scripts/character.gd").default_look()).duplicate()
+	if post_on:
+		l["uniform"] = "post"
+	return l
+
+
+func _post_job_toggle(i: int) -> void:
+	if online_mode and net.online:
+		net.post_job(not post_on, i)
+	else:
+		_on_post_state(not post_on, i, [])
+
+
+func _post_take(i: int) -> void:
+	if not post_on:
+		hud.toast("Първо се запиши на гишето.", Color(1, 0.7, 0.5))
+		return
+	if not post_bag.is_empty():
+		hud.toast("Имаш още %d пратки в чантата." % post_bag.size(), Color(1, 0.85, 0.5))
+		return
+	if online_mode and net.online:
+		net.post_take(i)
+	else:
+		var ids := range(GameData.post_addresses(i).size())
+		ids.shuffle()
+		_on_post_state(true, i, ids.slice(0, GameData.POST_BAG))
+
+
+func _post_deliver(addr: int) -> void:
+	if online_mode and net.online:
+		net.post_deliver(addr)
+	else:
+		if not (addr in post_bag):
+			return
+		var pay := GameData.post_pay(post_i, addr)
+		solo_money += pay
+		money = solo_money
+		hud.set_money(money, deliveries)
+		_save()
+		var bag := post_bag.duplicate()
+		bag.erase(addr)
+		_on_post_answer(true, "", pay)
+		_on_post_state(true, post_i, bag)
+
+
+func _on_post_state(job: bool, i: int, bag: Array) -> void:
+	var was_on := post_on
+	post_on = job
+	post_i = i
+	post_bag = bag
+	if walker != null:
+		walker.set_look(_shown_look())
+	for mk in post_marks:
+		dorm.remove_marker(mk)
+	post_marks.clear()
+	if job:
+		var addrs: Array = GameData.post_addresses(i)
+		for a in bag:
+			post_marks.append(dorm._marker((addrs[a]["pos"] as Vector3) + Vector3(0, 0.05, 0), "ПРАТКА", "deliver", [i, a]))
+	if bike != null:
+		bike.set_cargo(job and not bag.is_empty())
+	if job and not was_on:
+		hud.toast("Назначен си за пощальон! Вземи пратките от „ПРАТКИ“.", Color(0.6, 1.0, 0.6))
+	elif not job and was_on:
+		hud.toast("Напусна смяната в пощата.", Color(0.8, 0.85, 0.95))
+		_set_waypoint(Vector3.INF, "")
+	if job:
+		_post_next_target()
+
+
+## GPS до най-близкия адрес от чантата (или обратно към пощата, ако е празна)
+func _post_next_target() -> void:
+	if post_bag.is_empty():
+		var door: Vector3 = post.spot("outside", post_i)[0]
+		gps_target = door
+		gps_name = GameData.POSTS[post_i]["name"]
+		world_map.waypoint = door
+		route_target = Vector3.INF
+		return
+	var me := _player_pos()
+	var best := -1
+	var bd := INF
+	for a in post_bag:
+		var p: Vector3 = GameData.post_addresses(post_i)[a]["pos"]
+		var d := Vector2(p.x - me.x, p.z - me.z).length()
+		if d < bd:
+			bd = d
+			best = a
+	var ad: Dictionary = GameData.post_addresses(post_i)[best]
+	gps_target = ad["pos"]
+	gps_name = ad["name"]
+	world_map.waypoint = gps_target
+	route_target = Vector3.INF
+
+
+func _on_post_answer(ok: bool, text: String, pay: int) -> void:
+	if ok:
+		parcels_done += 1
+		hud.toast("Пратката е предадена!  + $%d" % pay, Color(0.6, 1.0, 0.6))
+		Audio.sfx("click", -2.0)
+		if post_bag.size() <= 1:
+			hud.toast("Чантата е празна – върни се в пощата за още пратки.", Color(1, 0.85, 0.5))
+	elif text != "":
+		hud.toast(text, Color(1, 0.6, 0.5))
+
+
+func _post_card() -> void:
+	if post_bag.is_empty():
+		hud.set_job("Пощальон", "Чантата е празна – вземи пратки от „ПРАТКИ“ в пощата")
+		hud.set_job_info(Color(0.97, 0.72, 0.08), 0, -1.0, 0.0)
+	else:
+		var me := _player_pos()
+		var d := Vector2(gps_target.x - me.x, gps_target.z - me.z).length() if gps_target != Vector3.INF else 0.0
+		hud.set_job("Пощальон  ·  пратки: %d" % post_bag.size(), "Следваща: %s  ·  %s" % [gps_name, ("%.1f км" % (d / 1000.0)) if d > 1000.0 else "%d м" % int(d)])
+		hud.set_job_info(Color(0.97, 0.72, 0.08), 0, -1.0, 0.0)

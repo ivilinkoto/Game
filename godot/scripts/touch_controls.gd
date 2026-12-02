@@ -289,6 +289,12 @@ func set_on_foot(on: bool) -> void:
 	_layout()
 
 
+## На колелото: педали и завиване като при камиона, но без клаксон, мигачи и ръчна
+func set_bike(on: bool) -> void:
+	for id in ["horn", "blink_left", "blink_right", "hand"]:
+		buttons[id].visible = not on and not on_foot
+
+
 ## Бутонът СЛЕЗ / КАЧИ СЕ ("" = скрит)
 func set_door(text: String) -> void:
 	buttons["door"].visible = text != ""

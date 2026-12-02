@@ -96,6 +96,14 @@ const DORMS := [
 	{"name": "Общежитие Пловдив", "city": "Пловдив", "pos": Vector3(-120, 0, -47), "dir": Vector3(0, 0, -1)},
 	{"name": "Общежитие Бургас", "city": "Бургас", "pos": Vector3(2240, 0, 393), "dir": Vector3(0, 0, -1)},
 ]
+# Пощите: по една във всеки град (сграда + паркинг към улицата). Вътре – гишета (работа като
+# пощальон), пратки и съблекалня. Вътрешността е под картата, до общежитието на същия град.
+const POSTS := [
+	{"name": "Поща София", "city": "София", "pos": Vector3(-2360, 0, -307), "dir": Vector3(0, 0, -1)},
+	{"name": "Поща Пловдив", "city": "Пловдив", "pos": Vector3(120, 0, -57), "dir": Vector3(0, 0, -1)},
+	{"name": "Поща Бургас", "city": "Бургас", "pos": Vector3(2360, 0, 263), "dir": Vector3(0, 0, -1)},
+]
+const POST_SIZE := Vector2(24, 16)
 const DORM_FLOORS := 4
 const DORM_PER_FLOOR := 6
 const DORM_ROOMS := 24
@@ -106,13 +114,15 @@ const INTERIORS := Vector3(0, -800, 0)    # вътрешностите са по
 
 
 ## Всички места за картата и GPS-а: {"kind": dorm/depot/fuel/service, "name", "pos", "city"}
-const PLACE_KINDS := [["dorm", "Общежития"], ["depot", "Компании и складове"], ["fuel", "Бензиностанции"], ["service", "Автосервизи"]]
+const PLACE_KINDS := [["dorm", "Общежития"], ["post", "Пощи"], ["depot", "Компании и складове"], ["fuel", "Бензиностанции"], ["service", "Автосервизи"]]
 
 
 static func places() -> Array:
 	var out := []
 	for d in DORMS:
 		out.append({"kind": "dorm", "name": d["name"], "pos": dorm_door(d), "city": d["city"]})
+	for p in POSTS:
+		out.append({"kind": "post", "name": p["name"], "pos": (p["pos"] as Vector3) + (p["dir"] as Vector3) * 12.0, "city": p["city"]})
 	for d in DEPOTS:
 		out.append({"kind": "depot", "name": d["name"], "pos": d["pos"], "city": d["city"]})
 	for s in STATIONS:
@@ -126,6 +136,73 @@ static func places() -> Array:
 static func dorm_door(d: Dictionary) -> Vector3:
 	var dir: Vector3 = d["dir"]
 	return (d["pos"] as Vector3) + dir * 20.0
+
+
+# Пощальон: адреси в града на пощата (на тротоара пред сградите), заплащане за пратка
+const POST_PAY_BASE := 40
+const POST_PAY_PER_KM := 60
+const POST_BAG := 5
+const STREETS_X := ["ул. „Шипка“", "ул. „Раковски“", "ул. „Гладстон“", "ул. „Оборище“", "ул. „Христо Ботев“"]
+const STREETS_Z := ["бул. „Васил Левски“", "ул. „Иван Вазов“", "ул. „Славянска“", "ул. „Гео Милев“", "ул. „Граф Игнатиев“", "ул. „Цар Симеон“"]
+static var _addr_cache := {}
+
+
+## Адресите за доставка в града на пощата i: [{"pos": Vector3, "name": String}]
+static func post_addresses(i: int) -> Array:
+	if _addr_cache.has(i):
+		return _addr_cache[i]
+	var city_name: String = POSTS[i]["city"]
+	var out := []
+	for c in CITIES:
+		if c["name"] != city_name:
+			continue
+		var xs: Array = c["xs"]
+		var zs: Array = c["zs"]
+		for bi in xs.size() - 1:
+			for bj in zs.size() - 1:
+				var x0 := float(xs[bi]) + 8.0
+				var x1 := float(xs[bi + 1]) - 8.0
+				var z0 := float(zs[bj]) + 8.0
+				var z1 := float(zs[bj + 1]) - 8.0
+				var mid := Vector3((x0 + x1) / 2.0, 0, (z0 + z1) / 2.0)
+				var skip := false
+				for d in DORMS + POSTS:
+					var p: Vector3 = d["pos"]
+					if absf(p.x - mid.x) < 60.0 and absf(p.z - mid.z) < 60.0:
+						skip = true
+				if skip:
+					continue
+				# по две къщи на всяка страна на квартала, на тротоара пред тях
+				for k in 2:
+					var u := 0.3 + 0.4 * k
+					var num := (bi * 10 + bj * 4 + k * 2) % 60 + 1
+					out.append({"pos": Vector3(lerpf(x0, x1, u), 0, z0), "name": "%s %d" % [STREETS_Z[bj % STREETS_Z.size()], num]})
+					out.append({"pos": Vector3(lerpf(x0, x1, u), 0, z1), "name": "%s %d" % [STREETS_Z[(bj + 1) % STREETS_Z.size()], num + 1]})
+					out.append({"pos": Vector3(x0, 0, lerpf(z0, z1, u)), "name": "%s %d" % [STREETS_X[bi % STREETS_X.size()], num + 2]})
+					out.append({"pos": Vector3(x1, 0, lerpf(z0, z1, u)), "name": "%s %d" % [STREETS_X[(bi + 1) % STREETS_X.size()], num + 3]})
+	_addr_cache[i] = out
+	return out
+
+
+## Заплащане за пратка до адрес (по-далеч от пощата – повече)
+static func post_pay(i: int, addr: int) -> int:
+	var a: Vector3 = post_addresses(i)[addr]["pos"]
+	var p: Vector3 = POSTS[i]["pos"]
+	return POST_PAY_BASE + int(round(Vector2(a.x - p.x, a.z - p.z).length() / 1000.0 * POST_PAY_PER_KM))
+
+
+static func post_basis(i: int) -> Basis:
+	var dir: Vector3 = POSTS[i]["dir"]
+	return Basis(Vector3.UP, atan2(dir.x, dir.z))
+
+
+static func post_world(i: int, local: Vector3) -> Vector3:
+	return (POSTS[i]["pos"] as Vector3) + post_basis(i) * local
+
+
+## Салонът на пощата (под картата)
+static func post_space(i: int) -> Vector3:
+	return INTERIORS + Vector3(i * 600.0 + 300.0, 0, 0)
 
 
 ## Номер на стаята, както пише на вратата (101 … 406)

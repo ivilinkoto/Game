@@ -114,6 +114,12 @@ func _draw() -> void:
 		if q.distance_to(mid) > r - 8:
 			q = mid + (q - mid).normalized() * (r - 8)        # на ръба, за да се знае посоката
 		MapIcons.station(self, q, "service", 9.0)
+	for po in GameData.POSTS:
+		var pp: Vector3 = po["pos"]
+		var q := _to_map(Vector2(pp.x, pp.z), center, rot)
+		if q.distance_to(mid) > r - 8:
+			q = mid + (q - mid).normalized() * (r - 8)
+		MapIcons.post(self, q, 9.0)
 	for dm in GameData.DORMS:
 		var dp: Vector3 = dm["pos"]
 		var q := _to_map(Vector2(dp.x, dp.z), center, rot)

@@ -114,18 +114,23 @@ func _physics_process(delta: float) -> void:
 	var moving := true
 	if target is RigidBody3D:
 		moving = (target as RigidBody3D).linear_velocity.length() > 2.0
+	elif "is_bike" in target:
+		moving = absf(target.speed) > 1.5
 	if idle_time > RETURN_DELAY and moving and touches.is_empty() and not mouse_drag and not (target is CharacterBody3D):
 		var k := clampf(delta * 1.5, 0.0, 1.0)
 		yaw = lerp_angle(yaw, 0.0, k)
 		pitch = lerpf(pitch, 0.0, k)
 
-	if target is CharacterBody3D:
+	var on_bike := "is_bike" in target
+	if target is CharacterBody3D and not on_bike:
 		_foot_view(delta)
 		return
+	if on_bike and mode == CAB_MODE:
+		mode = 0
 	if mode == CAB_MODE:
 		_cab_view()
 		return
-	var cfg: Vector2 = MODES[mode]
+	var cfg: Vector2 = MODES[mode] * (0.38 if on_bike else 1.0)
 	zoom = lerpf(zoom, 1.75 if with_trailer else 1.0, clampf(delta * 1.5, 0.0, 1.0))
 	cfg = Vector2(cfg.x * zoom, cfg.y * (0.6 + 0.4 * zoom))
 	var free := absf(yaw) > 0.05 or absf(pitch) > 0.05

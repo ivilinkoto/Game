@@ -352,6 +352,12 @@ func _draw_map() -> void:
 		MapIcons.station(c, q, "service", 13.0)
 		if zoom > 0.18:
 			_tag(q + Vector2(18, 6), st["name"], Color(0.6, 1.0, 0.7))
+	for po in (GameData.POSTS if not hidden.get("post", false) else []):
+		var p: Vector3 = po["pos"]
+		var q := _to_screen(Vector2(p.x, p.z))
+		MapIcons.post(c, q, 13.0)
+		if zoom > 0.18:
+			_tag(q + Vector2(18, 6), po["name"], Color(1.0, 0.85, 0.4))
 	for dm in (GameData.DORMS if not hidden.get("dorm", false) else []):
 		var p: Vector3 = dm["pos"]
 		var q := _to_screen(Vector2(p.x, p.z))

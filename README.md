@@ -64,6 +64,8 @@
 - Пешеходци: `blender --background --python models/src/build_people.py -- <mpfb>/data <system_assets> models/people`
 - Персонажи на играчите: `blender --background --python models/src/build_characters.py -- <mpfb>/data <system_assets> models/characters assets/people`
 - Бягане (запис на движение, CMU): изтегли `35.asf` и `35_17.amc` от http://mocap.cs.cmu.edu/subjects/35/ в една папка и пусни строенето на персонажите с `CS_MOCAP=<папката>` (без нея бягането е процедурно)
+- Поща (сграда и салон): `blender --background --python models/src/build_post.py -- models/post`
+- Колело: `blender --background --python models/src/build_bike.py -- models/bike`
 - Общежитие (сграда, фоайе, етаж, стая): `blender --background --python models/src/build_dorm.py -- models/dorm`
   (данни: папката `data/` от MPFB 2 – https://extensions.blender.org/add-ons/mpfb/ и
   MakeHuman system assets – https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip;

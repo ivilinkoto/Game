@@ -58,6 +58,10 @@ func _init(builder) -> void:
 		var p: Vector3 = s["pos"]
 		blockers.append([Vector2(p.x, p.z), 50.0 if s["kind"] == "service" else 34.0])
 	blockers.append([Vector2(2520, 690), 70.0])
+	for po in GD.POSTS:
+		var pp: Vector3 = po["pos"]
+		blockers.append([Vector2(pp.x, pp.z), 18.0])
+		blockers.append([Vector2(pp.x, pp.z) + Vector2(0, -18.0), 16.0])
 	for dm in GD.DORMS:
 		var p: Vector3 = dm["pos"]
 		blockers.append([Vector2(p.x, p.z), 24.0])
@@ -241,7 +245,13 @@ func _plan_city(c: Dictionary) -> void:
 			var dp: Vector3 = d["pos"]
 			if r.grow(10.0).has_point(Vector2(dp.x, dp.z)):
 				st = "dorm"
+		for d in GD.POSTS:
+			var pp: Vector3 = d["pos"]
+			if r.grow(10.0).has_point(Vector2(pp.x, pp.z)):
+				st = "post"
 		match st:
+			"post":
+				_post_block(r)
 			"dorm":
 				_dorm_block(r)
 			"perimeter":
@@ -268,6 +278,21 @@ func _plan_city(c: Dictionary) -> void:
 
 
 # ---- видове квартали
+
+## Поща: сградата (модел, слага се в играта), паркинг отпред, градинка и магазинчета отзад
+func _post_block(r: Rect2) -> void:
+	var c := r.get_center()
+	pads.append(["paving", r.grow(1.0)])
+	pads.append(["parking", Rect2(c.x - 26.0, r.position.y - 6.0, 52.0, 21.0)])
+	for side in [-1.0, 1.0]:
+		for k in 3:
+			_car(Vector2(c.x + side * (16.0 + k * 2.8), r.position.y + 6.0), 0.0)
+	for k in 12:
+		var p := Vector2(r.position.x + 6.0 + rng.randf() * (r.size.x - 12.0), r.position.y + 45.0 + rng.randf() * (r.size.y - 50.0))
+		add(["tree_round", "bush", "tree_round"][rng.randi() % 3], p, rng.randf() * TAU, _pick(PAL_LEAF), rng.randf_range(0.8, 1.3), false)
+	for k in 2:
+		add("lamp", Vector2(c.x - 20.0 + k * 40.0, r.position.y + 1.0), 0.0, Color.WHITE, 0.6, false)
+
 
 ## Общежитие: сградата (модел, слага се в играта), паркинг пред нея към улицата, двор с дървета отзад
 func _dorm_block(r: Rect2) -> void:

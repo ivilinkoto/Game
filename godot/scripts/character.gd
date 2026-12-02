@@ -25,6 +25,12 @@ void fragment() {
 }
 """
 
+## Работни униформи: облекло + текстура (look["uniform"]); облича се над избраните дрехи
+const UNIFORMS := {
+	"post": {"male": ["work", "res://assets/people/uniforms/post_male.png"],
+		"female": ["tee", "res://assets/people/uniforms/post_female.png"]},
+}
+
 static var _meta := {}
 static var _scenes := {}
 static var _hair_shader: Shader
@@ -91,6 +97,8 @@ static func sanitize(l: Variant) -> Dictionary:
 	d["heavy"] = clampf(float(l.get("heavy", 0.0)), -1.0, 1.0)
 	d["muscle"] = clampf(float(l.get("muscle", 0.3)), 0.0, 1.0)
 	d["height"] = clampf(float(l.get("height", 1.0)), 0.92, 1.08)
+	if str(l.get("uniform", "")) in UNIFORMS:
+		d["uniform"] = str(l["uniform"])
 	return d
 
 
@@ -100,16 +108,19 @@ func apply(l: Variant) -> void:
 	if g != _gender:
 		_load_model(g)
 	var m: Dictionary = meta()[g]
+	var uni: String = look.get("uniform", "")
+	var outfit: String = UNIFORMS[uni][g][0] if uni != "" else look["outfit"]
 	var hide := []
 	for o in m["outfits"]:
-		if o["id"] == look["outfit"]:
+		if o["id"] == outfit:
 			hide = o["hide"]
 	var hw: float = look["heavy"]
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
 		var n := String(mi.name)
 		var vis := true
 		if n.begins_with("Outfit_"):
-			vis = n == "Outfit_" + look["outfit"]
+			vis = n == "Outfit_" + outfit
+			_uniform_tex(mi, UNIFORMS[uni][g][1] if (vis and uni != "") else "")
 		elif n.begins_with("Hair_"):
 			vis = n == "Hair_" + look["hair"]
 			if vis:
@@ -126,6 +137,20 @@ func apply(l: Variant) -> void:
 	if eye_mi:
 		(eye_mi.get_surface_override_material(0) as StandardMaterial3D).albedo_texture = load("res://assets/people/eyes/%s.jpg" % look["eyes"])
 	model.scale = Vector3.ONE * float(look["height"])
+
+
+## Текстура на униформата върху плата на облеклото ("" = собствената)
+func _uniform_tex(mi: MeshInstance3D, path: String) -> void:
+	for si in mi.mesh.get_surface_count():
+		var src := mi.mesh.surface_get_material(si) as StandardMaterial3D
+		if src == null or not ("suit" in src.resource_name):
+			continue
+		if path == "":
+			mi.set_surface_override_material(si, null)
+		else:
+			var mat := src.duplicate() as StandardMaterial3D
+			mat.albedo_texture = load(path)
+			mi.set_surface_override_material(si, mat)
 
 
 func _load_model(g: String) -> void:

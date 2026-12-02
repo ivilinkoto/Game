@@ -176,6 +176,12 @@ func _process(delta: float) -> void:
 			icon.position.y = 1.0 + sin(t * 3.0) * 0.06
 
 
+func remove_marker(mk: Dictionary) -> void:
+	if mk.has("node") and is_instance_valid(mk["node"]):
+		(mk["node"] as Node).queue_free()
+	markers.erase(mk)
+
+
 ## Маркерът, в който стои играчът (или празен речник)
 func marker_at(p: Vector3) -> Dictionary:
 	for mk in markers:

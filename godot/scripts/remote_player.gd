@@ -37,6 +37,8 @@ var voice_pb: AudioStreamGeneratorPlayback
 var voice_until := 0.0
 var person: Node3D             # персонажът, когато играчът е пеша
 var on_foot := false
+var rbike: Node3D               # колелото, когато играчът кара
+var bike_wheel := 0.0
 var f_pos := Vector3.ZERO
 var f_yaw := 0.0
 var f_speed := 0.0
@@ -127,6 +129,7 @@ func apply_state(data: PackedFloat32Array) -> void:
 		head_mat.emission_energy_multiplier = 5.0 if data[18] > 0.5 else 1.5
 	flags = int(data[19]) if data.size() > 19 else 0
 	var foot := data.size() > 24 and data[20] > 0.5
+	var on_bike := data.size() > 24 and data[20] > 1.5
 	if foot:
 		f_pos = Vector3(data[21], data[22], data[23])
 		f_yaw = data[24]
@@ -139,7 +142,17 @@ func apply_state(data: PackedFloat32Array) -> void:
 	elif not foot and person != null:
 		person.queue_free()
 		person = null
+		rbike = null
 	on_foot = foot
+	if person != null:
+		if on_bike and rbike == null:
+			rbike = load("res://models/bike/bike.glb").instantiate()
+			for sb in rbike.find_children("*", "StaticBody3D", true, false):
+				sb.queue_free()
+			person.add_child(rbike)
+		elif not on_bike and rbike != null:
+			rbike.queue_free()
+			rbike = null
 	t_pos = Vector3(data[0], data[1], data[2])
 	t_rot = Quaternion(data[3], data[4], data[5], data[6]).normalized()
 	has_trailer = data[7] > 0.5
@@ -204,7 +217,20 @@ func _physics_process(delta: float) -> void:
 		person.global_position = before.lerp(f_pos, k)
 		person.rotation.y = lerp_angle(person.rotation.y, f_yaw, k)
 		f_speed = lerpf(f_speed, Vector2(person.global_position.x - before.x, person.global_position.z - before.z).length() / maxf(delta, 0.001), clampf(delta * 6.0, 0.0, 1.0))
-		person.play_move(f_speed if f_speed > 0.3 else 0.0)
+		if rbike != null:
+			# на колело: педалира според скоростта, колелата и курбелът се въртят
+			var cad := clampf(f_speed / 4.7, 0.0, 2.5)
+			person.play("ride", maxf(cad, 0.0001))
+			bike_wheel += f_speed / 0.34 * delta
+			for wn in ["WheelF", "WheelR"]:
+				var w := rbike.find_child(wn, true, false) as Node3D
+				if w:
+					w.rotation.x = bike_wheel
+			var cr := rbike.find_child("Crank", true, false) as Node3D
+			if cr and person.anim and person.anim.current_animation == "ride":
+				cr.rotation.x = person.anim.current_animation_position / person.anim.current_animation_length * TAU
+		else:
+			person.play_move(f_speed if f_speed > 0.3 else 0.0)
 		name_label.global_position = person.global_position + Vector3(0, 2.2, 0)
 	# гласът – от персонажа (пеша) или от кабината
 	if voice != null:

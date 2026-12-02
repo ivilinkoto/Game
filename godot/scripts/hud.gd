@@ -229,8 +229,13 @@ func _build_job() -> void:
 
 ## Заглавие и подсказка (без поръчка)
 func set_job(title: String, hint: String) -> void:
+	if job_label.text == title and hint_label.text == hint:
+		return
 	job_label.text = title
 	hint_label.text = hint
+	# картата – колкото е текстът (иначе остава висока от по-ранна подредба)
+	job_card.size.y = 0
+	job_card.call_deferred("reset_size")
 
 
 ## Данни за текущата поръчка: цвят на товара, заплащане, изминат дял (0..1, <0 = скрит), оставащи км

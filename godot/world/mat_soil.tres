@@ -1,18 +1,18 @@
 [gd_resource type="StandardMaterial3D" load_steps=5 format=3]
 
-[ext_resource type="Texture2D" path="res://assets/pbr/soil/albedo.jpg" id="1_wl5w6"]
-[ext_resource type="Texture2D" path="res://assets/pbr/soil/ao.jpg" id="2_cdamg"]
-[ext_resource type="Texture2D" path="res://assets/pbr/soil/normal.jpg" id="3_8k44m"]
-[ext_resource type="Texture2D" path="res://assets/pbr/soil/rough.jpg" id="4_av5kf"]
+[ext_resource type="Texture2D" path="res://assets/pbr/soil/albedo.jpg" id="1_rer1f"]
+[ext_resource type="Texture2D" path="res://assets/pbr/soil/ao.jpg" id="2_dx3rf"]
+[ext_resource type="Texture2D" path="res://assets/pbr/soil/normal.jpg" id="3_wfind"]
+[ext_resource type="Texture2D" path="res://assets/pbr/soil/rough.jpg" id="4_3csxj"]
 
 [resource]
-albedo_texture = ExtResource("1_wl5w6")
-roughness_texture = ExtResource("4_av5kf")
+albedo_texture = ExtResource("1_rer1f")
+roughness_texture = ExtResource("4_3csxj")
 normal_enabled = true
-normal_texture = ExtResource("3_8k44m")
+normal_texture = ExtResource("3_wfind")
 ao_enabled = true
 ao_light_affect = 0.4
-ao_texture = ExtResource("2_cdamg")
+ao_texture = ExtResource("2_dx3rf")
 uv1_scale = Vector3(0.166667, 0.166667, 0.166667)
 uv1_triplanar = true
 uv1_triplanar_sharpness = 4.0

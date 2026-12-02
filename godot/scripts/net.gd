@@ -22,11 +22,13 @@ signal time_changed(offset: float)
 signal service_answer(ok: bool, text: String, profile: Dictionary)
 signal traffic_received(data: PackedFloat32Array)
 signal dorm_received(dorm: int, rooms: Dictionary)
+signal post_received(job: bool, post: int, bag: Array)
+signal post_answer(ok: bool, text: String, pay: int)
 
 const PORT := 7780
 const MAX_PLAYERS := 64
 const SEND_INTERVAL := 1.0 / 15.0
-const PROTOCOL := "cs-0.10"
+const PROTOCOL := "cs-0.11"
 const STATE_SIZE := 25          # ... 20: пеша (0/1), 21-23: позиция пеша, 24: посока
 const OFFER_RESPAWN := 20.0        # секунди до нова поръчка на базата
 const MAX_SPEED := 32.0            # м/с (~115 км/ч) – по-бърза доставка е невъзможна
@@ -68,6 +70,7 @@ var jobs := {}                     # id -> поръчка + "started"
 var time_offset := 0.0             # изместване на часа (команди /day, /night, /time)
 var rent_timer := 0.0
 var mute_timer := 0.0
+var post_jobs := {}                # id -> {"post": i, "bag": [адреси]} (пощальони на смяна)
 var voice_count := {}              # id -> [секунда, пакети] (ограничение)
 const VOICE_RANGE := 80.0
 const Voice := preload("res://scripts/voice.gd")
@@ -186,6 +189,7 @@ func _on_peer_left(id: int) -> void:
 	last_state.erase(id)
 	if jobs.has(id):
 		jobs.erase(id)       # поръчката се губи; базата вече чака нова
+	post_jobs.erase(id)
 	if not sessions.has(id):
 		return
 	var nick: String = players[id]["name"]
@@ -730,6 +734,123 @@ func _command(id: int, text: String) -> void:
 						player_level.rpc_id(other, pid, new_lvl)
 		_:
 			_say(id, "Непозната команда. Напиши /help")
+
+
+# ================================================================ пощальон
+
+func post_job(start: bool, post: int) -> void:
+	if online:
+		post_job_rpc.rpc_id(1, start, post)
+
+
+func post_take(post: int) -> void:
+	if online:
+		post_take_rpc.rpc_id(1, post)
+
+
+func post_deliver(addr: int) -> void:
+	if online:
+		post_deliver_rpc.rpc_id(1, addr)
+
+
+func _near_post(id: int, post: int) -> bool:
+	if post < 0 or post >= GameData.POSTS.size() or not last_state.has(id):
+		return false
+	return _voice_pos(last_state[id]).distance_to(GameData.post_space(post)) < 16.0
+
+
+## Външният вид, който виждат другите (с униформата, ако е на работа)
+func _shown_look(id: int) -> Dictionary:
+	var l: Dictionary = (accounts.accounts[sessions[id]].get("look", {}) as Dictionary).duplicate()
+	if post_jobs.has(id):
+		l["uniform"] = "post"
+	return l
+
+
+func _broadcast_look(id: int) -> void:
+	var l := _shown_look(id)
+	if players.has(id):
+		players[id]["look"] = l
+	for pid in sessions:
+		if pid != id:
+			player_look.rpc_id(pid, id, l)
+
+
+@rpc("any_peer", "reliable")
+func post_job_rpc(start: bool, post: int) -> void:
+	if not is_server:
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not sessions.has(id):
+		return
+	if start:
+		if not _near_post(id, post):
+			post_result.rpc_id(id, false, "Трябва да си на гишето в пощата.", 0)
+			return
+		post_jobs[id] = {"post": post, "bag": []}
+	else:
+		post_jobs.erase(id)
+	_broadcast_look(id)
+	post_state.rpc_id(id, post_jobs.has(id), post, [])
+
+
+@rpc("any_peer", "reliable")
+func post_take_rpc(post: int) -> void:
+	if not is_server:
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not post_jobs.has(id):
+		post_result.rpc_id(id, false, "Първо се запиши на гишето.", 0)
+		return
+	if not _near_post(id, post):
+		return
+	var job: Dictionary = post_jobs[id]
+	if not (job["bag"] as Array).is_empty():
+		post_result.rpc_id(id, false, "Имаш още пратки в чантата.", 0)
+		return
+	var n := GameData.post_addresses(post).size()
+	var ids := range(n)
+	ids.shuffle()
+	job["post"] = post
+	job["bag"] = ids.slice(0, mini(GameData.POST_BAG, n))
+	post_state.rpc_id(id, true, post, job["bag"])
+
+
+@rpc("any_peer", "reliable")
+func post_deliver_rpc(addr: int) -> void:
+	if not is_server:
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if not post_jobs.has(id) or not last_state.has(id):
+		return
+	var job: Dictionary = post_jobs[id]
+	var bag: Array = job["bag"]
+	if not (addr in bag):
+		return
+	var a: Vector3 = GameData.post_addresses(int(job["post"]))[addr]["pos"]
+	var p := _voice_pos(last_state[id])
+	if Vector2(p.x - a.x, p.z - a.z).length() > 8.0 or absf(p.y - a.y) > 20.0:
+		post_result.rpc_id(id, false, "Не си на адреса.", 0)
+		return
+	bag.erase(addr)
+	var pay := GameData.post_pay(int(job["post"]), addr)
+	var acc: Dictionary = accounts.accounts[sessions[id]]
+	acc["money"] = int(acc["money"]) + pay
+	acc["parcels"] = int(acc.get("parcels", 0)) + 1
+	accounts.save()
+	profile_push.rpc_id(id, _profile(id))
+	post_result.rpc_id(id, true, "", pay)
+	post_state.rpc_id(id, true, int(job["post"]), bag)
+
+
+@rpc("authority", "reliable")
+func post_state(job: bool, post: int, bag: Array) -> void:
+	post_received.emit(job, post, bag)
+
+
+@rpc("authority", "reliable")
+func post_result(ok: bool, text: String, pay: int) -> void:
+	post_answer.emit(ok, text, pay)
 
 
 # ================================================================ гласов чат
