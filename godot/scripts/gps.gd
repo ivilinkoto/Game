@@ -1,6 +1,6 @@
 extends CanvasLayer
-## GPS: списък с места (общежития, компании, бензиностанции, автосервизи) с разстоянието до тях.
-## Избереш ли място – маршрутът до него се показва на миникартата, голямата карта и навигацията.
+## GPS: категории като големи плочки → списък с места (разстояние, град) → „ИЗБЕРИ“.
+## Избраното място: линия по пътя (миникарта, карта, навигация) и указател горе вдясно (nav_banner.gd).
 
 signal chosen(pos: Vector3, name: String)        # Vector3.INF = изчисти маршрута
 signal closed
@@ -9,20 +9,33 @@ const GameData := preload("res://scripts/game_data.gd")
 const MapIcons := preload("res://scripts/map_icons.gd")
 const UI := preload("res://scripts/ui_theme.gd")
 
-var list: VBoxContainer
-var current_l: Label
-var clear_btn: Button
-var tabs := {}
-var kind := "dorm"
+## [вид, заглавие, подзаглавие, цвят]
+const CATS := [
+	["important", "Важни места", "стая, камион, колело", Color(1.0, 0.62, 0.16)],
+	["dorm", "Общежития", "своя стая и наем", Color(0.55, 0.38, 0.86)],
+	["post", "Пощи", "работа като пощальон", Color(0.97, 0.72, 0.08)],
+	["depot", "Компании", "складове и товари", Color(0.3, 0.7, 1.0)],
+	["fuel", "Бензиностанции", "гориво", Color(0.2, 0.66, 0.42)],
+	["service", "Автосервизи", "ремонт и шоурум", Color(0.2, 0.5, 0.88)],
+]
+
 var from := Vector3.ZERO
 var current_name := ""
+var extras := []                 # „важните места“ от играта: [{kind, name, pos, city, icon}]
+var page_tiles: Control
+var page_list: Control
+var list: VBoxContainer
+var list_title: Label
+var current_l: Label
+var clear_btn: Button
+var tiles := {}
 
 
 func _ready() -> void:
 	layer = 22
 	visible = false
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.45)
+	dim.color = Color(0, 0, 0, 0.5)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	dim.gui_input.connect(func(ev):
@@ -30,21 +43,22 @@ func _ready() -> void:
 			close())
 	add_child(dim)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UI.glass(20, Color(0.03, 0.045, 0.07, 0.94), Color(1, 1, 1, 0.1), 20))
+	panel.add_theme_stylebox_override("panel", UI.glass(22, Color(0.03, 0.045, 0.07, 0.95), Color(1, 1, 1, 0.1), 22))
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	panel.custom_minimum_size = Vector2(720, 560)
+	panel.custom_minimum_size = Vector2(820, 560)
 	add_child(panel)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 12)
+	box.add_theme_constant_override("separation", 14)
 	panel.add_child(box)
+	# заглавие
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	box.add_child(head)
-	head.add_child(UI.icon("pin", 34.0, UI.ACCENT))
-	var title := UI.label(30, UI.TEXT, 900, true)
-	title.text = "GPS"
+	head.add_child(UI.icon("pin", 36.0, UI.ACCENT))
+	var title := UI.label(32, UI.TEXT, 900, true)
+	title.text = "GPS НАВИГАЦИЯ"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	var x := UI.button("ЗАТВОРИ", false, Vector2(170, 52), 18)
@@ -58,25 +72,40 @@ func _ready() -> void:
 	current_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	current_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	cur.add_child(current_l)
-	clear_btn = UI.button("ИЗЧИСТИ МАРШРУТА", false, Vector2(250, 48), 17)
+	clear_btn = UI.button("ИЗЧИСТИ МАРШРУТА", false, Vector2(250, 46), 16)
 	clear_btn.pressed.connect(func():
 		chosen.emit(Vector3.INF, "")
 		close())
 	cur.add_child(clear_btn)
-	# раздели по вид
-	var tr := HBoxContainer.new()
-	tr.add_theme_constant_override("separation", 8)
-	box.add_child(tr)
-	for k in GameData.PLACE_KINDS:
-		var b := _tab(k[1])
-		var kk: String = k[0]
-		b.pressed.connect(func(): _select(kk))
-		tr.add_child(b)
-		tabs[kk] = b
+	# страница 1: плочките с категориите
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 14)
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page_tiles = grid
+	box.add_child(grid)
+	for c in CATS:
+		grid.add_child(_tile(c))
+	# страница 2: списъкът на категорията
+	var lp := VBoxContainer.new()
+	lp.add_theme_constant_override("separation", 10)
+	lp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page_list = lp
+	box.add_child(lp)
+	var lh := HBoxContainer.new()
+	lh.add_theme_constant_override("separation", 12)
+	lp.add_child(lh)
+	var back := UI.button("НАЗАД", false, Vector2(150, 46), 17)
+	back.pressed.connect(func(): _show_tiles())
+	lh.add_child(back)
+	list_title = UI.label(24, UI.TEXT, 900, true)
+	list_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	lh.add_child(list_title)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	box.add_child(scroll)
+	lp.add_child(scroll)
 	list = VBoxContainer.new()
 	list.add_theme_constant_override("separation", 8)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -84,36 +113,84 @@ func _ready() -> void:
 	Audio.hook_buttons(self)
 
 
-func _tab(text: String) -> Button:
+## Голяма плочка: иконка, заглавие, подзаглавие и брой места
+func _tile(c: Array) -> Control:
 	var b := Button.new()
-	b.text = text
-	b.toggle_mode = true
-	b.custom_minimum_size = Vector2(0, 46)
+	b.custom_minimum_size = Vector2(250, 150)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.add_theme_font_override("font", UI.font(800, true))
-	b.add_theme_font_size_override("font_size", 16)
-	for st in ["normal", "hover", "pressed", "focus", "hover_pressed"]:
+	b.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var col: Color = c[3]
+	for st in ["normal", "hover", "pressed", "focus"]:
 		var sb := StyleBoxFlat.new()
-		var on: bool = st == "pressed" or st == "hover_pressed"
-		sb.bg_color = Color(1, 1, 1, 0.16) if on else Color(1, 1, 1, 0.04)
-		sb.set_corner_radius_all(8)
-		sb.skew = Vector2(UI.SKEW, 0)
-		sb.border_color = UI.ACCENT if on else Color(1, 1, 1, 0.0)
-		sb.border_width_bottom = 3
+		sb.bg_color = Color(col.r, col.g, col.b, 0.16 if st != "pressed" else 0.3)
+		sb.set_corner_radius_all(16)
+		sb.border_color = Color(col.r, col.g, col.b, 0.85 if st == "hover" or st == "pressed" else 0.45)
+		sb.set_border_width_all(2)
+		sb.border_width_bottom = 5
 		b.add_theme_stylebox_override(st, sb)
-	b.add_theme_color_override("font_color", UI.MUTED)
-	b.add_theme_color_override("font_pressed_color", UI.TEXT)
-	b.add_theme_color_override("font_hover_pressed_color", UI.TEXT)
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 18
+	v.offset_top = 14
+	v.offset_right = -14
+	v.offset_bottom = -12
+	v.add_theme_constant_override("separation", 4)
+	b.add_child(v)
+	var top := HBoxContainer.new()
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(top)
+	var ic := Control.new()
+	ic.custom_minimum_size = Vector2(56, 56)
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var kind: String = c[0]
+	ic.draw.connect(func(): _cat_icon(ic, kind, col))
+	top.add_child(ic)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(spacer)
+	var cnt := UI.label(30, Color(col.r, col.g, col.b).lightened(0.2), 900, true)
+	cnt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(cnt)
+	var t := UI.label(23, UI.TEXT, 900, true)
+	t.text = c[1]
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(t)
+	var s := UI.label(15, UI.MUTED, 600)
+	s.text = c[2]
+	s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(s)
+	b.pressed.connect(func(): _show_list(kind))
+	tiles[kind] = cnt
 	return b
 
 
-func open(player_pos: Vector3, target_name: String) -> void:
+func _cat_icon(ic: Control, kind: String, col: Color) -> void:
+	var p := ic.size / 2.0
+	if kind == "important":
+		ic.draw_circle(p, 26, Color(0, 0, 0, 0.5))
+		ic.draw_circle(p, 24, col)
+		var star := PackedVector2Array()
+		for k in 10:
+			var r := 15.0 if k % 2 == 0 else 6.5
+			var a := -PI / 2 + k * PI / 5
+			star.append(p + Vector2(cos(a), sin(a)) * r)
+		ic.draw_colored_polygon(star, Color.WHITE)
+	else:
+		MapIcons.place(ic, kind, p, 21.0)
+
+
+func open(player_pos: Vector3, target_name: String, important: Array) -> void:
 	from = player_pos
 	current_name = target_name
-	current_l.text = ("Маршрут до: %s" % target_name) if target_name != "" else "Няма избран маршрут. Избери място:"
+	extras = important
+	current_l.text = ("Маршрут до: %s" % target_name) if target_name != "" else "Избери накъде да те води GPS-ът."
 	clear_btn.visible = target_name != ""
+	for c in CATS:
+		tiles[c[0]].text = str(_items(c[0]).size())
 	visible = true
-	_select(kind)
+	_show_tiles()
 
 
 func close() -> void:
@@ -121,18 +198,31 @@ func close() -> void:
 	closed.emit()
 
 
-func _select(k: String) -> void:
-	kind = k
-	for kk in tabs:
-		tabs[kk].button_pressed = kk == k
-	for c in list.get_children():
-		c.queue_free()
+func _show_tiles() -> void:
+	page_tiles.visible = true
+	page_list.visible = false
+
+
+func _items(kind: String) -> Array:
+	if kind == "important":
+		return extras
 	var items := []
 	for pl in GameData.places():
-		if pl["kind"] == k:
+		if pl["kind"] == kind:
 			items.append(pl)
 	items.sort_custom(func(a, b): return (a["pos"] as Vector3).distance_to(from) < (b["pos"] as Vector3).distance_to(from))
-	for pl in items:
+	return items
+
+
+func _show_list(kind: String) -> void:
+	page_tiles.visible = false
+	page_list.visible = true
+	for c in CATS:
+		if c[0] == kind:
+			list_title.text = str(c[1]).to_upper()
+	for ch in list.get_children():
+		ch.queue_free()
+	for pl in _items(kind):
 		list.add_child(_row(pl))
 
 
@@ -144,8 +234,12 @@ func _row(pl: Dictionary) -> Control:
 	card.add_child(row)
 	var ic := Control.new()
 	ic.custom_minimum_size = Vector2(44, 44)
-	var kind_: String = pl["kind"]
-	ic.draw.connect(func(): MapIcons.place(ic, kind_, ic.size / 2.0, 16.0))
+	var kind_: String = pl.get("icon", pl["kind"])
+	ic.draw.connect(func():
+		if kind_ in ["truck", "bike", "room"]:
+			_cat_icon(ic, "important", UI.ACCENT)
+		else:
+			MapIcons.place(ic, kind_, ic.size / 2.0, 16.0))
 	row.add_child(ic)
 	var tx := VBoxContainer.new()
 	tx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -156,7 +250,7 @@ func _row(pl: Dictionary) -> Control:
 	var p: Vector3 = pl["pos"]
 	var d := Vector2(p.x - from.x, p.z - from.z).length()
 	var sub := UI.label(15, UI.MUTED, 500)
-	sub.text = ("%.1f км" % (d / 1000.0) if d >= 1000.0 else "%d м" % int(d)) + (("  ·  " + pl["city"]) if pl["city"] != "" else "")
+	sub.text = ("%.1f км" % (d / 1000.0) if d >= 1000.0 else "%d м" % int(d)) + (("  ·  " + str(pl["city"])) if str(pl.get("city", "")) != "" else "")
 	tx.add_child(sub)
 	var go := UI.button("ИЗБЕРИ", pl["name"] != current_name, Vector2(150, 50), 18)
 	go.pressed.connect(func():

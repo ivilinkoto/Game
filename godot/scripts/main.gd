@@ -44,6 +44,7 @@ var voice_muted_until := 0.0
 var mute_warned := false
 var gps_target := Vector3.INF        # избраното място в GPS-а (или с докосване на картата)
 var gps_name := ""
+var nav_banner: Control
 var last_door := ""
 var wardrobe_mode := false
 var bike: CharacterBody3D            # личното колело
@@ -176,8 +177,22 @@ func _ready() -> void:
 		Audio.sfx("click", -4.0)
 		touch_was_visible = touch.visible
 		touch.visible = false
-		gps.open(_player_pos(), gps_name))
+		gps.open(_player_pos(), gps_name, _important_places()))
 	minimap.add_child(gps_btn)
+	nav_banner = preload("res://scripts/nav_banner.gd").new()
+	nav_banner.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	nav_banner.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	nav_banner.offset_left = -350
+	nav_banner.offset_right = -20
+	nav_banner.offset_top = 110
+	nav_banner.offset_bottom = 206
+	hud.add_child(nav_banner)
+	nav_banner.cancel.connect(func():
+		Audio.sfx("click", -4.0)
+		if post_on:
+			hud.toast("Маршрутът на пощальона не може да се изчисти.", Color(1, 0.8, 0.5))
+		else:
+			_set_waypoint(Vector3.INF, ""))
 	minimap.mouse_filter = Control.MOUSE_FILTER_STOP
 	minimap.gui_input.connect(func(ev: InputEvent):
 		if world_map.visible:
@@ -1183,6 +1198,7 @@ func _process(delta: float) -> void:
 		var pp := _player_pos()
 		if Vector2(pp.x - t.x, pp.z - t.z).length() < 30.0 and not post_on:
 			hud.toast("Пристигна: %s" % gps_name, Color(0.6, 1.0, 0.6))
+			Audio.sfx("notify", -2.0)
 			_set_waypoint(Vector3.INF, "")
 			t = truck.global_position
 	elif attached != null and not attached.delivered:
@@ -1191,6 +1207,7 @@ func _process(delta: float) -> void:
 	minimap.target = t if t != truck.global_position else Vector3.INF
 	world_map.target = minimap.target
 	_update_route(delta)
+	_update_nav_banner()
 	clock_label.text = daynight.clock_text()
 	beacon.visible = minimap.target != Vector3.INF and truck.global_position.distance_to(t) > 25.0
 	# карта с поръчката – само когато има ремарке (закачено или точно зад камиона)
@@ -1677,3 +1694,75 @@ func _post_card() -> void:
 		var d := Vector2(gps_target.x - me.x, gps_target.z - me.z).length() if gps_target != Vector3.INF else 0.0
 		hud.set_job("Пощальон  ·  пратки: %d" % post_bag.size(), "Следваща: %s  ·  %s" % [gps_name, ("%.1f км" % (d / 1000.0)) if d > 1000.0 else "%d м" % int(d)])
 		hud.set_job_info(Color(0.97, 0.72, 0.08), 0, -1.0, 0.0)
+
+
+# ---------------------------------------------------------------- GPS указател
+
+## Важните места за GPS-а: стаята, камионът, колелото, най-близките бензиностанция/сервиз/поща
+func _important_places() -> Array:
+	var out := []
+	var me := _player_pos()
+	out.append({"kind": "dorm", "icon": "room", "name": "Моята стая  ·  %s, стая %d" % [GameData.DORMS[my_dorm]["name"], GameData.room_number(my_room)],
+		"pos": GameData.dorm_door(GameData.DORMS[my_dorm]), "city": GameData.DORMS[my_dorm]["city"]})
+	if walker != null:
+		out.append({"kind": "depot", "icon": "truck", "name": "Моят камион", "pos": truck.global_position, "city": ""})
+	if bike != null and not riding:
+		out.append({"kind": "post", "icon": "bike", "name": "Моето колело", "pos": bike.global_position, "city": ""})
+	for k in [["fuel", "Най-близка бензиностанция"], ["service", "Най-близък автосервиз"], ["post", "Най-близка поща"]]:
+		var best := {}
+		var bd := INF
+		for pl in GameData.places():
+			if pl["kind"] == k[0]:
+				var d := (pl["pos"] as Vector3).distance_to(me)
+				if d < bd:
+					bd = d
+					best = pl
+		if not best.is_empty():
+			out.append({"kind": k[0], "name": "%s  ·  %s" % [k[1], best["name"]], "pos": best["pos"], "city": best.get("city", "")})
+	return out
+
+
+## Указателят горе вдясно: разстояние по маршрута и накъде е пътят спрямо теб
+func _update_nav_banner() -> void:
+	var tgt: Vector3 = minimap.target
+	if tgt == Vector3.INF or route.size() < 2 or GameData.indoors(_player_pos()) or not playing:
+		nav_banner.visible = false
+		return
+	var p := _player_pos()
+	var me := Vector2(p.x, p.z)
+	# най-близката точка от маршрута и оставащото разстояние по него
+	var bi := 0
+	var bd := INF
+	for i in route.size() - 1:
+		var q := Geometry2D.get_closest_point_to_segment(me, route[i], route[i + 1])
+		var d := q.distance_to(me)
+		if d < bd:
+			bd = d
+			bi = i
+	var q0 := Geometry2D.get_closest_point_to_segment(me, route[bi], route[bi + 1])
+	var left := q0.distance_to(route[bi + 1])
+	for i in range(bi + 1, route.size() - 1):
+		left += route[i].distance_to(route[i + 1])
+	# точка ~30 м напред по маршрута – натам сочи стрелката
+	var ahead := route[route.size() - 1]
+	var need := 30.0
+	var cur := q0
+	for i in range(bi + 1, route.size()):
+		var seg := cur.distance_to(route[i])
+		if seg >= need:
+			ahead = cur.lerp(route[i], need / maxf(seg, 0.001))
+			break
+		need -= seg
+		cur = route[i]
+	var heading: Vector3
+	if walker != null and not riding:
+		heading = -cam.global_transform.basis.z
+	elif riding:
+		heading = bike.forward()
+	else:
+		heading = truck.global_transform.basis.z
+	var h2 := Vector2(heading.x, heading.z).normalized()
+	var to := (ahead - me).normalized()
+	var ang := h2.angle_to(to)
+	var nav_name := gps_name if gps_target != Vector3.INF else ("Доставка: %s" % DEPOTS[attached.to_depot]["name"] if attached != null else "")
+	nav_banner.show_nav(nav_name, left + bd, ang)
